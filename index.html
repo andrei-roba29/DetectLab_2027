@@ -5469,7 +5469,7 @@
          SRS=EPSG:900913 and standard 256x256 Web-Mercator tiles, pass mosaics
          at z8-11 and individual frames at z12+, each limited to its own
          footprint. Must load before map-app.js. -->
-    <script src="js/corona-wms-layer.js?v=20261030-sat60-live-location"></script>
+    <script src="js/corona-wms-layer.js?v=20261208-sat60-coverage-gate"></script>
     <!-- Coverage outlines of the CORONA passes (KML of the coverage shapefile),
          so the gaps between 1960s passes read as "no imagery here". -->
     <script src="js/corona-coverage-layer.js?v=20261008-corona-coverage"></script>
@@ -5491,7 +5491,7 @@
     <script src="js/patrimoniu-clustering.js?v=20260914-patrimoniu-cluster"></script>
     <!-- Lightweight local adapter only; the ArcGIS CDN SDK/theme are loaded after the gate opens. -->
     <script src="js/globe-arcgis-gate.js?v=20261013-handoff-zoom"></script>
-    <script src="js/globe-country-picker.js?v=20261017-outline-zoom-settle"></script>
+    <script src="js/globe-country-picker.js?v=20261208-sat60-coverage-gate"></script>
     <!-- Country dock: the slide-down country switcher glued under the search
          bar, the small World-hillshade overlay checkbox and the bottom-centre
          “Exit view” button. Loaded after the globe gate (it only talks to it
@@ -5507,7 +5507,7 @@
     <!-- The Danish layers (Denmark): the CONFIG is the single description of
          every Danish layer and it is loaded before the registry, which mirrors
          it. js/danish-layers.js (below, after map-app.js) draws them. -->
-    <script src="js/danish-layers.config.js?v=20261115-heritage-trim"></script>
+    <script src="js/danish-layers.config.js?v=20261208-historical-sheets"></script>
     <!-- The Albanian layers (ASIG geoportal): same contract — the catalogue is
          the single description of every Albanian layer. data/asig-layers.data.js
          is the catalogue itself (sections, display titles, exact WMS/WMTS
@@ -5534,7 +5534,7 @@
          See ROMAN_ROADS_PERFORMANCE.md. -->
     <script src="js/roman-roads-parser.js?v=20261015-roman-roads"></script>
     <script src="js/roman-roads.js?v=20261015-roman-roads"></script>
-    <script src="js/map-app.js?v=20261114-firing-vector"></script>
+    <script src="js/map-app.js?v=20261208-sat60-coverage-gate"></script>
     <script src="js/romania-heritage.js?v=20261102-ro-heritage"></script>
     <link rel="stylesheet" href="css/romania-heritage.css?v=20261102-ro-heritage">
     <link rel="stylesheet" href="css/rvt-panel.css?v=20261101-robust-train">

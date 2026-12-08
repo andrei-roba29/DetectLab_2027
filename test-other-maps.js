@@ -2037,8 +2037,11 @@ assert(JosephineTiles && typeof JosephineTiles.resolve === 'function' &&
        overlaySrc.includes("container.addEventListener('pointerup', onPointerUp") &&
        overlaySrc.includes("container.removeEventListener('pointermove', onPointerMove"),
        'align drags receive and clean up pointer events on the map container that owns pointer capture');
-    ok(/const CACHE_NAME = 'detectlab-v434-merge-main-align-switch'/.test(swSrc),
-       'the merged current layer-switch hierarchy gets a fresh service-worker cache version');
+    // v434 is the shell that shipped the merged switch hierarchy; later
+    // releases keep bumping it, so assert the floor, not one exact name.
+    const shellVersion = Number((swSrc.match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1] || 0);
+    ok(shellVersion >= 434,
+       'the merged current layer-switch hierarchy gets a fresh service-worker cache version (v' + shellVersion + ')');
     for (const host of ['hungaricana.hu', 'nls.uk', 'wikimedia.org']) {
         ok(swSrc.includes("'" + host + "'"), 'sw.js passes through external tile host ' + host);
     }

@@ -24,8 +24,11 @@ const indexHtml = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 });
 assert(indexHtml.includes('css/country-dock.css?v=20261021-country-exit-3d-stack'), 'index.html loads the dock css');
 assert(indexHtml.includes('js/country-dock.js?v=20261021-country-exit-3d-stack'), 'index.html loads the dock script');
-// The dock talks to the gate, so the gate must be parsed first.
-assert(indexHtml.indexOf('js/globe-country-picker.js?v=20261017-outline-zoom-settle') <
+// The dock talks to the gate, so the gate must be parsed first. (The gate is
+// re-tagged whenever it changes, so read the live URL instead of pinning one.)
+const gateUrl = (indexHtml.match(/src="(js\/globe-country-picker\.js\?v=[^"]+)"/) || [])[1];
+assert(gateUrl, 'index.html loads the globe gate');
+assert(indexHtml.indexOf(gateUrl) <
     indexHtml.indexOf('js/country-dock.js?v=20261021-country-exit-3d-stack'), 'globe gate loads before the dock');
 assert(indexHtml.indexOf('js/country-dock.js?v=20261021-country-exit-3d-stack') <
     indexHtml.indexOf('js/map-app.js?v='), 'dock loads before map-app.js');

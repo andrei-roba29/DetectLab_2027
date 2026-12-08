@@ -709,6 +709,17 @@
         showCountryBoundsLayer(map, window._detectlabSelectedCountry, window._detectlabCountryBounds);
     }
 
+    // A selection filtered before the atlas finished loading was decided by
+    // its bbox alone, and the real outline changes what covers the country (a
+    // CORONA strip crossing the box over the sea is not coverage of the
+    // land). The layer window is therefore asked again once the geometry
+    // exists — the filter is idempotent, so re-running it is safe.
+    function refilterLayersForSelection() {
+        if (!state.locked || !window._detectlabSelectedCountry) return;
+        if (typeof window.filterLayersForCountry !== 'function') return;
+        try { window.filterLayersForCountry(window._detectlabSelectedCountry); } catch (e) {}
+    }
+
     function fireLockChange(locked) {
         var detail = {
             locked: !!locked,
@@ -2053,6 +2064,7 @@
                 syncArcGISCountries();
                 if (state.renderer === 'canvas') render(1);
                 refreshCountryBoundsLayer();   // redraw the outline with the finer shape
+                refilterLayersForSelection();  // coverage decided by the bbox is re-decided by the shape
             })
             .catch(function (err) {
                 console.info('[DetectLab] Globe gate: 10m shapefile not available (' + (err && err.message) + '); keeping the 50m outlines.');
@@ -2185,6 +2197,7 @@
                 // A restored selection starts with its country geometry when
                 // available; the existing bbox remains the lock fallback.
                 refreshCountryBoundsLayer();
+                refilterLayersForSelection();
                 syncArcGISCountries();
                 return G.eu;
             })
@@ -2447,6 +2460,15 @@
         /* ── Country switching & locked view (js/country-dock.js) ── */
         listCountries: listCountries,          // [{iso, code, name, en, ro, bbox}]
         nameOf: nameOf,                        // iso → localised name
+        // The country's real outline (GeoJSON Feature, [lon, lat]) once the
+        // atlas is loaded; null before that. Read-only — callers must not
+        // mutate it. Layer coverage that needs the true shape (CORONA's pass
+        // footprints, which can cross a country's box over the sea without
+        // touching its territory) asks here instead of guessing from the bbox.
+        featureOf: function (iso) {
+            var entry = G.byIso[String(iso || '').toUpperCase()];
+            return (entry && entry.feature) || null;
+        },
         selectCountry: selectCountryByIso,     // iso → Promise (no globe needed)
         prefetch: prefetch,                    // warm atlas/geometry in the background
         isLocked: function () { return !!state.locked; },
@@ -2507,6 +2529,7 @@
             showCountryBoundsLayer: showCountryBoundsLayer,
             removeCountryBoundsLayer: removeCountryBoundsLayer,
             refreshCountryBoundsLayer: refreshCountryBoundsLayer,
+            refilterLayersForSelection: refilterLayersForSelection,
             BOUNDS_PANE: BOUNDS_PANE,
             BOUNDS_PANE_Z: BOUNDS_PANE_Z,
             LOCK_PAD: LOCK_PAD,

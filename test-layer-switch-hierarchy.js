@@ -50,8 +50,11 @@ for (const id of ['battlesToggle', 'apmToggle', 'apm20Toggle']) {
 const cssTag = 'css/styles.css?v=20261118-leaf-switch-only';
 check(html.includes(cssTag) && sw.includes("'" + cssTag + "'"),
     'the new parent/child switch styling is versioned and precached');
-check(/const CACHE_NAME = 'detectlab-v434-merge-main-align-switch'/.test(sw),
-    'the app shell cache is bumped for the merged switch hierarchy and alignment changes');
+// v434 is the shell that shipped the merged switch hierarchy; later releases
+// keep bumping it, so assert the floor instead of one exact cache name.
+const shellVersion = Number((sw.match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1] || 0);
+check(shellVersion >= 434,
+    'the app shell cache is bumped for the merged switch hierarchy and alignment changes (v' + shellVersion + ')');
 
 console.log('✓ parent groups have no visible switch; child layers and standalone layers do');
 console.log(checks + ' checks passed');

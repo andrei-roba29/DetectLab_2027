@@ -123,7 +123,12 @@ check(reducedMotion.includes('.danish-group-sublayers'),
 check(danishTest.includes('createElementNS'), 'the Danish DOM stub supports SVG elements');
 check(danishTest.includes('danish-group-chevron'), 'the Danish suite asserts the new SVG chevron');
 check(danishTest.includes('aria-hidden'), 'the Danish suite asserts the accessible collapsed state');
-check(panelRowsTest.includes("const STYLES_TAG = '20261115-danish-panel-rows';"),
+/* The row-chrome suite pins the stylesheet's cache-busting tag; this check
+ * only makes sure the two never drift apart again (the tag has moved twice
+ * since, which left a hardcoded copy of it red while every other check was
+ * green). */
+const liveStylesTag = (panelRowsTest.match(/const STYLES_TAG = '([^']+)'/) || [])[1];
+check(!!liveStylesTag && html.includes('css/styles.css?v=' + liveStylesTag),
     'the stylesheet-tag test follows the live tag');
 check(mobileTest.includes("'js/danish-layers.js': '20261115-danish-panel-rows'"),
     'the mobile cache test follows the live renderer tag');

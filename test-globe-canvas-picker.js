@@ -17,13 +17,15 @@ assert(indexHtml.includes('id="globeGateCanvas"'), 'index.html contains globeGat
 assert(indexHtml.includes('id="globeGateZoomIn"'), 'index.html contains globeGateZoomIn');
 assert(indexHtml.includes('id="globeGateZoomOut"'), 'index.html contains globeGateZoomOut');
 assert(indexHtml.includes('id="globeGateFallbackSelect"'), 'index.html keeps the no-canvas fallback select');
-assert(indexHtml.includes('js/globe-country-picker.js?v=20261017-outline-zoom-settle'), 'index.html loads the re-versioned picker');
+// The picker is re-tagged by every release that touches it: read the live URL.
+const pickerUrl = (indexHtml.match(/src="(js\/globe-country-picker\.js\?v=[^"]+)"/) || [])[1];
+assert(pickerUrl, 'index.html loads the re-versioned picker');
 assert(indexHtml.includes('css/globe-country-picker.css?v=20261021-gate-safe-area'), 'index.html loads the re-versioned css');
 const mapAppUrl = (indexHtml.match(/src="(js\/map-app\.js\?v=[^"]+)"/) || [])[1];
 const map3dUrl = (indexHtml.match(/src="(js\/map3d-terrain\.js\?v=[^"]+)"/) || [])[1];
 assert(mapAppUrl, 'index.html loads map-app.js');
 assert(map3dUrl, 'index.html loads the 3D terrain viewer');
-assert(indexHtml.indexOf('js/globe-country-picker.js?v=20261017-outline-zoom-settle') <
+assert(indexHtml.indexOf(pickerUrl) <
        indexHtml.indexOf('js/country-dock.js?v=20261021-country-exit-3d-stack') &&
        indexHtml.indexOf('js/country-dock.js?v=20261021-country-exit-3d-stack') <
        indexHtml.indexOf(mapAppUrl),
@@ -47,7 +49,7 @@ console.log('  ✓ local canvas-gate assets shipped');
 
 // ── 3. sw.js precache ──
 const swJs = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
-['js/globe-country-picker.js?v=20261017-outline-zoom-settle', 'css/globe-country-picker.css?v=20261021-gate-safe-area',
+[pickerUrl, 'css/globe-country-picker.css?v=20261021-gate-safe-area',
  'js/globe-arcgis-gate.js?v=20261013-handoff-zoom',
  'js/d3.min.js?v=7.9.0', 'js/topojson-client.min.js?v=3.1.0',
  'data/countries-50m.json?v=20261008',

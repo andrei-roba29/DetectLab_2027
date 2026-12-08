@@ -1057,7 +1057,13 @@
 //   isolation from main with the latest LiDAR, layer-lock and map-catalogue work.
 //   The new shell version ensures installed PWAs fetch the merged shell assets.
 // v435: bound DEM requests/probes so unavailable sources cannot stall APM.
-const CACHE_NAME = 'detectlab-v436-nl-ahn-3d';
+// v437: "Satellite imagery 1960's" is listed only where a CORONA pass really
+//   covers the selected country or the current view (js/corona-wms-layer.js
+//   grows the footprint tests, js/map-app.js the panel gate and
+//   js/globe-country-picker.js hands over the country outline), and Denmark's
+//   three measuring-table sheets move into the Historical maps section
+//   (js/danish-layers.config.js). Installed PWAs must refetch all four.
+const CACHE_NAME = 'detectlab-v437-sat60-coverage-gate';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -2331,7 +2337,14 @@ const PRECACHE_URLS = [
   'js/map3d-mirror.js?v=20261118-asig-3d-wmts',
   // v433: standalone catalogue LiDAR layers join the existing whole-layer /
   // 1 km focus picker, retaining their live per-sublayer settings.
-  'js/lidar-3d-focus.js?v=20261118-all-lidar-sublayers'
+  'js/lidar-3d-focus.js?v=20261118-all-lidar-sublayers',
+  // v437: the 1960s satellite rows follow the real CORONA footprints
+  // (catalogue geometry helpers, the panel gate and the country outline from
+  // the globe gate), and the three measuring-table sheets are Historical maps.
+  'js/corona-wms-layer.js?v=20261208-sat60-coverage-gate',
+  'js/globe-country-picker.js?v=20261208-sat60-coverage-gate',
+  'js/map-app.js?v=20261208-sat60-coverage-gate',
+  'js/danish-layers.config.js?v=20261208-historical-sheets'
 ];
 
 // ── Domains that normally bypass the app-shell strategy ──
