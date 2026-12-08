@@ -293,7 +293,8 @@ const TAGS = {
     'js/layer-registry.js': '20261115-danish-panel-rows',
     'js/map3d-terrain.js': '20261106-hist-shift-3d',
     'css/map3d-terrain.css': '20261102-report-lidar-window',
-    'js/danish-layers.config.js': '20261115-heritage-trim',
+    // Re-tagged whenever the catalogue changes: take the live one.
+    'js/danish-layers.config.js': (indexHtml.match(/src="js\/danish-layers\.config\.js\?v=([^"]+)"/) || [])[1],
     'js/danish-layers.js': '20261115-danish-panel-rows'
 };
 ['js/map3d-terrain.js', 'js/layer-registry.js', 'css/map3d-terrain.css',

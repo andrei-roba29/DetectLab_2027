@@ -70,6 +70,8 @@
  *     window.CoronaWmsLayer                                 → L.TileLayer.WMS subclass
  *     window.createCoronaWmsLayer(url, options)             → factory
  *     window.CoronaAtlas                                    → catalogue + manager
+ *         .coversBbox(blocks, bbox)      → is there imagery over this rectangle?
+ *         .coversPolygon(blocks, geojson) → …over this country outline?
  */
 (function (root) {
     'use strict';
@@ -321,6 +323,104 @@
             for (var k = 0; k < ring.length - 1; k++) {
                 for (var m = 0; m < rect.length - 1; m++) {
                     if (segmentsIntersect(ring[k], ring[k + 1], rect[m], rect[m + 1])) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /*
+     * Does a footprint ring intersect an arbitrary simple polygon — a
+     * country's real outline, vertices in [lon, lat]? The rectangle test
+     * above is the special case where that polygon is a bbox, and the three
+     * cases are the same: a vertex of one inside the other, or any pair of
+     * edges crossing. Country outlines carry thousands of vertices, so the
+     * bbox pre-filter keeps the usual "nowhere near" answer cheap.
+     */
+    function ringIntersectsRing(a, b) {
+        if (!a || !b || a.length < 2 || b.length < 2) return false;
+        if (!bboxIntersects(bboxOfRings([a]), bboxOfRings([b]))) return false;
+        var i, j;
+        for (i = 0; i < a.length; i++) {
+            if (pointInRing(a[i][0], a[i][1], b)) return true;
+        }
+        for (j = 0; j < b.length; j++) {
+            if (pointInRing(b[j][0], b[j][1], a)) return true;
+        }
+        for (i = 0; i < a.length - 1; i++) {
+            for (j = 0; j < b.length - 1; j++) {
+                if (segmentsIntersect(a[i], a[i + 1], b[j], b[j + 1])) return true;
+            }
+        }
+        return false;
+    }
+
+    /*
+     * Outer rings of a GeoJSON Polygon / MultiPolygon (or of a Feature
+     * wrapping one). Holes are deliberately ignored: imagery over a hole
+     * (San Marino inside Italy) is still imagery over the country.
+     */
+    function outerRings(geometry) {
+        if (!geometry) return [];
+        if (geometry.type === 'Feature') return outerRings(geometry.geometry);
+        var coords = geometry.coordinates;
+        if (!coords || !coords.length) return [];
+        var out = [];
+        var i;
+        if (geometry.type === 'Polygon') {
+            out.push(coords[0]);
+        } else if (geometry.type === 'MultiPolygon') {
+            for (i = 0; i < coords.length; i++) {
+                if (coords[i] && coords[i].length) out.push(coords[i][0]);
+            }
+        }
+        return out;
+    }
+
+    /* The pass footprints of a normalised catalogue, as [lon, lat] rings. */
+    function footprintRings(block) {
+        if (!block) return null;
+        var rings = block.rings && block.rings.length ? block.rings : null;
+        if (rings) return rings;
+        var extent = block.extent || null;
+        return extent ? [bboxRing(extent)] : null;
+    }
+
+    /**
+     * Does the catalogue hold ANY imagery over a rectangle
+     * ([minLon, minLat, maxLon, maxLat])? The footprint POLYGON decides, never
+     * its bounding box — the same test the atlas's checkZoom() runs.
+     */
+    function coversBbox(blocks, bbox) {
+        if (!blocks || !blocks.length || !bbox) return false;
+        for (var i = 0; i < blocks.length; i++) {
+            var block = blocks[i];
+            if (!block) continue;
+            var extent = block.extent || (block.rings ? bboxOfRings(block.rings) : null);
+            if (extent && !bboxIntersects(extent, bbox)) continue;
+            var rings = footprintRings(block);
+            if (rings && ringsIntersectBbox(rings, bbox)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Does the catalogue hold ANY imagery over a GeoJSON Polygon /
+     * MultiPolygon (or a Feature wrapping one)? This is what decides whether
+     * the layer belongs to a country: a strip that crosses the country's
+     * bounding box over the sea, without touching its territory, is not
+     * coverage of that country.
+     */
+    function coversPolygon(blocks, geometry) {
+        var polys = outerRings(geometry);
+        if (!blocks || !blocks.length || !polys.length) return false;
+        for (var i = 0; i < blocks.length; i++) {
+            var rings = footprintRings(blocks[i]);
+            if (!rings) continue;
+            for (var r = 0; r < rings.length; r++) {
+                if (!rings[r] || rings[r].length < 2) continue;
+                for (var p = 0; p < polys.length; p++) {
+                    if (ringIntersectsRing(rings[r], polys[p])) return true;
                 }
             }
         }
@@ -822,6 +922,12 @@
         loadCatalog: loadCatalog,
         bboxIntersects: bboxIntersects,
         ringsIntersectBbox: ringsIntersectBbox,
+        ringIntersectsRing: ringIntersectsRing,
+        pointInRing: pointInRing,
+        segmentsIntersect: segmentsIntersect,
+        outerRings: outerRings,
+        coversBbox: coversBbox,
+        coversPolygon: coversPolygon,
         bboxOfRings: bboxOfRings,
         tileToBbox900913: tileToBbox900913,
         Manager: CoronaRasterManager,

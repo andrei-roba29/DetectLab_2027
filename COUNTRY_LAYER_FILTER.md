@@ -185,6 +185,38 @@ layers** and keeps the selection visible on the map:
   layers keep the Empire-wide box (kept for Italy/Denmark), while
   vegetation-fingerprint rows stay `['RO']` and hide abroad.
 
+## A rectangle that is only a capability box: the `coverage` hook (2026-12-08)
+
+“Satellite imagery 1960's” (CORONA) has no country attribution and a published
+rectangle that spans the whole of Europe, so the bbox rule above listed it for
+every European country — Denmark included, where no 1960s pass exists at all.
+Such a layerDef now carries `coverage: sat60CoverageFor`, and
+`filterLayersForCountry` asks that hook instead of `coversSubstantially`:
+
+- the target is the selected country's **real outline**
+  (`DetectLabGlobeGate.featureOf(iso)`, a GeoJSON Feature); the
+  `_detectlabCountryBounds` bbox is used only until the atlas has the geometry,
+  because a pass that crosses the box over the sea is not coverage of the land;
+- the answer is **tri-state** — `true` / `false` / `undefined`. Only `false`
+  hides the row, so a catalogue that is still loading (or a missing
+  `CoronaAtlas`) never hides anything;
+- the test is `CoronaAtlas.coversPolygon(blocks, outline)` /
+  `coversBbox(blocks, bbox)` on the **footprint polygons of the catalogue in
+  use**: the same `loadCatalog()` result the raster manager and the coverage
+  outlines draw from, including the built-in `FALLBACK_BLOCKS` when every
+  source is unreachable (the layer can only draw those, so the row is offered
+  exactly where they reach);
+- the catalogue is fetched lazily and once (`sat60CoverageEnsure()`): on a
+  country selection, when the layer window is open on the Premium tab, or when
+  the layer is switched on. When it answers, the filter runs again; the globe
+  gate re-runs it when the 10 m outline replaces the bbox
+  (`refilterLayersForSelection()`).
+
+The free view gets the same rule in `checkLayerVisibility`: the row is listed
+only while a footprint reaches the viewport. Covered by section 7 of
+`test-country-layer-filter.js` and section [8] of `test-sat60-layers.js`.
+Shell `detectlab-v437-sat60-coverage-gate`.
+
 ## Manual QA
 
 - `python3 -m http.server` at the repo root → open

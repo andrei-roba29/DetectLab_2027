@@ -377,7 +377,8 @@ function groupRowOf(document, iconId) {
     // The Roman Empire coverage box spans Italy → the Roman group stays.
     assert.equal(groupRowOf(document, 'romanExpandIcon').classList.contains(UNAVAILABLE), false, 'Roman group kept for Italy');
     // EU-wide layers keep working anywhere in Europe.
-    assert.equal(unavailable(document, 'satellite60sRow'), false, 'Europe-wide satellite layer kept for Italy');
+    assert.equal(unavailable(document, 'satellite60sRow'), false,
+        'the satellite row is kept while the CORONA catalogue is unknown (never hidden on a guess)');
     // European catalog rows are nested in the single premium group and are
     // independently hidden when they are not maps of Italy.
     assert.equal(document.getElementById('histEuRow'), null, 'separate European Historical Maps group removed');
@@ -722,7 +723,209 @@ assert(typeof T.refreshCountryBoundsLayer === 'function', 'refreshCountryBoundsL
     assert.doesNotThrow(() => T.removeCountryBoundsLayer(), 'double remove is a no-op');
     gateSandbox._dlMap = null;
     assert.doesNotThrow(() => T.removeCountryBoundsLayer(), 'no map, no crash');
+
+    // The country outline is readable by the layer window (CORONA's coverage
+    // test needs the real shape, not the bbox), and the filter is asked again
+    // once that geometry exists.
+    assert(typeof gate.featureOf === 'function', 'the gate exposes the selected country outline');
+    assert.strictEqual(gate.featureOf('DK'), T.G.byIso['DK'].feature, 'featureOf returns the atlas geometry');
+    assert.strictEqual(gate.featureOf('dk'), T.G.byIso['DK'].feature, '…case-insensitively');
+    assert.strictEqual(gate.featureOf('ZZ'), null, '…and null for an unknown country');
+    assert.strictEqual(gate.featureOf(null), null, '…and null without an ISO');
+    const refiltered = [];
+    gateSandbox.filterLayersForCountry = iso => refiltered.push(iso);
+    gateSandbox._detectlabSelectedCountry = 'DK';
+    gateSandbox._detectlabCountryBounds = DK_BBOX;
+    T.restrictLeafletToCountry(map, DK_BBOX);
+    T.refilterLayersForSelection();
+    assert.deepStrictEqual(refiltered, ['DK'], 'a locked selection re-runs the country filter when its geometry arrives');
+    T.unlockCountryView();
+    T.refilterLayersForSelection();
+    assert.deepStrictEqual(refiltered, ['DK'], 'an unlocked view is never re-filtered');
+    delete gateSandbox.filterLayersForCountry;
     console.log('  ✓ bounds overlay: outline only (no bbox rectangle), refreshed on geometry, cleared on unlock');
+    console.log('  ✓ the country outline is exposed and the layer filter re-runs when it arrives');
 }
 
-console.log('\nAll country layer-filter + bounds tests passed ✔');
+/* ══════════════════════════════════════════════════════════════════════
+   7. "Satellite imagery 60's" is listed only where CORONA really has
+      imagery — never on the Europe-wide rectangle alone
+   ══════════════════════════════════════════════════════════════════════ */
+// The real geometry helpers of js/corona-wms-layer.js, loaded against a
+// minimal Leaflet stub (the module only needs L.TileLayer.WMS.extend and
+// L.extend at load time).
+function loadCoronaAtlas() {
+    function classExtend(proto) {
+        function SubClass() { if (this.initialize) this.initialize.apply(this, arguments); }
+        SubClass.prototype = Object.create(this.prototype || {});
+        for (const k in proto) SubClass.prototype[k] = proto[k];
+        return SubClass;
+    }
+    function WMSBase(url, options) { this._url = url; this.options = options || {}; }
+    WMSBase.extend = classExtend;
+    const stub = {
+        console,
+        L: {
+            extend: (target, ...rest) => { rest.forEach(src => Object.assign(target, src || {})); return target; },
+            TileLayer: { WMS: WMSBase },
+            latLngBounds: () => ({}),
+            layerGroup: () => ({}),
+            tileLayer: { wms: () => ({}) }
+        },
+        encodeURIComponent,
+        Promise,
+        Object
+    };
+    stub.window = stub;
+    stub.self = stub;
+    vm.createContext(stub);
+    vm.runInContext(read('js/corona-wms-layer.js'), stub, { filename: 'js/corona-wms-layer.js' });
+    return stub.CoronaAtlas;
+}
+const Atlas = loadCoronaAtlas();
+
+// Crude but real geography: Jutland, Zealand, Bornholm — and the sea between
+// them, where a pass can cross Denmark's bounding box without imaging any
+// Danish land.
+const DK_OUTLINE = {
+    type: 'MultiPolygon',
+    coordinates: [
+        [[[8.1, 54.6], [9.9, 54.6], [10.9, 56.0], [10.6, 57.7], [8.1, 57.1], [8.1, 54.6]]],
+        [[[10.9, 54.9], [12.6, 54.9], [12.6, 56.1], [10.9, 56.1], [10.9, 54.9]]],
+        [[[14.7, 54.9], [15.2, 54.9], [15.2, 55.3], [14.7, 55.3], [14.7, 54.9]]]
+    ]
+};
+const RO_OUTLINE = {
+    type: 'Polygon',
+    coordinates: [[[20.3, 43.6], [29.7, 43.6], [29.7, 48.3], [20.3, 48.3], [20.3, 43.6]]]
+};
+// Two passes: one over Transylvania, one over the Baltic between Zealand and
+// Bornholm (inside the Danish bbox, over water only).
+const CORONA_CATALOG = [
+    { id: 'ro', location: 'ro-strip', extent: [21.0, 44.0, 27.0, 47.5],
+      rings: [[[21.0, 44.0], [27.0, 45.0], [27.0, 47.5], [21.0, 46.5], [21.0, 44.0]]], images: [] },
+    { id: 'baltic', location: 'baltic-strip', extent: [13.0, 54.5, 13.4, 55.6],
+      rings: [[[13.0, 54.5], [13.4, 54.5], [13.4, 55.6], [13.0, 55.6], [13.0, 54.5]]], images: [] }
+];
+
+(async function () {
+    // (a) Unknown coverage never hides a row.
+    {
+        const { window, document } = setupPanel();
+        // A catalogue request that never answers (still loading / offline).
+        window.CoronaAtlas = Object.assign({}, Atlas, { loadCatalog: () => new Promise(() => {}) });
+        window._detectlabSelectedCountry = 'DK';
+        window._detectlabCountryBounds = DK_BBOX;
+        window.filterLayersForCountry('DK');
+        assert.equal(unavailable(document, 'satellite60sRow'), false,
+            'until the catalogue is known the satellite row is never hidden');
+    }
+
+    // (b) With a real catalogue, a country no pass reaches loses the row —
+    //     and the country's outline, not its bounding box, decides.
+    {
+        const { window, document } = setupPanel();
+        window.CoronaAtlas = Atlas;
+        window._detectlabSelectedCountry = 'DK';
+        window._detectlabCountryBounds = DK_BBOX;
+        // No geometry yet (atlas still loading): the bbox is generous, and the
+        // Baltic strip crosses it, so the row is still listed…
+        assert.equal(window._sat60Coverage.adopt({ blocks: CORONA_CATALOG, source: 'test' }), true);
+        assert.equal(unavailable(document, 'satellite60sRow'), false,
+            'bbox-only fallback: the Baltic strip does cross the Danish bbox');
+        // …until the real outline arrives and the filter runs again.
+        window.DetectLabGlobeGate = { featureOf: iso => (iso === 'DK' ? { type: 'Feature', properties: {}, geometry: DK_OUTLINE } : null) };
+        window.filterLayersForCountry('DK');
+        assert.equal(unavailable(document, 'satellite60sRow'), true,
+            'Denmark: the strip over the Baltic images no Danish land → no satellite row');
+        assert.equal(document.getElementById('satellite60sRow').getAttribute('aria-hidden'), 'true',
+            'the hidden satellite row is aria-hidden');
+
+        // A country the catalogue really covers keeps it.
+        window._detectlabSelectedCountry = 'RO';
+        window._detectlabCountryBounds = RO_BBOX;
+        window.DetectLabGlobeGate = { featureOf: iso => (iso === 'RO' ? { type: 'Feature', properties: {}, geometry: RO_OUTLINE } : null) };
+        window.filterLayersForCountry('RO');
+        assert.equal(unavailable(document, 'satellite60sRow'), false, 'Romania: the Transylvanian pass keeps the row');
+
+        // And one it does not loses it.
+        window._detectlabSelectedCountry = 'IT';
+        window._detectlabCountryBounds = IT_BBOX;
+        window.DetectLabGlobeGate = { featureOf: () => null };
+        window.filterLayersForCountry('IT');
+        assert.equal(unavailable(document, 'satellite60sRow'), true, 'Italy: no pass reaches it → no satellite row');
+
+        window.unfilterLayersForCountry();
+        assert.equal(unavailable(document, 'satellite60sRow'), false, 'exiting the country view restores the row');
+    }
+
+    // (c) Every catalogue source unreachable: the raster manager and the
+    //     coverage outlines draw from the built-in safety net, so the row is
+    //     offered exactly where that list reaches — still never in Denmark.
+    {
+        const { window, document } = setupPanel();
+        // A catalogue request that never answers (offline / proxy down).
+        window.CoronaAtlas = Object.assign({}, Atlas, { loadCatalog: () => new Promise(() => {}) });
+        window._detectlabSelectedCountry = 'DK';
+        window._detectlabCountryBounds = DK_BBOX;
+        assert.equal(window._sat60Coverage.adopt({ blocks: Atlas.FALLBACK_BLOCKS, source: 'fallback' }), true);
+        window.filterLayersForCountry('DK');
+        assert.equal(unavailable(document, 'satellite60sRow'), true,
+            'on the fallback list Denmark lists no satellite row either');
+        window._detectlabSelectedCountry = 'RO';
+        window._detectlabCountryBounds = RO_BBOX;
+        window.filterLayersForCountry('RO');
+        assert.equal(unavailable(document, 'satellite60sRow'), false,
+            'Romania — where the fallback passes are — keeps it');
+        assert.equal(window._sat60Coverage.adopt({ blocks: [], source: 'x' }), false,
+            'an empty catalogue proves nothing');
+        assert.equal(window._sat60Coverage.blocks(), Atlas.FALLBACK_BLOCKS,
+            'and leaves the known coverage in place');
+    }
+
+    // (d) The viewport rule in the free view: the row follows the footprints.
+    {
+        const { window, document, context } = setupPanel();
+        window.CoronaAtlas = Object.assign({}, Atlas, { loadCatalog: () => new Promise(() => {}) });
+        window._sat60Coverage.adopt({ blocks: CORONA_CATALOG, source: 'test' });
+        context.map.bounds = latLngBounds([[55.5, 8.2], [57.5, 10.5]]);      // Jutland: no pass here
+        window.checkLayerVisibility();
+        assert.equal(document.getElementById('satellite60sRow').classList.contains(VIEWPORT_UNAVAILABLE), true,
+            'a view over Jutland lists no satellite row');
+        context.map.bounds = latLngBounds([[45.0, 23.0], [46.0, 25.0]]);     // inside the Transylvanian strip
+        window.checkLayerVisibility();
+        assert.equal(document.getElementById('satellite60sRow').classList.contains(VIEWPORT_UNAVAILABLE), false,
+            'a view inside a pass lists it');
+        context.map.bounds = latLngBounds([[54.6, 12.8], [55.4, 13.6]]);     // the Baltic strip itself
+        window.checkLayerVisibility();
+        assert.equal(document.getElementById('satellite60sRow').classList.contains(VIEWPORT_UNAVAILABLE), false,
+            'a view that shows a pass — even over the sea — lists it');
+    }
+
+    // (e) The lazy load: a country selection asks for the catalogue once and
+    //     the row is corrected as soon as it answers.
+    {
+        const { window, document } = setupPanel();
+        let calls = 0;
+        window.CoronaAtlas = Object.assign({}, Atlas, {
+            loadCatalog: () => { calls++; return Promise.resolve({ blocks: CORONA_CATALOG, source: 'test' }); }
+        });
+        window._detectlabSelectedCountry = 'DK';
+        window._detectlabCountryBounds = DK_BBOX;
+        window.DetectLabGlobeGate = { featureOf: iso => (iso === 'DK' ? { type: 'Feature', properties: {}, geometry: DK_OUTLINE } : null) };
+        window.filterLayersForCountry('DK');
+        assert.equal(calls, 1, 'selecting a country requests the catalogue');
+        assert.equal(unavailable(document, 'satellite60sRow'), false, 'nothing is hidden while the answer is pending');
+        await new Promise(resolve => setTimeout(resolve, 0));
+        assert.equal(unavailable(document, 'satellite60sRow'), true, 'the row is corrected when the catalogue arrives');
+        window.filterLayersForCountry('DK');
+        window.checkLayerVisibility();
+        assert.equal(calls, 1, 'the catalogue is requested once, not on every filter pass');
+    }
+    console.log('  ✓ Satellite imagery 60\'s: listed only where a real CORONA pass reaches the country / the view (unknown coverage never hides it)');
+
+    console.log('\nAll country layer-filter + bounds tests passed ✔');
+})().catch(function (err) {
+    console.error(err);
+    process.exit(1);
+});

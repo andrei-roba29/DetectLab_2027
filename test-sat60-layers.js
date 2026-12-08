@@ -371,6 +371,103 @@ check('the browser never calls corona.cast.uark.edu directly',
 check('an unreachable catalogue falls back to the verified list, not to nothing',
     /FALLBACK_BLOCKS/.test(coronaLib) && /no catalogue source reachable/.test(coronaLib));
 
+/* ══════════════════════════════════════════════════════════════════════════
+ * 8. "Is there imagery here?" — the coverage test the layer window uses
+ *    (the row must not be listed for a country / a view no pass reaches)
+ * ═════════════════════════════════════════════════════════════════════════ */
+console.log('\n[8] Coverage tests: real footprints vs. a rectangle and vs. a country outline');
+
+// Crude but real geography: Jutland, Zealand and Bornholm. The gaps between
+// them are sea, and a CORONA strip can cross the Danish bounding box over
+// that sea without imaging a single square metre of Denmark.
+const DENMARK = {
+    type: 'MultiPolygon',
+    coordinates: [
+        [[[8.1, 54.6], [9.9, 54.6], [10.9, 56.0], [10.6, 57.7], [8.1, 57.1], [8.1, 54.6]]],
+        [[[10.9, 54.9], [12.6, 54.9], [12.6, 56.1], [10.9, 56.1], [10.9, 54.9]]],
+        [[[14.7, 54.9], [15.2, 54.9], [15.2, 55.3], [14.7, 55.3], [14.7, 54.9]]]
+    ]
+};
+const DK_BBOX = [8.08, 54.56, 15.19, 57.75];
+const ROMANIA = {
+    type: 'Polygon',
+    coordinates: [[[20.3, 43.6], [29.7, 43.6], [29.7, 48.3], [20.3, 48.3], [20.3, 43.6]]]
+};
+// A north–south strip in the Baltic, between Zealand and Bornholm.
+const BALTIC_STRIP = [{
+    id: 'baltic', label: 'baltic', location: 'baltic-strip',
+    extent: [13.0, 54.5, 13.4, 55.6],
+    rings: [[[13.0, 54.5], [13.4, 54.5], [13.4, 55.6], [13.0, 55.6], [13.0, 54.5]]],
+    images: []
+}];
+// A strip that does reach Danish land (Bornholm).
+const BORNHOLM_STRIP = [{
+    id: 'bornholm', label: 'bornholm', location: 'bornholm-strip',
+    extent: [14.8, 55.0, 15.1, 55.25],
+    rings: [[[14.8, 55.0], [15.1, 55.0], [15.1, 55.25], [14.8, 55.25], [14.8, 55.0]]],
+    images: []
+}];
+
+check('coversBbox: the verified Romanian passes cover Romania',
+    Atlas.coversBbox(Atlas.FALLBACK_BLOCKS, [24.0, 45.5, 25.0, 46.5]));
+check('coversBbox: …and nothing in the Atlantic',
+    !Atlas.coversBbox(Atlas.FALLBACK_BLOCKS, [-20.0, 45.0, -19.0, 45.5]));
+check('coversBbox: the footprint POLYGON decides, not its bbox',
+    Atlas.bboxIntersects(rotated[0].extent, [20.2, 48.5, 21.2, 49.5]) &&
+    !Atlas.coversBbox(rotated, [20.2, 48.5, 21.2, 49.5]));
+check('coversBbox: an empty catalogue / a missing bbox covers nothing',
+    !Atlas.coversBbox([], DK_BBOX) && !Atlas.coversBbox(rotated, null) && !Atlas.coversBbox(null, DK_BBOX));
+
+// THE REPORTED BUG: a strip over the sea inside Denmark's bounding box.
+check('a Baltic strip crosses the Danish bounding box',
+    Atlas.coversBbox(BALTIC_STRIP, DK_BBOX));
+check('…but it images no Danish land, so it is NOT coverage of Denmark',
+    !Atlas.coversPolygon(BALTIC_STRIP, DENMARK));
+check('a strip that really reaches Bornholm is coverage of Denmark',
+    Atlas.coversPolygon(BORNHOLM_STRIP, DENMARK));
+check('the Romanian passes cover Romania, not Denmark',
+    Atlas.coversPolygon(Atlas.FALLBACK_BLOCKS, ROMANIA) &&
+    !Atlas.coversPolygon(Atlas.FALLBACK_BLOCKS, DENMARK));
+check('a Feature wrapper is understood like its geometry',
+    Atlas.coversPolygon(BORNHOLM_STRIP, { type: 'Feature', properties: {}, geometry: DENMARK }) &&
+    !Atlas.coversPolygon(BALTIC_STRIP, { type: 'Feature', properties: {}, geometry: DENMARK }));
+
+// The three ways two polygons can overlap — each one on its own.
+const BIG_COUNTRY = [[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]];
+const SMALL_STRIP = [[4, 4], [5, 4], [5, 5], [4, 5], [4, 4]];
+const AROUND = [[-1, -1], [11, -1], [11, 11], [-1, 11], [-1, -1]];
+const WIDE = [[0, 0], [6, 0], [6, 2], [0, 2], [0, 0]];
+const TALL = [[2, -1], [4, -1], [4, 3], [2, 3], [2, -1]];
+const asBlock = ring => [{ id: 'x', location: 'x', extent: Atlas.bboxOfRings([ring]), rings: [ring], images: [] }];
+check('footprint entirely inside the country → covered (footprint vertex in the country)',
+    Atlas.coversPolygon(asBlock(SMALL_STRIP), { type: 'Polygon', coordinates: [BIG_COUNTRY] }));
+check('country entirely inside the footprint → covered (country vertex in the footprint)',
+    Atlas.coversPolygon(asBlock(AROUND), { type: 'Polygon', coordinates: [BIG_COUNTRY] }));
+check('only the edges cross → covered (no vertex of either is inside the other)',
+    Atlas.coversPolygon(asBlock(TALL), { type: 'Polygon', coordinates: [WIDE] }));
+check('…and that cross really has no vertex inside the other polygon',
+    !Atlas.pointInRing(2, -1, WIDE) && !Atlas.pointInRing(0, 0, TALL));
+check('a footprint over a hole (San Marino inside Italy) is still coverage of the country',
+    Atlas.coversPolygon(asBlock([[12.3, 43.8], [12.6, 43.8], [12.6, 44.0], [12.3, 44.0], [12.3, 43.8]]), {
+        type: 'Polygon',
+        coordinates: [
+            [[6.6, 36.6], [18.5, 36.6], [18.5, 47.1], [6.6, 47.1], [6.6, 36.6]],
+            [[12.2, 43.7], [12.7, 43.7], [12.7, 44.1], [12.2, 44.1], [12.2, 43.7]]
+        ]
+    }));
+check('a strip that only touches the sea next to the country is not coverage',
+    !Atlas.coversPolygon(asBlock([[10.5, 0], [10.9, 0], [10.9, 10], [10.5, 10], [10.5, 0]]),
+        { type: 'Polygon', coordinates: [BIG_COUNTRY] }));
+check('garbage in, false out (no geometry, no rings, empty catalogue)',
+    !Atlas.coversPolygon(asBlock(SMALL_STRIP), null) &&
+    !Atlas.coversPolygon(asBlock(SMALL_STRIP), { type: 'Point', coordinates: [4.5, 4.5] }) &&
+    !Atlas.coversPolygon([], { type: 'Polygon', coordinates: [BIG_COUNTRY] }));
+
+eq('outerRings: Polygon → its outer ring', Atlas.outerRings(ROMANIA).length, 1);
+eq('outerRings: MultiPolygon → one ring per island', Atlas.outerRings(DENMARK).length, 3);
+eq('outerRings: Feature → the same rings', Atlas.outerRings({ type: 'Feature', geometry: DENMARK }).length, 3);
+eq('outerRings: nothing usable → none', Atlas.outerRings(null).length + Atlas.outerRings({ type: 'Point', coordinates: [0, 0] }).length, 0);
+
 /* ───────────────────────────────────────────────────────────────────────── */
 console.log('\n' + (checks - failures) + '/' + checks + ' checks passed');
 if (failures) {

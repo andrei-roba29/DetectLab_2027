@@ -13969,6 +13969,10 @@
                 layerDefs.push({
                     key: 'satellite60s',
                     bounds: toBounds(premiumMapCoverageBounds.satellite60s ? premiumMapCoverageBounds.satellite60s.bounds : [[34.0,15.0],[58.0,38.0]]),
+                    // The bounds are the whole of Europe; the row is listed
+                    // only where the catalogue's REAL footprints reach the
+                    // view / the country (see sat60CoverageFor).
+                    coverage: sat60CoverageFor,
                     getRow: function() { return document.getElementById('satellite60sRow'); },
                     group: null
                 });
@@ -14198,6 +14202,9 @@
                     // resolving the same rows a second time.
                     var markedRows = [];
                     var regionIso = selectedCountryIso();
+                    // The CORONA catalogue is only fetched once its row can be
+                    // on screen (Premium tab, window open).
+                    if (sat60RowOnScreen()) sat60CoverageEnsure();
                     allDefs.forEach(function(def) {
                         var visible = def.viewportIndependent || isIntersecting(mapBounds, def.bounds);
                         // A sheet whose published rectangle covers a country it
@@ -14206,6 +14213,18 @@
                         // that rectangle.
                         var region = viewportRegionFor(def, regionIso);
                         if (region) visible = viewportShowsRegion(mapBounds, region);
+                        // Likewise for a layer whose rectangle is only a
+                        // capability box: CORONA's spans the whole continent,
+                        // so the row is listed only where a real 1960s pass
+                        // footprint reaches the view. Unknown coverage keeps
+                        // the row (never hide on a guess).
+                        if (visible && typeof def.coverage === 'function') {
+                            var viewBbox = [
+                                boundsEdge(mapBounds, 'west'), boundsEdge(mapBounds, 'south'),
+                                boundsEdge(mapBounds, 'east'), boundsEdge(mapBounds, 'north')
+                            ];
+                            if (def.coverage({ bbox: viewBbox }) === false) visible = false;
+                        }
                         var rowEl = null;
                         try { rowEl = def.getRow(); } catch(e) { rowEl = null; }
                         if (rowEl) {
@@ -14423,6 +14442,134 @@
                     return overlap > 0 && (overlap / viewSpan) >= minShare;
                 }
 
+                // ── CORONA "Satellite imagery 60's": the row follows the REAL
+                //    footprints, never the Europe-wide rectangle ──
+                // The archive is a set of narrow 1960s pass strips, so the
+                // honest answer to "is there imagery here?" is the catalogue
+                // — the same footprints the coverage outlines draw and the
+                // raster manager selects from (js/corona-wms-layer.js). The
+                // published rectangle is the whole of Europe, which is why the
+                // row used to be listed for every European country, Denmark
+                // included, where no pass exists at all.
+                //
+                // UNKNOWN never hides a row: while the catalogue is still
+                // loading (or CoronaAtlas is not there at all) the row stays
+                // listed. It is hidden only on positive proof that no
+                // footprint of the catalogue IN USE reaches the country / the
+                // view — and that includes the built-in safety net the raster
+                // manager falls back to when every source is unreachable: the
+                // layer draws from that very list, so the row is offered
+                // exactly where it can really draw.
+                var _sat60CoverageBlocks = null;   // null = unknown, never a guess
+                var _sat60CoverageLoading = false;
+
+                function sat60CoverageRefresh() {
+                    try {
+                        var iso = selectedCountryIso();
+                        if (iso && typeof window.filterLayersForCountry === 'function') {
+                            window.filterLayersForCountry(iso);
+                        } else if (typeof window.checkLayerVisibility === 'function') {
+                            window.checkLayerVisibility();
+                        }
+                    } catch (e) { /* a refresh must never break the layer window */ }
+                }
+
+                // Adopt a loaded catalogue ({blocks, source}). Whatever
+                // loadCatalog() answers with is what the raster manager and
+                // the coverage outlines use — the real catalogue, or the
+                // built-in FALLBACK_BLOCKS when no source was reachable — so
+                // the row follows that list. An empty list proves nothing and
+                // is ignored.
+                function sat60CoverageAdopt(result) {
+                    var blocks = result && result.blocks;
+                    if (!blocks || !blocks.length) return false;
+                    var changed = _sat60CoverageBlocks !== blocks;
+                    _sat60CoverageBlocks = blocks;
+                    if (changed) sat60CoverageRefresh();
+                    return true;
+                }
+
+                // Load the catalogue once. CoronaAtlas.loadCatalog() memoises
+                // its promise, so the Sat60 block, the coverage outlines and
+                // this gate all share one request.
+                function sat60CoverageEnsure() {
+                    if (_sat60CoverageBlocks || _sat60CoverageLoading) return;
+                    var Atlas = window.CoronaAtlas;
+                    if (!Atlas || typeof Atlas.loadCatalog !== 'function') return;
+                    _sat60CoverageLoading = true;
+                    var done = function () { _sat60CoverageLoading = false; };
+                    try {
+                        Promise.resolve(Atlas.loadCatalog({ bbox: Atlas.EUROPE_BBOX }))
+                            .then(function (result) { done(); sat60CoverageAdopt(result); })
+                            ['catch'](done);
+                    } catch (err) { done(); }
+                }
+
+                // What the gate must test for the selected country: its REAL
+                // outline once the gate's atlas has it, the selection bbox
+                // until then. A bbox is generous (it includes the sea), so a
+                // strip over the Baltic can keep the row listed for a moment —
+                // the filter re-runs as soon as the geometry arrives.
+                function countryCoverageTarget(iso, countryBounds) {
+                    var geometry = null;
+                    try {
+                        var gate = window.DetectLabGlobeGate;
+                        if (gate && typeof gate.featureOf === 'function') geometry = gate.featureOf(iso) || null;
+                    } catch (e) { geometry = null; }
+                    var bbox = null;
+                    if (countryBounds) {
+                        var west = boundsEdge(countryBounds, 'west');
+                        var south = boundsEdge(countryBounds, 'south');
+                        var east = boundsEdge(countryBounds, 'east');
+                        var north = boundsEdge(countryBounds, 'north');
+                        if (isFinite(west) && isFinite(south) && isFinite(east) && isFinite(north)) {
+                            bbox = [west, south, east, north];
+                        }
+                    }
+                    return { geometry: geometry, bbox: bbox };
+                }
+
+                // true / false / undefined (unknown) — the tri-state a
+                // layerDef's `coverage` hook returns to both filters.
+                function sat60CoverageFor(target) {
+                    var Atlas = window.CoronaAtlas;
+                    if (!Atlas || !_sat60CoverageBlocks) return undefined;
+                    var geometry = target && target.geometry;
+                    if (geometry && typeof Atlas.outerRings === 'function' &&
+                        typeof Atlas.coversPolygon === 'function' && Atlas.outerRings(geometry).length) {
+                        return !!Atlas.coversPolygon(_sat60CoverageBlocks, geometry);
+                    }
+                    if (target && target.bbox && typeof Atlas.coversBbox === 'function') {
+                        return !!Atlas.coversBbox(_sat60CoverageBlocks, target.bbox);
+                    }
+                    return undefined;
+                }
+
+                // The catalogue is fetched lazily, and only once the row can
+                // really be on screen: the layer window is open on the Premium
+                // tab (the row is a premium one). A country selection asks for
+                // it as well, because the country filter must be right for the
+                // whole locked view.
+                function sat60RowOnScreen() {
+                    try {
+                        var body = document.body;
+                        if (!body || !body.classList || typeof body.classList.contains !== 'function') return false;
+                        if (!body.classList.contains('transp-panel-open')) return false;
+                        if (typeof document.querySelector !== 'function') return false;
+                        var tab = document.querySelector('.transp-panel-tabs button.active');
+                        return !!(tab && tab.dataset && tab.dataset.tab === 'premium');
+                    } catch (e) { return false; }
+                }
+
+                // Shared with the Sat60 block (initMap) so that switching the
+                // layer on — which loads the catalogue for the tiles — also
+                // teaches the panel where the imagery exists.
+                window._sat60Coverage = {
+                    blocks: function () { return _sat60CoverageBlocks; },
+                    adopt: sat60CoverageAdopt,
+                    ensure: sat60CoverageEnsure
+                };
+
                 // After country selection the layer window offers ONLY the
                 // layers that are aferente the selected country: rows of
                 // neighbouring countries that merely graze the country's bbox
@@ -14455,6 +14602,9 @@
                     }
 
                     var allDefs = layerDefs.concat(internationalLayerDefs);
+                    // The CORONA row is decided by the real footprints, so the
+                    // catalogue has to be on its way before the first answer.
+                    sat60CoverageEnsure();
                     allDefs.forEach(function (def) {
                         var row = null;
                         try { row = def.getRow(); } catch (e) {}
@@ -14472,6 +14622,13 @@
                                     !CURATED_COVERAGE_COUNTRIES[iso] && def.bounds && countryBounds) {
                                     available = coversSubstantially(countryBounds, def.bounds);
                                 }
+                            } else if (typeof def.coverage === 'function') {
+                                // A layer whose published rectangle is only a
+                                // capability box (CORONA's spans the whole
+                                // continent) belongs to a country only where
+                                // its real data does. Unknown coverage keeps
+                                // the row — never hide on a guess.
+                                available = def.coverage(countryCoverageTarget(iso, countryBounds)) !== false;
                             } else if (countryBounds && def.bounds) {
                                 available = coversSubstantially(countryBounds, def.bounds);
                             }
@@ -15696,6 +15853,12 @@
                                 manager.setCatalog(result.blocks);
                                 window._sat60Catalog = result;
                                 if (_sat60On) manager.update();
+                            }
+                            // Switching the layer on loads the catalogue for the
+                            // tiles; the layer window uses the very same
+                            // footprints to decide where the row belongs at all.
+                            if (window._sat60Coverage && typeof window._sat60Coverage.adopt === 'function') {
+                                try { window._sat60Coverage.adopt(result); } catch (e) {}
                             }
                             return result;
                         });

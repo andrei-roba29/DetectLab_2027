@@ -362,3 +362,20 @@ the animating Sat60/WMS panes was the Android GPU spike; (6) `checkLayerVisibili
 fails open on an unusable (NaN / method-less) viewport instead of hiding every
 row, which is what left the layer panel "transparent with no layers inside".
 Shell `detectlab-v295-android-zoom-glass`.
+
+**2026-12-08 follow-up — the layer row was listed where no pass exists.**
+`#satellite60sRow` has no country attribution and its published rectangle is
+the whole European window, so the country filter and the viewport filter listed
+it for every European country and every European view — Denmark included,
+where no 1960s pass exists. The row is now gated on the **real footprints** of
+the catalogue in use: `CoronaAtlas` gained `footprintRings()`, `outerRings()`,
+`ringIntersectsRing()`, `coversBbox()` and `coversPolygon()` (the view-rectangle
+test generalised to any polygon), and `js/map-app.js` asks them through the
+tri-state `sat60CoverageFor` hook (`false` hides the row, `undefined` = unknown
+keeps it) from both `filterLayersForCountry` and `checkLayerVisibility`. The
+country test uses the country's real outline
+(`DetectLabGlobeGate.featureOf(iso)`), so a strip over the Baltic that only
+crosses Denmark's bounding box no longer counts. A failed catalogue load is
+not "unknown": the raster manager and the outlines draw from `FALLBACK_BLOCKS`,
+so the row is offered exactly where that list reaches. Shell
+`detectlab-v437-sat60-coverage-gate`; see `COUNTRY_LAYER_FILTER.md`.

@@ -72,9 +72,9 @@ assert.match(index, /id="mapLock"/, 'the members-only lock overlay is restored')
 const order = [
     'js/translations.js?v=20261026-legend-strong',
     'js/globe-arcgis-gate.js?v=20261013-handoff-zoom',
-    'js/globe-country-picker.js?v=20261017-outline-zoom-settle',
+    'js/globe-country-picker.js?v=20261208-sat60-coverage-gate',
     'js/country-dock.js?v=20261021-country-exit-3d-stack',
-    'js/map-app.js?v=20261029-android-zoom-glass',
+    'js/map-app.js?v=20261208-sat60-coverage-gate',
     'js/offline-maps.js?v=20261024-uk-historical-maps'
 ];
 order.forEach((asset) => assert(index.includes(asset), 'index.html loads ' + asset));
@@ -135,10 +135,10 @@ assert(cacheVersion >= 187, 'the PWA shell version was bumped to v187 for the fl
   'css/styles.css?v=20261024-asig-catalogue',
   'css/globe-country-picker.css?v=20261021-gate-safe-area',
   'js/globe-arcgis-gate.js?v=20261013-handoff-zoom',
-  'js/globe-country-picker.js?v=20261017-outline-zoom-settle',
+  'js/globe-country-picker.js?v=20261208-sat60-coverage-gate',
   'css/country-dock.css?v=20261021-country-exit-3d-stack',
   'js/country-dock.js?v=20261021-country-exit-3d-stack',
-  'js/map-app.js?v=20261029-android-zoom-glass',
+  'js/map-app.js?v=20261208-sat60-coverage-gate',
   'js/offline-maps.js?v=20261024-uk-historical-maps',
   'js/translations.js?v=20261026-legend-strong',
   'data/countries-50m.json'
