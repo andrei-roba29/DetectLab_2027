@@ -248,8 +248,8 @@
     };
 
     function title(title) {
-        /* The catalogue titles are the portal's own English display names and
-         * are kept verbatim in both languages (as the owner asked). */
+        // English stays the upstream display name; a separate curated UI
+        // catalogue supplies Romanian without changing WMS resolution names.
         return { ro: title, en: title };
     }
 
@@ -359,5 +359,8 @@
             '&TileCol=' + col + '&TileRow=' + row;
     };
 
+    var roLabels = root && root.DetectLabCountryLayerRo;
+    if (!roLabels && typeof require === 'function') roLabels = require('./country-layer-ro.js');
+    if (roLabels) roLabels.apply('AL', CONFIG);
     return CONFIG;
 }));

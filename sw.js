@@ -1064,7 +1064,8 @@
 // global Heritage popup, including Wikidata, OSM and damage.
 // v454: remove Denmark-only blue left rails without changing LiDAR or switches.
 // v455: use the shared Heritage SVG expand chevron for Albanian sections.
-const CACHE_NAME = 'detectlab-v455-albania-chevron';
+// v456: curated Romanian country-catalogue labels before the layer registry.
+const CACHE_NAME = 'detectlab-v456-ro-country-titles';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1139,8 +1140,9 @@ const PROTECTED_SITES_CACHE_KEY = 'protected-sites';
 //   archeo-report-pdf.js and translations.js.
 // ── Static assets to pre-cache on install ──
 const PRECACHE_URLS = [
-  'js/asig-albania-layers.config.js?v=20261213-heritage-retired',
+  'js/asig-albania-layers.config.js?v=20261213-ro-country-titles',
   'js/heritage-i18n.js?v=20261213-panel-locale',
+  'js/country-layer-ro.js?v=20261213-ro-country-titles',
   'css/heritage-popup.css?v=20261213-no-place-links',
   'js/heritage-popup.js?v=20261213-no-place-links',
   'js/heritage-global.js?v=20261213-terrain-points',
@@ -2278,7 +2280,7 @@ const PRECACHE_URLS = [
   'js/layer-registry.js?v=20261103-layer-i18n',
   'js/danish-layers.config.js?v=20261103-layer-i18n',
   'js/danish-layers.js?v=20261103-layer-i18n',
-  'js/finland-layers.config.js?v=20261103-layer-i18n',
+  'js/finland-layers.config.js?v=20261213-ro-country-titles',
   'js/finland-layers.js?v=20261103-layer-i18n',
   'js/asig-albania-layers.config.js?v=20261103-layer-i18n',
   'js/asig-albania-layers.js?v=20261103-layer-i18n',
@@ -2333,7 +2335,7 @@ const PRECACHE_URLS = [
   'js/layer-panel-rows.js?v=20261115-danish-panel-rows',
   'js/layer-registry.js?v=20261115-danish-panel-rows',
   'css/styles.css?v=20261115-danish-panel-rows',
-  'js/danish-layers.config.js?v=20261115-heritage-trim',
+  'js/danish-layers.config.js?v=20261213-ro-country-titles',
   // v432: historical sublayers, including Albania's tile-only Italian 100k
   // map, get a photo of one of their own tiles behind each row. The Albania
   // WMTS preview is built from the shared catalogue request rule; the 3D
