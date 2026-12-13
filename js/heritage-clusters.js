@@ -157,7 +157,8 @@
         map.on('sourcedata',function (event) {
             if (event.sourceId && /^heritage-source-(inventories|wikidata|damage|osm)$/.test(event.sourceId)) schedule();
         });
-        return {ensure:ensure,sync:sync,clear:clear,refresh:refresh};
+        return {ensure:ensure,sync:sync,clear:clear,refresh:refresh,
+            showing:function (id) { return !!(entries[id] && entries[id].low); }};
     }
     root.DetectLabHeritageClusters = {attach:attach,_test:{inCountry:inCountry,matches:matches,collect:collect}};
 })(window);

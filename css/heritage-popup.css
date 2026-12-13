@@ -1,4 +1,8 @@
 /* Rich Heritage cards — shared by hover and pinned click popups. */
+/* The popup pane is a sibling of .leaflet-map-pane so it stacks above the
+   MapLibre canvas. Leaflet's fade CSS only makes popups INSIDE map-pane opaque;
+   without this override every Heritage popup exists but remains opacity:0. */
+.leaflet-fade-anim .leaflet-pane .heritage-feature-popup { opacity: 1; }
 .heritage-feature-popup { pointer-events: auto; }
 .heritage-feature-popup .leaflet-popup-content-wrapper { background: #fff; color: #202535; border-radius: 12px; box-shadow: 0 8px 28px #0005; }
 .heritage-feature-popup .leaflet-popup-content { margin: 12px 16px; width: min(340px, 78vw) !important; max-height: min(65vh, 480px); overflow-y: auto; font: 13px/1.4 system-ui, sans-serif; }

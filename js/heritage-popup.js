@@ -246,7 +246,7 @@
         });
         session.pending.clear();
     }
-    function attach(map, leaflet, sources, active, getCountry, getLabel) {
+    function attach(map, leaflet, sources, active, getCountry, getLabel, clusters) {
         classIndex(); // once on startup, not once per popup
         // The MapLibre canvas is mounted next to (not inside) Leaflet's map
         // pane. Its z-index therefore covers Leaflet's default popup pane as
@@ -281,16 +281,22 @@
         function layers() {
             return sources.filter(function (s) { return active[s.id]; }).reduce(function (ids, s) {
                 return ids.concat(['heritage-' + s.id + '-shape-fill', 'heritage-' + s.id + '-shape-line',
-                    typeof leaflet.getZoom === 'function' && leaflet.getZoom() < 11 ? 'heritage-' + s.id + '-cluster-single' : 'heritage-' + s.id].filter(function (id) { return !!map.getLayer(id); }));
+                    typeof leaflet.getZoom === 'function' && leaflet.getZoom() < 11 &&
+                        clusters && clusters.showing(s.id) ? 'heritage-' + s.id + '-cluster-single' : 'heritage-' + s.id].filter(function (id) { return !!map.getLayer(id); }));
             }, []);
         }
         function pick(event) {
-            if (!getCountry()) return null;
+            var context = getCountry();
+            if (!context || !event || !event.latlng) return null;
             var ids = layers(); if (!ids.length) return null;
             var p = map.project([event.latlng.lng, event.latlng.lat]);
-            var hits = map.queryRenderedFeatures(p, {layers:ids});
-            if (!hits.length) hits = map.queryRenderedFeatures([[p.x-5,p.y-5],[p.x+5,p.y+5]], {layers:ids});
-            var f = hits[0]; if (!f) return null;
+            var hits = [];
+            try {
+                hits = map.queryRenderedFeatures(p, {layers:ids});
+                if (!hits.length) hits = map.queryRenderedFeatures([[p.x-6,p.y-6],[p.x+6,p.y+6]], {layers:ids});
+            } catch (e) { /* the source is between tile/style updates */ }
+            var f = hits[0];
+            if (!f) return null;
             var source = sources.find(function (s) {
                 return f.layer && ((f.layer.id === 'heritage-' + s.id || f.layer.id === 'heritage-' + s.id + '-cluster-single') ||
                     f.layer.id.indexOf('heritage-' + s.id + '-shape-') === 0);

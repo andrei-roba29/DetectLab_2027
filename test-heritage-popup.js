@@ -162,5 +162,44 @@ const tick = () => new Promise(r => setTimeout(r,10));
     events.click({latlng:positionLatLng});
     assert(!root.lastPopup.opened,'map click closes pin');
     assert.equal(requests.filter(x => x.url.endsWith('wikidata-all-classes.json')).length,1);
+    // A low-zoom tile can arrive before its async cluster GeoJSON is drawn.
+    // The original vector point remains visible: hover and click must not
+    // silently query only the empty cluster-single layer in that interval.
+    let lowZoom = 8, clustered = false, grouped = false;
+    leaflet.getZoom = () => lowZoom;
+    map.queryRenderedFeatures = (_pixel,options) => {
+        if (grouped) return [];
+        if (options.layers.includes('heritage-wikidata-cluster-single') && clustered)
+            return [{layer:{id:'heritage-wikidata-cluster-single'},properties:wd,
+                geometry:{type:'Point',coordinates:[23.61,46.72]}}];
+        if (options.layers.includes('heritage-wikidata') && !clustered)
+            return [feature('wikidata',wd,[23.61,46.72])];
+        return [];
+    };
+    popupModule.attach(map,leaflet,[{id:'wikidata'}],{wikidata:true},() => ctx,id => id,
+        {showing:() => clustered});
+    events.mousemove({latlng:positionLatLng});
+    assert(root.lastPopup.opened,'hover works while the cluster source is not ready');
+    events.click({latlng:positionLatLng});
+    assert(root.lastPopup.opened,'click pins the visible original point');
+    docEvents.keydown({key:'Escape'});
+    clustered = true;
+    events.mousemove({latlng:positionLatLng});
+    assert(root.lastPopup.opened,'individual low-zoom cluster point opens its popup');
+    docEvents.keydown({key:'Escape'});
+    grouped = true;
+    events.mousemove({latlng:positionLatLng});
+    assert(!root.lastPopup.opened,'a cluster bubble is not a made-up individual record');
+    grouped = false; clustered = false; lowZoom = 11;
+    events.mousemove({latlng:positionLatLng});
+    assert(root.lastPopup.opened,'original point remains pickable at detailed zoom');
+    docEvents.keydown({key:'Escape'});
+    const leafletCss = fs.readFileSync('css/leaflet.css','utf8');
+    const popupCss = fs.readFileSync('css/heritage-popup.css','utf8');
+    assert(/\.leaflet-fade-anim \.leaflet-popup\s*\{\s*opacity:\s*0/.test(leafletCss),
+        'Leaflet defaults popups outside map-pane to transparent');
+    assert(/\.leaflet-fade-anim \.leaflet-pane \.heritage-feature-popup\s*\{\s*opacity:\s*1/.test(popupCss),
+        'Heritage viewport-level pane must explicitly render visible popups');
+
     console.log('Rich Heritage popup rendering, hover/pin/ESC, caching and real field fixtures: OK');
 })().catch(e => {console.error(e);process.exitCode=1;});

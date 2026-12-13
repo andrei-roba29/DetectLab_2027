@@ -153,7 +153,7 @@
                     var gate = root.DetectLabGlobeGate;
                     var choice = gate && gate.getSelection && gate.getSelection();
                     return selected ? {iso:selected, name:choice && choice.iso === selected ? choice.name : ''} : null;
-                }, label);
+                }, label, clusters);
             syncCamera();
             return new Promise(function (resolve) { map.once('load', resolve); });
         }).catch(function (e) { ready = null; SOURCES.filter(function (s) { return active[s.id]; }).forEach(function (s) { status(s, e.message, true); }); throw e; });
