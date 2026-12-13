@@ -53,7 +53,7 @@ class MockMap {
     getSource(id) { return this.sources[id]; }
     addLayer(layer) { this.layers[layer.id] = layer; }
     getLayer(id) { return this.layers[id]; }
-    getStyle() { return {layers:Object.values(this.layers)}; }
+    getStyle() { return {layers:Object.values(this.layers),sources:this.sources}; }
     setFilter(id, value) { calls.push([id,value]); this.layers[id].filter = value; }
     setLayoutProperty(id, _, value) { this.layers[id].layout.visibility = value; }
     setPaintProperty(id, key, value) { this.layers[id].paint[key]=value; }
@@ -139,6 +139,34 @@ const flush = () => new Promise(r => setTimeout(r, 20));
             }
         }
     }
+    heritage.select('DE');
+    heritage.toggle('inventories',true);
+    await flush();
+    const terrain = heritage.snapshot3D();
+    assert.equal(terrain.length,4,'all active global sources are passed to terrain');
+    for (const group of terrain) {
+        assert(group.layers.length);
+        for (const layer of group.layers) {
+            assert(layer.sourceSpec.url.startsWith('pmtiles://https://dacboefvooxgsngxkavx.supabase.co/storage/v1/object/public/Heritage/'));
+            assert(!layer.sourceSpec.url.includes('untrusted.example'));
+            assert.equal(layer.paint['circle-color'] || layer.paint['fill-color'] || layer.paint['line-color'],
+                layer.type === 'circle' ? '#123456' : group.id === 'osm' ? '#b45309' : '#b91c1c');
+            assert.equal(JSON.stringify(layer.filter),JSON.stringify(heritage.filter(heritage.sources.find(s => s.id === group.id))));
+            if (layer.type !== 'circle') assert.equal(layer.minzoom,13);
+        }
+    }
+    let terrainSyncs=0;
+    root.DetectLabMap3D={isOpen:()=>true,syncLayers:()=>{terrainSyncs++;}};
+    heritage.select('RO');
+    assert(terrainSyncs>0,'country change triggers an immediate 3D repaint');
+    assert(!heritage.snapshot3D().some(group => group.id === 'inventories'),'RO cannot mirror inventories');
+    heritage.select(null);
+    assert.equal(heritage.snapshot3D().length,0,'clearing country removes 3D points immediately');
+    heritage.select('DE');
+    heritage.toggle('wikidata',false);
+    assert(!heritage.snapshot3D().some(group => group.id === 'wikidata'),'off layers disappear from 3D');
+    heritage.toggle('wikidata',true);
+    await flush();
     doc.documentElement.lang = 'de';
     events['detectlab:langchange']();
     assert.equal(doc.getElementById('heritageGlobal-inventories').querySelector('input').attrs['aria-label'], 'Nationale und regionale Inventare');
