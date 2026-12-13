@@ -1057,7 +1057,7 @@
 //   isolation from main with the latest LiDAR, layer-lock and map-catalogue work.
 //   The new shell version ensures installed PWAs fetch the merged shell assets.
 // v435: bound DEM requests/probes so unavailable sources cannot stall APM.
-const CACHE_NAME = 'detectlab-v436-nl-ahn-3d';
+const CACHE_NAME = 'detectlab-v438-heritage-i18n';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1132,6 +1132,12 @@ const PROTECTED_SITES_CACHE_KEY = 'protected-sites';
 //   archeo-report-pdf.js and translations.js.
 // ── Static assets to pre-cache on install ──
 const PRECACHE_URLS = [
+  'js/asig-albania-layers.config.js?v=20261213-heritage-retired',
+  'js/heritage-i18n.js?v=20261213',
+  'js/heritage-global.js?v=20261213-i18n',
+  'js/vendor/pmtiles.js?v=4.4.0',
+  'css/heritage-global.css?v=20261213-i18n',
+  'js/globe-country-picker.js?v=20261213-heritage-geometry',
   'js/apm-next/apm-providers.js?v=20261123-dem-timeout',
   'js/layer-registry.js?v=20261124-nl-ahn-3d',
   'js/apm-next/apm-pipeline.js?v=20261124-non-ro-no-uat',
@@ -1272,7 +1278,6 @@ const PRECACHE_URLS = [
   'js/danish-layers.config.js?v=20261024-danish-heritage-proxy',
   'js/asig-albania-layers.config.js',
   'js/asig-albania-layers.config.js?v=20261017-albania-asig',
-  'js/asig-heritage.js?v=20261026-viewport-heritage',
   'js/asig-albania-layers.js?v=20261026-viewport-heritage',
   'js/asig-albania-layers.js?v=20261118-raster-click-silent',
   'js/asig-albania-layers.js',
@@ -2201,8 +2206,6 @@ const PRECACHE_URLS = [
   // v293: the UK heritage registers are a free country group whose rows each
   //   carry their own switch/slider/ⓘ; the live group markup lives in
   //   index.html and the live module + stylesheet URLs are below.
-  'css/styles.css?v=20261028-uk-heritage-free-sublayers',
-  'js/uk-heritage-layers.js?v=20261028-uk-heritage-free-sublayers',
   // v289: Albania's (free) Heritage block no longer leaks into the Premium
   //   tab — it is a data-category="free" transp-layer-row, the whole free
   //   country catalogue is tab-gated in CSS, and the module re-applies the
@@ -2268,7 +2271,6 @@ const PRECACHE_URLS = [
   'js/finland-layers.js?v=20261103-layer-i18n',
   'js/asig-albania-layers.config.js?v=20261103-layer-i18n',
   'js/asig-albania-layers.js?v=20261103-layer-i18n',
-  'js/uk-heritage-layers.js?v=20261103-layer-i18n',
   // v403: Heritage, Historical maps and Ortophoto now use the LiDAR
   // accordion's blue SVG expand chevron, hover/focus and reduced-motion CSS.
   'css/styles.css?v=20261103-danish-lidar-chevron',

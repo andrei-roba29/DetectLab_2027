@@ -15,7 +15,7 @@ const html = read('index.html');
 const css = read('css/styles.css');
 const sw = read('sw.js');
 const parents = [
-    'heritageToggle', 'histToggle', 'lidarToggle', 'ukHeritageToggle',
+    'heritageToggle', 'histToggle', 'lidarToggle',
     'finlandToggle', 'romanToggle', 'hoardsToggle', 'histPremiumToggle', 'vegfpToggle'
 ];
 for (const id of parents) {

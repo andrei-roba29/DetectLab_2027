@@ -1414,6 +1414,7 @@
         G.eu = eu;
         G.byIso = {};
         eu.forEach(function (d) { G.byIso[d.iso] = d; });
+        try { document.dispatchEvent(new CustomEvent('detectlab:country-geometry-ready')); } catch (e) {}
         return eu;
     }
 
@@ -2439,6 +2440,12 @@
             document.documentElement.classList.remove('country-view-2d');
             document.documentElement.classList.remove('country-selected');
             if (document.body) document.body.classList.remove('country-selected');
+        },
+        // The same outline used by the visible locked-country boundary. No bbox
+        // fallback: consumers must fail closed until the atlas is ready.
+        getCountryFeature: function (iso) {
+            var entry = G.byIso && G.byIso[String(iso || '').toUpperCase()];
+            return entry && entry.feature || null;
         },
         getSelection: function () {
             return hasSelection() ? { iso: window._detectlabSelectedCountry, name: window._detectlabSelectedCountryName, bbox: window._detectlabCountryBounds } : null;
