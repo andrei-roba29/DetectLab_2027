@@ -58,19 +58,17 @@
     }
     function badge(value, className) { return '<span class="heritage-popup-badge ' + (className || '') + '">' + esc(value) + '</span>'; }
     function story(links) { return '<div class="heritage-popup-story"><span>Full story →</span> ' + links.filter(Boolean).join(' ') + '</div>'; }
-    function wikidataHTML(p, context, position, extra) {
+    function wikidataHTML(p, context, extra) {
         var ids = classIds(p.cls), main = ids.length ? classes.get(ids[0]) || ids[0] : '';
         var image = nonempty(p.img) ? 'https://commons.wikimedia.org/wiki/Special:FilePath/' + encodeURIComponent(text(p.img).replace(/_/g, ' ')) + '?width=400' : '';
         var chips = ids.map(function (id) { return link(wikidataLink(id), classes.get(id) || id, 'heritage-popup-chip'); });
         var url = wikidataLink(p.qid);
-        var hist = 'https://terrain-viewer.iconem.com/?appMode=historical&viewMode=2d&lat=' + encodeURIComponent(position.lat) + '&lng=' + encodeURIComponent(position.lng) + '&zoom=8';
         return titleBox(p.label || p.label_local || p.qid || 'Wikidata', main, p.label_local, image) +
             (ids.length ? '<div class="heritage-popup-tags"><span>wd</span> ' + chips.join(' ') + '</div>' : '') +
             '<div class="heritage-popup-meta">' + esc(flag(context.iso)) + ' ' + esc(countryName(context.iso, context.name)) + '</div>' +
             (nonempty(p.des) ? '<div class="heritage-popup-meta">🏛 ' + esc(p.des) + '</div>' : '') +
             (nonempty(p.gone) ? badge('Gone', 'is-damaged') : '') + (nonempty(p.ended) ? badge('Ended', 'is-damaged') : '') +
-            story([extra.wikipedia ? link(extra.wikipedia, 'Wikipedia ↗') : '', link(url, 'Wikidata ↗')]) +
-            '<div class="heritage-popup-historical">this place in ' + link(hist, 'historical imagery ↗') + '</div>';
+            story([extra.wikipedia ? link(extra.wikipedia, 'Wikipedia ↗') : '', link(url, 'Wikidata ↗')]);
     }
     function parseOther(raw) {
         if (!nonempty(raw)) return {};
@@ -112,16 +110,6 @@
     function osmRecordUrl(value) {
         var v = text(value); return /^(node|way|relation)\/\d+$/.test(v) ? 'https://www.openstreetmap.org/' + v : '';
     }
-    function placeLinks(position, zoom) {
-        if (!position || !Number.isFinite(+position.lat) || !Number.isFinite(+position.lng)) return '';
-        var coords = '&lat=' + encodeURIComponent(position.lat) + '&lng=' + encodeURIComponent(position.lng) +
-            '&zoom=' + encodeURIComponent(Number(zoom || 8).toFixed(2));
-        var base = 'https://terrain-viewer.iconem.com/?';
-        return '<div class="heritage-popup-historical">this place in ' +
-            link(base + 'appMode=historical&viewMode=2d' + coords, 'historical imagery ↗') + ' ' +
-            link(base + 'appMode=terrain&viewMode=3d' + coords + '&pitch=45&bearing=0&showHillshade=true', 'terrain viewer ↗') +
-            '</div>';
-    }
     function damageDate(value) {
         var v = cleanTag(value), match = v.match(/^(\d{4})[-/]?(\d{2})[-/]?(\d{2})$/);
         if (!match) return v;
@@ -152,8 +140,7 @@
             chips.join(' ') + (kind === 'damage' && text(p.gone) === '1' ? badge('Destroyed', 'is-damaged') : '') +
             '</div>' : (kind === 'damage' && text(p.gone) === '1' ? badge('Destroyed', 'is-damaged') : '')) +
             damage +
-            story([link(osmRecordUrl(p.id), 'open on OpenStreetMap ↗'), link(wikidataLink(p.wikidata), 'Wikidata ↗')]) +
-            placeLinks(extra.position, extra.zoom);
+            story([link(osmRecordUrl(p.id), 'open on OpenStreetMap ↗'), link(wikidataLink(p.wikidata), 'Wikidata ↗')]);
     }
     function inventoriesHTML(p, context) {
         var country = text(p.iso3).toUpperCase();
@@ -308,8 +295,7 @@
         function render(session) {
             if (current !== session || !popup) return;
             var p = session.item.props, kind = session.item.kind;
-            var extras = {descriptions:{}, position:session.item.latlng,
-                zoom:typeof map.getZoom === 'function' ? map.getZoom() : 8};
+            var extras = {descriptions:{}};
             if (kind === 'wikidata') {
                 extras.wikipedia = wikipediaUrl(qid(p.qid), session, function () { render(session); });
             } else if ((kind === 'osm' || kind === 'damage') && nonempty(p.name || p.name_en)) {
@@ -319,7 +305,7 @@
                     if (value) extras.descriptions[key + '=' + tags[key]] = value;
                 });
             }
-            var html = kind === 'wikidata' ? wikidataHTML(p, session.country, session.item.latlng, extras) :
+            var html = kind === 'wikidata' ? wikidataHTML(p, session.country, extras) :
                 kind === 'inventories' ? inventoriesHTML(p, session.country) : osmHTML(p, kind, extras);
             popup.setContent('<div class="heritage-popup">' + html + '</div>');
         }

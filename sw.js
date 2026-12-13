@@ -1060,7 +1060,9 @@
 // v451: draw global Heritage points individually at every zoom and align the
 // MapLibre canvas with Leaflet's animated zoom; refresh popup/global assets.
 // v452: mirror the active Heritage PMTiles directly onto the 3D terrain canvas.
-const CACHE_NAME = 'detectlab-v452-heritage-terrain';
+// v453: remove external historical-imagery and terrain-viewer links from every
+// global Heritage popup, including Wikidata, OSM and damage.
+const CACHE_NAME = 'detectlab-v453-heritage-popups';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1137,8 +1139,8 @@ const PROTECTED_SITES_CACHE_KEY = 'protected-sites';
 const PRECACHE_URLS = [
   'js/asig-albania-layers.config.js?v=20261213-heritage-retired',
   'js/heritage-i18n.js?v=20261213-panel-locale',
-  'css/heritage-popup.css?v=20261213-visible-popup',
-  'js/heritage-popup.js?v=20261213-individual-points',
+  'css/heritage-popup.css?v=20261213-no-place-links',
+  'js/heritage-popup.js?v=20261213-no-place-links',
   'js/heritage-global.js?v=20261213-terrain-points',
   'js/heritage-legacy-hover.js?v=20261213-legacy-hover',
   'js/map-app.js?v=20261213-corona-availability',
