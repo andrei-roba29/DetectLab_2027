@@ -1057,7 +1057,7 @@
 //   isolation from main with the latest LiDAR, layer-lock and map-catalogue work.
 //   The new shell version ensures installed PWAs fetch the merged shell assets.
 // v435: bound DEM requests/probes so unavailable sources cannot stall APM.
-const CACHE_NAME = 'detectlab-v449-corona-availability';
+const CACHE_NAME = 'detectlab-v450-heritage-visible-popup';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1134,10 +1134,10 @@ const PROTECTED_SITES_CACHE_KEY = 'protected-sites';
 const PRECACHE_URLS = [
   'js/asig-albania-layers.config.js?v=20261213-heritage-retired',
   'js/heritage-i18n.js?v=20261213-panel-locale',
-  'css/heritage-popup.css?v=20261213-popup-stack',
-  'js/heritage-popup.js?v=20261213-popup-stack',
-  'js/heritage-clusters.js?v=20261213-clusters',
-  'js/heritage-global.js?v=20261213-panel-locale',
+  'css/heritage-popup.css?v=20261213-visible-popup',
+  'js/heritage-popup.js?v=20261213-visible-popup',
+  'js/heritage-clusters.js?v=20261213-visible-popup',
+  'js/heritage-global.js?v=20261213-visible-popup',
   'js/heritage-legacy-hover.js?v=20261213-legacy-hover',
   'js/map-app.js?v=20261213-corona-availability',
   'js/vendor/pmtiles.js?v=4.4.0',
