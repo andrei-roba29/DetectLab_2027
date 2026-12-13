@@ -84,7 +84,20 @@ const flush = () => new Promise(r => setTimeout(r, 20));
             assert.equal(layer['source-layer'], styles[source.id][1]);
             assert.equal(layer.paint['circle-color'], '#123456');
             const filter = layer.filter;
-            if (source.id === 'inventories') assert.equal(filter[2], country === 'DE' ? 'DEU' : 'FRA');
+            if (source.id === 'inventories') {
+                assert.equal(filter[2], country === 'DE' ? 'DEU' : 'FRA');
+                assert.equal(filter[1][0], 'upcase');
+                assert.equal(filter[1][1][0], 'coalesce');
+                assert.equal(filter[1][1][1][1], 'iso3', 'the actual tile field is iso3, not country');
+                const evalFilter = props => {
+                    const value = props.iso3 ?? props.country ?? '';
+                    return value.toUpperCase() === filter[2];
+                };
+                assert.equal(evalFilter({iso3:country === 'DE' ? 'DEu' : 'FRA'}), true);
+                assert.equal(evalFilter({iso3:country === 'DE' ? 'FRA' : 'DEU'}), false);
+                assert.equal(evalFilter({}), false);
+                assert.equal(evalFilter({country:country === 'DE' ? 'DEU' : 'FRA'}), true);
+            }
             else {
                 assert.equal(filter[0], 'all');
                 assert.equal(filter[2][0], 'within');

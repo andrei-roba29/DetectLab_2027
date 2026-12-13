@@ -85,8 +85,10 @@
     function countryFilter(s) {
         if (!selected || (s.id === 'inventories' && selected === 'RO')) return EMPTY;
         if (s.id === 'inventories') {
-            // The archive can contain mixed-case codes (e.g. DEu).
-            return ISO3[selected] ? ['==', ['upcase', ['get', 'country']], ISO3[selected]] : EMPTY;
+            // The points archive uses `iso3` (not `country`). Older snapshot
+            // variants may use `country`; accept both, fail closed if missing.
+            // Some codes have mixed case (e.g. DEu).
+            return ISO3[selected] ? ['==', ['upcase', ['coalesce', ['get', 'iso3'], ['get', 'country'], '']], ISO3[selected]] : EMPTY;
         }
         var feature = geometry();
         if (!feature) return EMPTY; // Never substitute a bounding box for a border.
@@ -149,34 +151,12 @@
                 SOURCES.filter(function (s) { return active[s.id]; }).forEach(function (s) { status(s, msg, true); });
             });
             leaflet.on('move zoom resize', syncCamera);
-            leaflet.on('click', function (e) {
-                if (!selected || !map) return;
-                var point = map.project([e.latlng.lng, e.latlng.lat]);
-                var ids = SOURCES.filter(function (s) { return active[s.id]; })
-                    .map(function (s) { return 'heritage-' + s.id; })
-                    .filter(function (id) { return !!map.getLayer(id); });
-                if (!ids.length) return;
-                var hits = map.queryRenderedFeatures(point, {layers:ids});
-                if (!hits.length) return;
-                var hit = hits[0], props = hit.properties || {};
-                if (typeof props.props === 'string') {
-                    try { props = Object.assign({}, props, JSON.parse(props.props)); } catch (ignore) {}
-                } else if (props.props && typeof props.props === 'object') {
-                    props = Object.assign({}, props, props.props);
-                }
-                var source = SOURCES.find(function (s) { return hit.layer.id === 'heritage-' + s.id; });
-                if (!source) return;
-                var escape = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
-                    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c];
-                }); };
-                var fields = source.id === 'inventories'
-                    ? ['name','title','institution','licence','licence_class','country']
-                    : ['name','title','description','historic','heritage','wikidata'];
-                var html = '<strong>' + escape(label(source.id)) + '</strong>' + fields.filter(function (key) {
-                    return props[key] != null && props[key] !== '';
-                }).map(function (key) { return '<div><b>' + escape(key) + ':</b> ' + escape(props[key]) + '</div>'; }).join('');
-                root.L.popup().setLatLng(e.latlng).setContent(html).openOn(leaflet);
-            });
+            if (root.DetectLabHeritagePopups) root.DetectLabHeritagePopups.attach(
+                map, leaflet, SOURCES, active, function () {
+                    var gate = root.DetectLabGlobeGate;
+                    var choice = gate && gate.getSelection && gate.getSelection();
+                    return selected ? {iso:selected, name:choice && choice.iso === selected ? choice.name : ''} : null;
+                }, label);
             syncCamera();
             return new Promise(function (resolve) { map.once('load', resolve); });
         }).catch(function (e) { ready = null; SOURCES.filter(function (s) { return active[s.id]; }).forEach(function (s) { status(s, e.message, true); }); throw e; });

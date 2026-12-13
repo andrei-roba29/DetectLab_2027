@@ -1,0 +1,25 @@
+/* Rich Heritage cards — shared by hover and pinned click popups. */
+.heritage-feature-popup .leaflet-popup-content-wrapper { background: #fff; color: #202535; border-radius: 12px; box-shadow: 0 8px 28px #0005; }
+.heritage-feature-popup .leaflet-popup-content { margin: 12px 16px; width: min(340px, 78vw) !important; max-height: min(65vh, 480px); overflow-y: auto; font: 13px/1.4 system-ui, sans-serif; }
+.heritage-feature-popup .leaflet-popup-tip { background: #fff; }
+.heritage-feature-popup .leaflet-popup-close-button { z-index: 2; }
+.heritage-popup { overflow-wrap: anywhere; padding-right: 8px; }
+.heritage-popup-head { display: flex; align-items: start; gap: 10px; margin-bottom: 8px; }
+.heritage-popup-head strong { display: block; font-size: 15px; line-height: 1.25; padding-right: 10px; }
+.heritage-popup-photo { flex: 0 0 82px; width: 82px; height: 82px; object-fit: cover; border-radius: 6px; }
+.heritage-popup-local { font-weight: 600; margin-top: 3px; }
+.heritage-popup-subtitle, .heritage-popup-description { color: #56616e; font-size: 12px; }
+.heritage-popup-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 7px 0; }
+.heritage-popup-tag { width: 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; }
+.heritage-popup-tag > span:first-child { color: #697482; font-size: 11px; min-width: 75px; }
+.heritage-popup-description { flex: 1 1 100%; padding-left: 79px; }
+.heritage-popup-chip, .heritage-popup-badge { display: inline-block; border-radius: 5px; padding: 2px 6px; background: #eaf0f8; color: #254064; text-decoration: none; }
+.heritage-popup-badge { background: #edf1f5; color: #384555; margin: 2px 3px 2px 0; }
+.heritage-popup-badge.is-open { background: #dcf4e6; color: #146037; }
+.heritage-popup-badge.is-unknown { background: #f2ebda; color: #705716; }
+.heritage-popup-badge.is-damaged { background: #fbe7e5; color: #992d2b; }
+.heritage-popup-meta { margin: 5px 0; }
+.heritage-popup-story { margin-top: 9px; border-top: 1px solid #e5e9ee; padding-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+.heritage-popup-historical { margin-top: 5px; }
+.heritage-popup a { color: #225a98; text-decoration: underline; }
+.heritage-popup a:hover, .heritage-popup a:focus-visible { color: #0e356b; }

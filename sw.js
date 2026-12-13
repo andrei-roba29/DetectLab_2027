@@ -1057,7 +1057,7 @@
 //   isolation from main with the latest LiDAR, layer-lock and map-catalogue work.
 //   The new shell version ensures installed PWAs fetch the merged shell assets.
 // v435: bound DEM requests/probes so unavailable sources cannot stall APM.
-const CACHE_NAME = 'detectlab-v438-heritage-i18n';
+const CACHE_NAME = 'detectlab-v440-heritage-iso3';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1134,7 +1134,9 @@ const PROTECTED_SITES_CACHE_KEY = 'protected-sites';
 const PRECACHE_URLS = [
   'js/asig-albania-layers.config.js?v=20261213-heritage-retired',
   'js/heritage-i18n.js?v=20261213',
-  'js/heritage-global.js?v=20261213-i18n',
+  'css/heritage-popup.css?v=20261213',
+  'js/heritage-popup.js?v=20261213',
+  'js/heritage-global.js?v=20261213-iso3',
   'js/vendor/pmtiles.js?v=4.4.0',
   'css/heritage-global.css?v=20261213-i18n',
   'js/globe-country-picker.js?v=20261213-heritage-geometry',
