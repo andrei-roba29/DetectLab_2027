@@ -5468,7 +5468,8 @@
     <!-- The Danish layers (Denmark): the CONFIG is the single description of
          every Danish layer and it is loaded before the registry, which mirrors
          it. js/danish-layers.js (below, after map-app.js) draws them. -->
-    <script src="js/danish-layers.config.js?v=20261115-heritage-trim"></script>
+    <script src="js/country-layer-ro.js?v=20261213-ro-country-titles"></script>
+    <script src="js/danish-layers.config.js?v=20261213-ro-country-titles"></script>
     <!-- The Albanian layers (ASIG geoportal): same contract — the catalogue is
          the single description of every Albanian layer. data/asig-layers.data.js
          is the catalogue itself (sections, display titles, exact WMS/WMTS
@@ -5478,7 +5479,7 @@
          it. js/asig-albania-layers.js (below, after map-app.js) draws them and
          gates the whole group to the Albania view (country: 'AL'). -->
     <script src="data/asig-layers.data.js?v=20261024-asig-lidar"></script>
-    <script src="js/asig-albania-layers.config.js?v=20261213-heritage-retired"></script>
+    <script src="js/asig-albania-layers.config.js?v=20261213-ro-country-titles"></script>
     <!-- The Finnish layers: the CONFIG is the single description of every
          Finnish layer (endpoints, kinds, zoom limits, attributions) and it is
          loaded before the registry, which mirrors it. js/finland-tm35.js is
@@ -5486,7 +5487,7 @@
          registry audit and js/finland-layers.js (below, after map-app.js)
          depend on. -->
     <script src="js/finland-tm35.js?v=20261019-finland-filter"></script>
-    <script src="js/finland-layers.config.js?v=20261103-layer-i18n"></script>
+    <script src="js/finland-layers.config.js?v=20261213-ro-country-titles"></script>
     <script src="js/layer-registry.js?v=20261124-nl-ahn-3d"></script>
     <!-- Roman roads („Drumuri romane”): the parser owns the record/geometry
          format, the layer paints the road network on canvas tiles, and the
