@@ -1059,7 +1059,8 @@
 // v435: bound DEM requests/probes so unavailable sources cannot stall APM.
 // v451: draw global Heritage points individually at every zoom and align the
 // MapLibre canvas with Leaflet's animated zoom; refresh popup/global assets.
-const CACHE_NAME = 'detectlab-v451-heritage-zoom-aligned';
+// v452: mirror the active Heritage PMTiles directly onto the 3D terrain canvas.
+const CACHE_NAME = 'detectlab-v452-heritage-terrain';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1138,7 +1139,7 @@ const PRECACHE_URLS = [
   'js/heritage-i18n.js?v=20261213-panel-locale',
   'css/heritage-popup.css?v=20261213-visible-popup',
   'js/heritage-popup.js?v=20261213-individual-points',
-  'js/heritage-global.js?v=20261213-zoom-aligned',
+  'js/heritage-global.js?v=20261213-terrain-points',
   'js/heritage-legacy-hover.js?v=20261213-legacy-hover',
   'js/map-app.js?v=20261213-corona-availability',
   'js/vendor/pmtiles.js?v=4.4.0',
@@ -2295,7 +2296,7 @@ const PRECACHE_URLS = [
   // offset covers). See HISTORICAL_MAP_SHIFT.md §5.
   'js/hist-shift.js?v=20261106-hist-shift-3d',
   'js/map3d-mirror.js?v=20261106-hist-shift-3d',
-  'js/map3d-terrain.js?v=20261106-hist-shift-3d',
+  'js/map3d-terrain.js?v=20261213-heritage-terrain',
   // v422: Denmark's Heritage / Historical maps / Ortophoto sections start
   // open (three collapsed headers made the whole Dataforsyningen catalogue
   // look absent), the group ⓘ no longer throws on a strict `dataset`

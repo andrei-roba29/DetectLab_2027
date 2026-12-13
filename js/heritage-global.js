@@ -89,8 +89,12 @@
         spatialCache = {feature:feature, filter:['all', ['within', box], ['within', feature]]};
         return spatialCache.filter;
     }
+    function sync3D() {
+        var viewer = root.DetectLabMap3D;
+        if (viewer && viewer.isOpen && viewer.isOpen()) viewer.syncLayers();
+    }
     function updateFilters() {
-        if (!map) return;
+        if (!map) { sync3D(); return; }
         SOURCES.forEach(function (s) {
             var prefix = 'heritage-' + s.id;
             var filter = countryFilter(s);
@@ -101,6 +105,7 @@
                     active[s.id] && selected && !(s.id === 'inventories' && selected === 'RO') ? 'visible' : 'none');
             });
         });
+        sync3D();
     }
     // Leaflet animates tiles with CSS between zoom levels. Jumping the
     // independent MapLibre camera on every `zoom`/`move` event paints the
@@ -381,6 +386,33 @@
     doc.addEventListener('detectlab:country-cleared', function () { select(null); });
     // Also re-check after a restored selection has finished loading its atlas.
     mount();
+    // The terrain canvas is a separate MapLibre map. Hand it only the live,
+    // country-filtered vector layer specs, never screen-space pixels or the
+    // untrusted source URL in a downloaded style. This also covers shape layers.
+    function snapshot3D() {
+        if (!map || !selected) return [];
+        var style = map.getStyle();
+        return SOURCES.filter(function (s) {
+            return active[s.id] && !(selected === 'RO' && s.id === 'inventories');
+        }).map(function (s) {
+            var prefix = 'heritage-' + s.id;
+            var layers = (style.layers || []).filter(function (layer) {
+                return (layer.id === prefix || layer.id.indexOf(prefix + '-') === 0) &&
+                    ['circle', 'fill', 'line'].indexOf(layer.type) !== -1 &&
+                    (!layer.layout || layer.layout.visibility !== 'none');
+            }).map(function (layer) {
+                var shape = s.id === 'osm' && layer.source === 'heritage-source-osm-shapes';
+                var file = shape ? 'osm-heritage-planet-shapes.pmtiles' : s.file;
+                return {id:'m3d-' + layer.id, source:'m3d-' + layer.source,
+                    sourceSpec:{type:'vector', url:'pmtiles://' + BASE + file,
+                        attribution:(style.sources[layer.source] || {}).attribution || s.credit},
+                    type:layer.type, 'source-layer':layer['source-layer'],
+                    paint:layer.paint, layout:layer.layout || {}, minzoom:layer.minzoom,
+                    maxzoom:layer.maxzoom, filter:countryFilter(s)};
+            });
+            return {id:s.id, credit:s.credit, layers:layers};
+        });
+    }
     root.DetectLabHeritage = {toggle:toggle, select:select, getMap:function () { return map; },
-        filter:countryFilter, sources:SOURCES, active:active};
+        filter:countryFilter, snapshot3D:snapshot3D, sources:SOURCES, active:active};
 })(window, document);
