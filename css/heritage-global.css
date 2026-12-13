@@ -1,0 +1,24 @@
+#transpPanel #globalHeritageRow[hidden],
+#heritageGlobal-inventories[hidden],
+#globalHeritageSubLayers[hidden] { display: none !important; }
+.heritage-global-map {
+    position: absolute; inset: 0; z-index: 410;
+    pointer-events: none; background: transparent;
+}
+.heritage-global-map .maplibregl-canvas { pointer-events: none; }
+.heritage-global-source { padding: 8px 10px; }
+.heritage-global-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; }
+.heritage-global-title-wrap { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.heritage-global-native { font-size: .72em; opacity: .7; overflow-wrap: anywhere; }
+.heritage-global-native[hidden] { display: none; }
+.heritage-global-status { font-size: 11px; opacity: .75; margin-top: 3px; }
+.heritage-global-status:empty { display: none; }
+.heritage-global-status.is-error { color: #ff8888; }
+.heritage-global-credits {
+    position: absolute; bottom: 3px; right: 3px; z-index: 900;
+    max-width: min(70vw, 550px); padding: 2px 5px; border-radius: 3px;
+    background: rgba(255,255,255,.85); color: #222; font: 10px/1.3 sans-serif;
+    pointer-events: none;
+}
+.heritage-global-credits[hidden] { display: none; }
+#globalHeritageExpand { background: transparent; border: 0; color: inherit; cursor: pointer; }
