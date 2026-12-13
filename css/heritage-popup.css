@@ -25,6 +25,5 @@
 .heritage-popup-badge.is-damaged { background: #fbe7e5; color: #992d2b; }
 .heritage-popup-meta { margin: 5px 0; }
 .heritage-popup-story { margin-top: 9px; border-top: 1px solid #e5e9ee; padding-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
-.heritage-popup-historical { margin-top: 5px; }
 .heritage-popup a { color: #225a98; text-decoration: underline; }
 .heritage-popup a:hover, .heritage-popup a:focus-visible { color: #0e356b; }
