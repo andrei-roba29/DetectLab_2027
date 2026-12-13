@@ -22,11 +22,27 @@ for (const country of countries) {
     assert.equal(i18n.label('osm', native, country), 'OSM');
     assert.equal(i18n.label('osm', 'en', country), 'OSM');
     assert.equal(i18n.label('wikidata', native, country), 'Wikidata');
-    assert.equal(i18n.locale('xx', country), native, 'unsupported UI language should fall back to native');
+    assert.equal(i18n.locale('xx', country), 'en', 'unsupported UI language must not follow country');
 }
 assert.equal(i18n.label('inventories','fr','DE'), 'Inventaires nationaux et régionaux');
 assert.equal(i18n.label('inventories','de-DE','FR'), 'Nationale und regionale Inventare');
-assert.equal(i18n.label('group','xx','RO'), 'Patrimoniu');
-assert.equal(i18n.label('damage','xx','FR'), 'OSM — éléments détruits et endommagés');
+assert.equal(i18n.label('group','xx','RO'), 'Heritage');
+assert.equal(i18n.label('damage','xx','FR'), i18n.label('damage','en','GB'));
 assert.equal(i18n.label('group','xx',null), 'Heritage');
-console.log('Heritage English + native labels for all 50 picker countries; OSM invariant: OK');
+const html = fs.readFileSync('index.html', 'utf8');
+const uiLangs = [...new Set([...html.matchAll(/(?:class="lang-option"|class="pwa-drop-item pwa-drop-subitem(?: selected)?") data-lang="([a-z]+)"/g)].map(m => m[1]))];
+assert(uiLangs.length >= 25, 'check the entire desktop and PWA language menus');
+for (const lang of uiLangs) {
+    assert(i18n.labels[lang], 'missing UI translation: ' + lang);
+    for (const id of ['group','inventories','damage']) {
+        assert(i18n.label(id,lang,'DK'), 'missing ' + id + ' in ' + lang);
+        assert.equal(i18n.label(id,lang,'RO'),i18n.label(id,lang,'DK'),
+            id + ' must depend on UI language, not the chosen country');
+    }
+}
+assert.equal(i18n.label('inventories','en','DE'),'National and regional inventories');
+assert.equal(i18n.label('inventories','de','DE'),'Nationale und regionale Inventare');
+const css=fs.readFileSync('css/heritage-global.css','utf8');
+assert(css.includes("font-family: 'Outfit', sans-serif") && css.includes('font-size: 0.76rem'));
+assert(!css.includes('heritage-global-native'));
+console.log('Heritage single-language labels in all UI locales and matching panel typography: OK');

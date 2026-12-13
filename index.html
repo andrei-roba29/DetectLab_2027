@@ -26,7 +26,7 @@
     <link rel="stylesheet" href="css/leaflet.photon.css">
     <link rel="stylesheet" href="css/leaflet-measure.css">
     <link rel="stylesheet" href="css/fontawesome-all.min.css">
-    <link rel="stylesheet" href="css/styles.css?v=20261118-leaf-switch-only">
+    <link rel="stylesheet" href="css/styles.css?v=20261213-corona-availability">
     <!-- 3D TERRAIN VIEW (2D ⇄ 3D) — MapLibre GL JS, vendored like Leaflet.
          maplibre-gl.css must come before our own sheet, which re-skins its
          controls; the SDK itself is only downloaded when 3D is opened. -->
@@ -2696,8 +2696,22 @@
                          row above remains untouched). -->
                     <div class="transp-layer-row active heritage-global-group" data-category="free" id="globalHeritageRow">
                         <div class="transp-layer-label ro-heritage-head">
-                            <span class="ro-heritage-title" id="globalHeritageTitle">Heritage</span>
-                            <button type="button" id="globalHeritageExpand" aria-controls="globalHeritageSubLayers" aria-expanded="true" aria-label="Expand/Collapse Heritage sublayers">⌄</button>
+                            <span class="ro-heritage-title">
+                                <svg width="13" height="13" viewBox="0 0 13 13" fill="none" aria-hidden="true" style="flex-shrink:0">
+                                    <rect x="1" y="1" width="2" height="2.5" rx="0.4" fill="#c4a0f0" />
+                                    <rect x="4" y="1" width="2" height="2.5" rx="0.4" fill="#c4a0f0" />
+                                    <rect x="7" y="1" width="2" height="2.5" rx="0.4" fill="#c4a0f0" />
+                                    <rect x="10" y="1" width="2" height="2.5" rx="0.4" fill="#c4a0f0" />
+                                    <rect x="1" y="3" width="11" height="7" rx="0.5" fill="rgba(107,63,160,0.45)" stroke="#c4a0f0" stroke-width="0.8" />
+                                    <path d="M5 10 L5 7.5 Q5.5 6.5 6.5 6.5 Q7.5 6.5 8 7.5 L8 10Z" fill="#c4a0f0" opacity="0.5" />
+                                    <rect x="2.5" y="5" width="1" height="2.5" rx="0.3" fill="#c4a0f0" opacity="0.7" />
+                                    <rect x="9.5" y="5" width="1" height="2.5" rx="0.3" fill="#c4a0f0" opacity="0.7" />
+                                </svg>
+                                <span id="globalHeritageTitle">Heritage</span>
+                            </span>
+                            <button type="button" id="globalHeritageExpand" aria-controls="globalHeritageSubLayers" aria-expanded="true" aria-label="Expand/Collapse Heritage sublayers">
+                                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><polyline points="2,4 6,8 10,4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                            </button>
                         </div>
                         <div id="globalHeritageSubLayers" class="ro-heritage-sublayers"></div>
                     </div>
@@ -4099,7 +4113,7 @@
                     </div><!-- /vegfp transp-layer-row -->
 
                     <!-- Satellite imagery 60's (CORONA) — standalone premium layer -->
-                    <div class="transp-layer-row" data-category="premium" id="satellite60sRow">
+                    <div class="transp-layer-row" data-category="premium" id="satellite60sRow" hidden aria-hidden="true">
                         <div class="transp-layer-label" style="margin-bottom:6px">
                             <span style="display:flex;align-items:center;gap:7px;min-width:0">
                                 <svg width="13" height="13" viewBox="0 0 13 13" fill="none" style="flex-shrink:0">
@@ -5419,7 +5433,7 @@
     <script src="js/corona-wms-layer.js?v=20261030-sat60-live-location"></script>
     <!-- Coverage outlines of the CORONA passes (KML of the coverage shapefile),
          so the gaps between 1960s passes read as "no imagery here". -->
-    <script src="js/corona-coverage-layer.js?v=20261008-corona-coverage"></script>
+    <script src="js/corona-coverage-layer.js?v=20261213-availability"></script>
     <!-- Norway LiDAR (Kartverket hoydedata.no ImageServer) — must load before map-app.js -->
     <script src="js/hoydedata-layer.js?v=20261014-tile-failure-hook"></script>
     <!-- Poland LiDAR shading (GUGiK ISOK/NMT WMS) — must load before map-app.js -->
@@ -5481,8 +5495,9 @@
          See ROMAN_ROADS_PERFORMANCE.md. -->
     <script src="js/roman-roads-parser.js?v=20261015-roman-roads"></script>
     <script src="js/roman-roads.js?v=20261015-roman-roads"></script>
-    <script src="js/map-app.js?v=20261114-firing-vector"></script>
-    <script src="js/romania-heritage.js?v=20261102-ro-heritage"></script>
+    <script src="js/heritage-legacy-hover.js?v=20261213-legacy-hover"></script>
+    <script src="js/map-app.js?v=20261213-corona-availability"></script>
+    <script src="js/romania-heritage.js?v=20261213-legacy-hover"></script>
     <link rel="stylesheet" href="css/romania-heritage.css?v=20261102-ro-heritage">
     <link rel="stylesheet" href="css/rvt-panel.css?v=20261101-robust-train">
     <link rel="stylesheet" href="css/map-window-layers.css?v=20261102-report-lidar-window">
@@ -5492,7 +5507,7 @@
     <script src="js/rvt-panel.js?v=20261101-desktop-3d-hint" defer></script>
     <!-- Danish layers: panel rows, basemap-control buttons and the lazy
          Leaflet layers, all built from js/danish-layers.config.js. -->
-    <script src="js/danish-layers.js?v=20261115-danish-panel-rows"></script>
+    <script src="js/danish-layers.js?v=20261213-legacy-hover"></script>
     <!-- Albanian layers (ASIG): the catalogue panel of the single Albania group
          (#albaniaRow) — collapsible Romania-style sections (chevron + master
          switch), one pill on/off switch + opacity slider per layer, a search
@@ -5507,12 +5522,13 @@
          WMS tiles, debounced WFS, local GeoJSON — all built from
          js/finland-layers.config.js. -->
     <script src="js/finland-layers.js?v=20261103-layer-i18n"></script>
-    <link rel="stylesheet" href="css/heritage-global.css?v=20261213-i18n">
+    <link rel="stylesheet" href="css/heritage-global.css?v=20261213-panel-locale">
     <script src="js/vendor/pmtiles.js?v=4.4.0"></script>
-    <script src="js/heritage-i18n.js?v=20261213"></script>
-    <link rel="stylesheet" href="css/heritage-popup.css?v=20261213">
-    <script src="js/heritage-popup.js?v=20261213"></script>
-    <script src="js/heritage-global.js?v=20261213-iso3"></script>
+    <script src="js/heritage-i18n.js?v=20261213-panel-locale"></script>
+    <link rel="stylesheet" href="css/heritage-popup.css?v=20261213-popup-stack">
+    <script src="js/heritage-popup.js?v=20261213-popup-stack"></script>
+    <script src="js/heritage-clusters.js?v=20261213-clusters"></script>
+    <script src="js/heritage-global.js?v=20261213-panel-locale"></script>
     <script src="js/historical-eu-maps.js?v=20261101-ro-hist-sheets"></script>
     <!-- The layers window's own row chrome: tags every nested `*SubLayers`
          row with the shared glass material and gives each historical-map row

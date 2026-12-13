@@ -8467,6 +8467,9 @@
 
 /* Viewport coverage filter: rows outside the visible map area are temporarily
    removed from the panel and return as soon as their coverage enters the view. */
+/* CORONA has no row until a real pass intersects both the selected
+   country's polygon and the current viewport. Hide even before JS loads. */
+#transpPanel #satellite60sRow[hidden] { display: none !important; }
 #transpPanel.viewport-filter-active .viewport-layer-unavailable {
     display: none !important;
 }

@@ -9,6 +9,23 @@ European window** `[-25, 34] → [60, 72]` (Iceland/Azores edge to the Urals,
 Crete to Svalbard). A second overlay draws the **coverage outlines** from the
 supplied KML so users can see where 1960s imagery actually exists.
 
+**Panel availability (2026-12-13):** The CORONA row is initially hidden and is
+shown only after the existing coverage catalogue (or its KML fallback) has
+loaded, a country has been selected with its actual polygon available, and a
+real pass outline intersects **both that country and the current viewport**.
+The geometry test clips each pass to the viewport, then intersects it with the
+selected country's polygon/multipolygon (including holes). If all catalogue
+sources fail, the built-in emergency raster list is only rectangular guesses:
+for availability we use the real KML contours instead, or hide the row if those
+cannot be loaded. The former broad
+Europe rectangle is never used for row availability. The row refreshes on
+pan/zoom, country switches, restored atlas geometry and asynchronous catalogue
+load. An unavailable catalogue or unselected country hides it instead of
+advertising imagery without verified coverage. The raster/catalogue and outline
+switches retain their existing behavior; this only gates the panel row.
+`node test-corona-availability.js` checks the polygon test and
+`node test-country-layer-filter.js` checks the panel lifecycle.
+
 Previous notes about the Romania-only list are kept in §7 (history) because
 they document a real trap: CORONA layer names cannot be guessed.
 

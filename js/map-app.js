@@ -4143,22 +4143,13 @@
                 var safeLabel = String(label).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
                 var safeRan = ran ? String(ran).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;') : '';
 
-                return '<div style="font-family:Outfit,sans-serif;min-width:210px;max-width:300px;padding:4px 2px">' +
-                    '<div style="font-family:Cinzel,serif;font-size:0.9rem;color:#B8D8F0;font-weight:700;' +
-                    'margin-bottom:10px;line-height:1.35">🏛 ' + safeLabel + '</div>' +
-                    (safeRan
-                        ? '<div style="font-size:0.75rem;color:rgba(196,160,240,0.85);margin-bottom:2px">' +
-                        '📍 Cod RAN: <strong style="color:#c4a0f0">' + safeRan + '</strong></div>'
-                        : '') +
-                    '<a href="' + cimecUrl + '" target="_blank" rel="noopener" ' +
-                    'style="display:flex;align-items:center;justify-content:center;gap:8px;margin-top:12px;' +
-                    'background:linear-gradient(135deg,#6B3FA0,#4a2880);' +
-                    'color:#fff !important;border-radius:6px;padding:9px 16px;font-size:0.82rem;font-weight:600;' +
-                    'text-decoration:none;letter-spacing:0.04em;box-shadow:0 3px 14px rgba(107,63,160,0.5);cursor:pointer;">' +
-                    '<svg width="13" height="13" viewBox="0 0 13 13" fill="none" style="flex-shrink:0">' +
-                    '<path d="M2 6.5h9M7.5 3l3.5 3.5L7.5 10" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>' +
-                    '</svg>Vezi pe CIMEC / RAN</a>' +
-                    '</div>';
+                // The same typography, palette, padding and link layout as the
+                // newer Heritage cards; only the archaeological content differs.
+                return '<div class="heritage-popup heritage-popup-archaeology">' +
+                    '<div class="heritage-popup-head"><div><strong>🏛 ' + safeLabel + '</strong></div></div>' +
+                    (safeRan ? '<div class="heritage-popup-meta">📍 Cod RAN: <strong>' + safeRan + '</strong></div>' : '') +
+                    '<div class="heritage-popup-story"><a href="' + cimecUrl + '" target="_blank" rel="noopener">' +
+                    'Vezi pe CIMEC / RAN ↗</a></div></div>';
             }
             window._buildHeritagePopupContent = _buildHeritagePopupContent;
 
@@ -4185,9 +4176,54 @@
             }
             window._resolveHeritageInfo = _resolveHeritageInfo;
 
-            function showLocalPopup(layerId, props, latlng) {
+            // The archaeological pins are drawn on a click-through canvas, so
+            // Leaflet cannot dispatch their hover events. Reuse the same hit list
+            // as click and the existing CIMEC/RAN popup template.
+            var _archPreview = {popup:null, key:null, pinned:false, timer:null};
+            function _cancelArchPreviewTimer() {
+                if (_archPreview.timer) { clearTimeout(_archPreview.timer); _archPreview.timer = null; }
+            }
+            function _closeArchPreview() {
+                _cancelArchPreviewTimer();
+                var popup = _archPreview.popup;
+                _archPreview.popup = null; _archPreview.key = null; _archPreview.pinned = false;
+                if (popup) map.closePopup(popup);
+            }
+            function _leaveArchPreview() {
+                if (_archPreview.pinned || !_archPreview.popup) return;
+                _cancelArchPreviewTimer();
+                _archPreview.timer = setTimeout(function () {
+                    _archPreview.timer = null;
+                    if (!_archPreview.pinned) _closeArchPreview();
+                }, 180);
+            }
+            function _showArchPreview(layerId, props, latlng, pin) {
                 var info = _resolveHeritageInfo(props, layerId);
-                _openHeritagePopup(info.ran, info.name, latlng);
+                var key = layerId + ':' + (info.ran || info.name || latlng.lat + ',' + latlng.lng);
+                if (_archPreview.popup && _archPreview.key === key) {
+                    _cancelArchPreviewTimer();
+                    if (pin) _archPreview.pinned = true;
+                    return;
+                }
+                if (_archPreview.pinned && !pin) return;
+                _closeArchPreview();
+                var popup = L.popup({className:'patrimoniu-popup heritage-feature-popup',maxWidth:400,
+                    closeOnClick:true,autoPan:!!pin})
+                    .setLatLng(latlng)
+                    .setContent(_buildHeritagePopupContent(info.ran,info.name));
+                _archPreview.popup = popup; _archPreview.key = key; _archPreview.pinned = !!pin;
+                popup.on('remove', function () {
+                    if (_archPreview.popup === popup) _closeArchPreview();
+                });
+                popup.openOn(map);
+                var element = popup.getElement && popup.getElement();
+                if (element) {
+                    element.addEventListener('mouseenter',_cancelArchPreviewTimer);
+                    element.addEventListener('mouseleave',_leaveArchPreview);
+                }
+            }
+            function showLocalPopup(layerId, props, latlng) {
+                _showArchPreview(layerId,props,latlng,true);
             }
 
             // Return the projected extent of a GeoJSON geometry.  Polygon
@@ -4275,7 +4311,7 @@
                             showLocalPopup(6, feature.properties || {}, latlng);
                         };
                         if (typeof layer.bindPopup === 'function') {
-                            layer.bindPopup(html6, { className: 'patrimoniu-popup', maxWidth: 320 });
+                            layer.bindPopup(html6, { className: 'patrimoniu-popup heritage-feature-popup', maxWidth: 400 });
                         }
                         patrimoniuLayer.addLayer(layer);
                     });
@@ -4362,6 +4398,35 @@
             } else {
                 setTimeout(_startLocalLayerDataLoad, 1200);
             }
+
+            map.on('mousemove', function (e) {
+                // Moving into the popup is not leaving the hovered site.
+                if (e.originalEvent && e.originalEvent.target &&
+                    e.originalEvent.target.closest &&
+                    e.originalEvent.target.closest('.patrimoniu-popup')) {
+                    _cancelArchPreviewTimer(); return;
+                }
+                if (!_circlesVisible || !map.hasLayer(patrimoniuLayer) ||
+                    window.dlApmPicking || window.dlLidarPhotoPicking ||
+                    map._animatingZoom || (map.touchZoom && map.touchZoom._zooming)) {
+                    _leaveArchPreview(); return;
+                }
+                if (_archPreview.pinned || !e.containerPoint) return;
+                var point = e.layerPoint || map.containerPointToLayerPoint(e.containerPoint);
+                for (var hi = _heritagePointHits.length - 1; hi >= 0; hi--) {
+                    var hit = _heritagePointHits[hi];
+                    if (hit.cluster.isCluster) continue; // a group has no single-site popup
+                    var dx = point.x - hit.point.x, dy = point.y - hit.point.y;
+                    if (dx*dx + dy*dy <= hit.radius*hit.radius) {
+                        var record = hit.cluster.members[0];
+                        _showArchPreview(record.layerId,record.properties,record.latlng,false);
+                        return;
+                    }
+                }
+                _leaveArchPreview();
+            });
+            map.getContainer().addEventListener('mouseleave',_leaveArchPreview);
+            map.on('zoomstart',_leaveArchPreview);
 
             // ── HERITAGE FEATURE HIT TEST ──
             // pane_patrimoniu is click-transparent (see the pointerEvents note where the
@@ -5368,7 +5433,7 @@
             // Render and open the heritage popup. Called directly when we have all data,
             // or after an async REST enrichment call fills in the name.
             function _openHeritagePopup(ran, name, latlng) {
-                L.popup({ className: 'patrimoniu-popup', maxWidth: 320 })
+                L.popup({ className: 'patrimoniu-popup heritage-feature-popup', maxWidth: 400 })
                     .setLatLng(latlng)
                     .setContent(_buildHeritagePopupContent(ran, name))
                     .openOn(map);
@@ -5778,6 +5843,7 @@
                     if (on) { window._patrimoniuWmsFallback.addTo(m); } else { m.removeLayer(window._patrimoniuWmsFallback); }
                 }
                 _circlesVisible = on;
+                if (!on) _closeArchPreview();
 
                 // Arată sau ascunde imaginile PNG (doar pentru layer 0 și 5)
                 _heritageImagesVisible = on;
@@ -5811,18 +5877,6 @@
                     _scheduleRedraw();
                 }
             };
-
-            // Popup styles
-            (function () {
-                var s = document.createElement('style');
-                s.textContent =
-                    '.patrimoniu-popup .leaflet-popup-content-wrapper{background:rgba(6,14,30,0.95);backdrop-filter:blur(16px);border:1px solid rgba(107,63,160,0.5);border-radius:10px;color:#F5F0EB;box-shadow:0 8px 32px rgba(0,0,0,0.6)}' +
-                    '.patrimoniu-popup .leaflet-popup-tip{background:rgba(6,14,30,0.95)}' +
-                    '.patrimoniu-popup .leaflet-popup-close-button{color:#B8D8F0!important}';
-                document.head.appendChild(s);
-            })();
-
-            
 
             map.createPane('pane_apm');
             map.getPane('pane_apm').style.zIndex = 401;
@@ -14180,6 +14234,31 @@
                     return availableCount;
                 }
 
+                // CORONA is a collection of narrow pass polygons, not the
+                // Europe-wide rectangle used by the old row/highlight. Load
+                // their shared catalogue once for availability, even when the
+                // imagery toggle is off. Until both data and country geometry
+                // exist, do not advertise a layer with unknown coverage.
+                var coronaAvailabilityRequested = false;
+                function requestCoronaAvailability() {
+                    if (coronaAvailabilityRequested || !window.CoronaCoverage ||
+                        typeof window.CoronaCoverage.load !== 'function') return;
+                    coronaAvailabilityRequested = true;
+                    window.CoronaCoverage.load().then(function () {
+                        var iso = selectedCountryIso();
+                        if (iso && typeof window.filterLayersForCountry === 'function') window.filterLayersForCountry(iso);
+                        if (typeof window.checkLayerVisibility === 'function') window.checkLayerVisibility();
+                    });
+                }
+                function coronaCoverageIntersects(bounds, iso) {
+                    if (!iso) return false;
+                    var coverage = window.CoronaCoverage;
+                    var gate = window.DetectLabGlobeGate;
+                    if (!coverage || typeof coverage.intersects !== 'function' ||
+                        !gate || typeof gate.getCountryFeature !== 'function') return false;
+                    return coverage.intersects(bounds, gate.getCountryFeature(iso));
+                }
+
                 window.checkLayerVisibility = function() {
                     var activeMap = window._dlMap || map || window.map;
                     // Keep event listeners on the same instance whose bounds we read,
@@ -14199,7 +14278,10 @@
                     var markedRows = [];
                     var regionIso = selectedCountryIso();
                     allDefs.forEach(function(def) {
-                        var visible = def.viewportIndependent || isIntersecting(mapBounds, def.bounds);
+                        var visible = def.key === 'satellite60s'
+                            ? coronaCoverageIntersects(mapBounds, regionIso)
+                            : def.viewportIndependent || isIntersecting(mapBounds, def.bounds);
+                        if (def.key === 'satellite60s' && regionIso) requestCoronaAvailability();
                         // A sheet whose published rectangle covers a country it
                         // only marginally reaches (WIG 1:100k over Romania) is
                         // decided by the region it really covers there, not by
@@ -14210,6 +14292,8 @@
                         try { rowEl = def.getRow(); } catch(e) { rowEl = null; }
                         if (rowEl) {
                             setViewportAvailability(rowEl, visible);
+                            if (def.key === 'satellite60s') rowEl.hidden = !visible ||
+                                rowEl.classList.contains('country-layer-unavailable');
                             markedRows.push({ el: rowEl, visible: visible });
                         }
                         if (def.group && visible && rowEl) groupVisible[def.group] = true;
@@ -14476,6 +14560,13 @@
                                 available = coversSubstantially(countryBounds, def.bounds);
                             }
                         }
+                        // CORONA has no country list: only actual footprint
+                        // intersections with the selected polygon count.
+                        if (def.key === 'satellite60s') {
+                            available = coronaCoverageIntersects(null, iso);
+                            requestCoronaAvailability();
+                            row.hidden = !available || row.classList.contains('viewport-layer-unavailable');
+                        }
                         // Rows without a bounds record AND without country
                         // attribution are left untouched (live/API layers that
                         // do not publish coverage yet).
@@ -14625,6 +14716,12 @@
                         romanianHeritageRow.classList.remove('country-layer-unavailable');
                         romanianHeritageRow.setAttribute('aria-hidden', romanianHeritageRow.classList.contains('viewport-layer-unavailable') ? 'true' : 'false');
                     }
+                    var coronaRow = document.getElementById('satellite60sRow');
+                    if (coronaRow) {
+                        coronaRow.hidden = true;
+                        coronaRow.classList.add('country-layer-unavailable');
+                        coronaRow.setAttribute('aria-hidden', 'true');
+                    }
                     var panel = document.getElementById('transpPanel');
                     if (panel) panel.classList.remove('country-filter-active');
                 };
@@ -14641,6 +14738,11 @@
                     });
                 }
 
+                document.addEventListener('detectlab:country-geometry-ready', function () {
+                    var iso = selectedCountryIso();
+                    if (iso && typeof window.filterLayersForCountry === 'function') window.filterLayersForCountry(iso);
+                    scheduleLayerVisibilityCheck();
+                });
                 window.addEventListener('detectlab:authchange', scheduleLayerVisibilityCheck);
                 window.addEventListener('resize', scheduleLayerVisibilityCheck);
                 window.addEventListener('pageshow', scheduleLayerVisibilityCheck);

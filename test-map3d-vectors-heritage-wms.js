@@ -193,6 +193,21 @@ function bind(m, popup, tooltip) {
     assert.ok(htmlWithRan.includes('54984.77'), 'popup contains the RAN code');
     assert.ok(htmlWithRan.includes('href="https://ran.cimec.ro/sel.asp?codran=54984.77"'), 'redirect button has codran link');
     assert.ok(htmlWithRan.includes('Vezi pe CIMEC / RAN'), 'redirect button label present');
+    for (const className of ['heritage-popup', 'heritage-popup-head', 'heritage-popup-meta', 'heritage-popup-story']) {
+        assert.ok(htmlWithRan.includes(className), 'archaeology card shares the new Heritage card style: ' + className);
+    }
+    assert.ok(!htmlWithRan.includes('font-family:') && !htmlWithRan.includes('background:linear-gradient'),
+        'old dark inline styles must not override the shared Heritage appearance');
+    assert.ok(app.includes("className:'patrimoniu-popup heritage-feature-popup'"),
+        'archaeological pin popups use the same Leaflet wrapper styling as new Heritage');
+    assert.ok(app.includes("className: 'patrimoniu-popup heritage-feature-popup'"),
+        'archaeological polygon/identify popups use the same wrapper styling');
+    assert.ok(!app.includes('.patrimoniu-popup .leaflet-popup-content-wrapper{background:'),
+        'legacy injected dark theme must not override shared Heritage popup CSS');
+    const cardCss = read('css/heritage-popup.css');
+    assert.ok(cardCss.includes('.heritage-feature-popup .leaflet-popup-content-wrapper') &&
+        cardCss.includes('.heritage-feature-popup .leaflet-popup-content') &&
+        cardCss.includes('.heritage-popup-head strong'), 'shared background, text size and title type selectors');
 
     const htmlDescript = sandboxPopup._buildHeritagePopupContent(null, 'Necropolă tumulară');
     assert.ok(htmlDescript.includes('Necropolă tumulară'), 'popup contains title without ran');

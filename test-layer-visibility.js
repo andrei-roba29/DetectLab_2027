@@ -198,7 +198,7 @@ test('desktop: Banat keeps covered leaves and hides Bucovina and unrelated areas
     assert.deepEqual(premiumRows(h), ['banatRow', 'mitteleuropaRow', 'reymannRow', 'ww2Row']);
     assert.equal(highlighted(h, 'walachiaRow'), false);
     assert.equal(highlighted(h, 'bucovinaRow'), false);
-    assert.equal(highlighted(h, 'satellite60sRow'), true);
+    assert.equal(highlighted(h, 'satellite60sRow'), false, 'without a selected country/loaded pass CORONA stays hidden');
     assert.equal(h.row('histPremiumExpandIcon').classList.contains(ARROW_CLASS), false);
     assertGroupsUnoutlined(h);
 });

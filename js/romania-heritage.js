@@ -137,6 +137,8 @@
                 owned(layer);
                 layer.options.name = tr(TEXT.title);
                 layer.bindPopup(function () { return popup(feature); }, { maxWidth: 340 });
+                if (feature.geometry && feature.geometry.type === 'Point' && root.DetectLabLegacyHeritageHover)
+                    root.DetectLabLegacyHeritageHover.wire(layer,map);
             }
         });
         state.layer._dl3dFeatures = mirrorFeatures;

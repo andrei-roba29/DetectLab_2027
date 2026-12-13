@@ -6,12 +6,22 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const src = fs.readFileSync('js/heritage-global.js', 'utf8');
 const translations = fs.readFileSync('js/heritage-i18n.js', 'utf8');
+const clusterScript = fs.readFileSync('js/heritage-clusters.js','utf8');
 const html = fs.readFileSync('index.html', 'utf8');
 assert(!html.includes('uk-heritage-layers.js'));
 assert(!src.includes('terria-catalog.prod.'));
 class Element {
-    constructor() { this.children = []; this.attrs = {}; this.classList = { toggle() {}, remove() {} }; this.hidden = false; }
-    appendChild(child) { if (child.parent) child.parent.children.splice(child.parent.children.indexOf(child), 1); this.children.push(child); child.parent = this; return child; }
+    constructor() {
+        this.children = []; this.attrs = {}; this.style = {}; this.classes = new Set();
+        this.classList = { toggle: (k,on) => on ? this.classes.add(k) : this.classes.delete(k),
+            add:k => this.classes.add(k), remove:k => this.classes.delete(k), contains:k => this.classes.has(k) };
+        this.hidden = false;
+    }
+    appendChild(child) {
+        if (child.parentNode) child.parentNode.removeChild(child);
+        this.children.push(child); child.parentNode = this; return child;
+    }
+    removeChild(child) { this.children.splice(this.children.indexOf(child),1); child.parentNode = null; return child; }
     append(...children) { children.forEach(c => this.appendChild(c)); }
     addEventListener(type, fn) { this['on' + type] = fn; }
     setAttribute(k, v) { this.attrs[k] = v; }
@@ -20,6 +30,12 @@ class Element {
 const ids = new Map(['globalHeritageRow','heritageSubLayers','globalHeritageSubLayers','globalHeritageExpand'].map(k => [k,new Element()]));
 const events = {};
 ids.set('globalHeritageTitle', new Element());
+const danishGroup = new Element(), danishBody = new Element();
+ids.set('danishGroup_heritage',danishGroup);
+ids.set('danishHeritageSubLayers',danishBody);
+danishGroup.appendChild(danishBody);
+const danishRows = [new Element(),new Element()];
+danishRows.forEach(row => danishBody.appendChild(row));
 const doc = { documentElement:{lang:'en'}, getElementById: k => ids.get(k) || Array.from(ids.values()).flatMap(e => e.children).find(e => e.id === k), createElement: () => new Element(), head:new Element(),
     addEventListener: (k, cb) => events[k] = cb };
 const poly = (a,b,c,d) => ({type:'Feature',geometry:{type:'Polygon',coordinates:[[[a,b],[c,b],[c,d],[a,d],[a,b]]]},properties:{}});
@@ -34,28 +50,35 @@ class MockMap {
     constructor() { this.sources = {}; this.layers = {}; setImmediate(() => this.load()); }
     on(type, cb) { if (type === 'load') this.load = cb; }
     once(type, cb) { if (type === 'load') this.load = cb; }
-    addSource(id, data) { this.sources[id] = data; }
+    addSource(id, data) { this.sources[id] = {...data,setData(next) { this.data=next; }}; }
     getSource(id) { return this.sources[id]; }
     addLayer(layer) { this.layers[layer.id] = layer; }
     getLayer(id) { return this.layers[id]; }
     getStyle() { return {layers:Object.values(this.layers)}; }
     setFilter(id, value) { calls.push([id,value]); this.layers[id].filter = value; }
     setLayoutProperty(id, _, value) { this.layers[id].layout.visibility = value; }
+    setPaintProperty(id, key, value) { this.layers[id].paint[key]=value; }
+    querySourceFeatures() { return []; }
     resize(){} jumpTo(){} project(){ return {x:0,y:0}; }
 }
-const gl = {Map:MockMap,addProtocol(){}}, root = {
-    _dlMap:leaflet, maplibregl:gl, pmtiles:{Protocol:class { tile() {} }},
+const gl = {Map:MockMap,addProtocol(){}}, root = {setTimeout,clearTimeout,
+    _dlMap:leaflet, maplibregl:gl, pmtiles:{Protocol:class { tile() {} },
+        PMTiles:class { constructor(url) { this.url = url; } getMetadata() {
+            return Promise.resolve({vector_layers:this.url.includes('damage')
+                ? [{id:'damage'},{id:'shapes'},{id:'sharp'}] : [{id:'osm_shapes'}]});
+        } }},
     DetectLabGlobeGate:{getCountryFeature: iso => features[iso]},
     L:{popup() { throw Error('No popup expected'); }}
 };
 const ctx = {window:root,document:doc,Number,Promise,console,
-    fetch:async url => ({ok:true,json:async () => {
+    setTimeout,clearTimeout,fetch:async url => ({ok:true,json:async () => {
         const id = Object.keys(styles).find(key => url.endsWith(key === 'inventories' ? 'inventory-snapshots.style.json' :
             key === 'damage' ? 'osm-damage-planet.style.json' : key === 'osm' ? 'osm-heritage-planet.style.json' : 'wikidata-heritage.style.json'));
         return {sources:{data:{url:'pmtiles://untrusted.example/archive.pmtiles',attribution:'original'}},
             layers:[{type:'circle',source:'data','source-layer':styles[id][1],paint:{'circle-color':'#123456'}}]};
     }})};
 vm.runInNewContext(translations,ctx);
+vm.runInNewContext(clusterScript,ctx);
 vm.runInNewContext(src,ctx);
 const heritage = root.DetectLabHeritage;
 const flush = () => new Promise(r => setTimeout(r, 20));
@@ -67,9 +90,9 @@ const flush = () => new Promise(r => setTimeout(r, 20));
         assert.equal(doc.getElementById('heritageGlobal-inventories').hidden, country === 'RO');
         assert.equal(ids.get('heritageSubLayers').children.length, country === 'RO' ? 3 : 0);
         if (country === 'DE') {
-            const titleWrap = doc.getElementById('heritageGlobal-inventories').children[0].children[0];
-            assert.equal(titleWrap.children[0].textContent, 'National and regional inventories');
-            assert.equal(titleWrap.children[1].textContent, 'Nationale und regionale Inventare');
+            const title = doc.getElementById('heritageGlobal-inventories').children[0].children[0];
+            assert.equal(title.textContent, 'National and regional inventories');
+            assert.equal(title.children.length, 0, 'no secondary language under the name');
         }
         for (const source of heritage.sources) {
             if (country === 'RO' && source.id === 'inventories') {
@@ -80,9 +103,22 @@ const flush = () => new Promise(r => setTimeout(r, 20));
             await flush();
             const map = heritage.getMap(), layer = map.getLayer('heritage-' + source.id);
             assert(layer, source.id + ' missing for ' + country);
+            assert(map.getSource('heritage-cluster-'+source.id)?.cluster,'cluster GeoJSON installed for '+source.id);
+            assert(map.getLayer('heritage-'+source.id+'-cluster-bubble'));
             assert.equal(map.sources[layer.source].url, 'pmtiles://https://dacboefvooxgsngxkavx.supabase.co/storage/v1/object/public/Heritage/' + source.file);
             assert.equal(layer['source-layer'], styles[source.id][1]);
             assert.equal(layer.paint['circle-color'], '#123456');
+            if (source.id === 'osm' || source.id === 'damage') {
+                for (const part of ['fill','line']) {
+                    const shape = map.getLayer('heritage-' + source.id + '-shape-' + part);
+                    assert(shape, source.id + ' missing ' + part + ' at zoom 13');
+                    assert.equal(shape.minzoom, 13);
+                    assert.equal(JSON.stringify(shape.filter), JSON.stringify(layer.filter));
+                    assert.equal(shape['source-layer'], source.id === 'damage' ?
+                        (part === 'line' ? 'sharp' : 'shapes') : 'osm_shapes');
+                    assert(map.sources[shape.source].url.startsWith('pmtiles://https://dacboefvooxgsngxkavx.supabase.co/'));
+                }
+            }
             const filter = layer.filter;
             if (source.id === 'inventories') {
                 assert.equal(filter[2], country === 'DE' ? 'DEU' : 'FRA');
@@ -110,14 +146,47 @@ const flush = () => new Promise(r => setTimeout(r, 20));
     assert.equal(doc.getElementById('heritageGlobal-inventories').querySelector('input').attrs['aria-label'], 'Nationale und regionale Inventare');
     assert.equal(ids.get('globalHeritageTitle').textContent, 'Kulturerbe');
     assert.equal(doc.getElementById('heritageGlobal-osm').querySelector('input').attrs['aria-label'], 'OSM');
+    const germanTitle = doc.getElementById('heritageGlobal-inventories').children[0].children[0];
+    assert.equal(germanTitle.textContent, 'Nationale und regionale Inventare');
+    assert.equal(germanTitle.children.length, 0);
     doc.documentElement.lang = 'en';
     events['detectlab:langchange']();
     assert.equal(ids.get('globalHeritageTitle').textContent, 'Heritage');
+    // Denmark has one Heritage/Kulturarv header, containing both the global
+    // PMTiles rows and the original Danish official-register rows (not copies).
+    heritage.select('DK');
+    assert.equal(doc.getElementById('heritageGlobal-inventories').children[0].children[0].textContent,
+        'National and regional inventories', 'Denmark must not add a Danish translation to English UI');
+    assert.equal(ids.get('globalHeritageRow').hidden,false);
+    assert(danishGroup.classList.contains('heritage-merged-away'));
+    assert.equal(danishBody.parentNode,ids.get('globalHeritageSubLayers'));
+    assert.equal(danishBody.children.length,2);
+    assert.equal(ids.get('globalHeritageSubLayers').children.length,5);
+    // The Danish module rebuilds its panel on a language change.
+    const rebuiltGroup = new Element(), rebuiltBody = new Element();
+    rebuiltGroup.appendChild(rebuiltBody);
+    rebuiltBody.appendChild(new Element());
+    ids.set('danishGroup_heritage',rebuiltGroup);
+    ids.set('danishHeritageSubLayers',rebuiltBody);
+    events['detectlab:danish-panel-built']();
+    assert.equal(danishBody.parentNode,null,'old Danish rows must not remain orphaned in Heritage');
+    assert.equal(rebuiltBody.parentNode,ids.get('globalHeritageSubLayers'));
+    assert.equal(ids.get('globalHeritageSubLayers').children.length,5);
+    heritage.select('FR');
+    assert.equal(rebuiltBody.parentNode,rebuiltGroup);
+    assert(!rebuiltGroup.classList.contains('heritage-merged-away'));
     heritage.select(null);
     for (const source of heritage.sources) {
         const layer = heritage.getMap().getLayer('heritage-' + source.id);
         assert.equal(layer.layout.visibility,'none');
         assert.equal(JSON.stringify(layer.filter),JSON.stringify(['==',1,0]));
+        if (source.id === 'osm' || source.id === 'damage') {
+            for (const part of ['fill','line']) {
+                const shape = heritage.getMap().getLayer('heritage-' + source.id + '-shape-' + part);
+                assert.equal(shape.layout.visibility,'none');
+                assert.equal(JSON.stringify(shape.filter),JSON.stringify(['==',1,0]));
+            }
+        }
     }
     assert(calls.length > 12, 'changing country must call setFilter on existing layers');
     console.log('Heritage country filters, source URLs, styles and Romania controls: OK');

@@ -442,6 +442,9 @@
             style: function () { return wfsStyle(layer); },
             onEachFeature: function (feature, featureLayer) {
                 featureLayer.bindPopup(popupHtml(layer, feature));
+                if (layer.panelGroup === 'heritage' && feature.geometry && feature.geometry.type === 'Point' &&
+                    window.DetectLabLegacyHeritageHover && runtime.map)
+                    window.DetectLabLegacyHeritageHover.wire(featureLayer,runtime.map);
             }
         });
     }
@@ -1595,6 +1598,12 @@
                 });
             }
         } catch (e) {}
+        // The shared Heritage/Kulturarv group reuses this section's real rows.
+        // A locale change rebuilds the section DOM, so announce the new body
+        // before consumers try to move it into their common accordion.
+        if (typeof window.CustomEvent === 'function' && typeof document.dispatchEvent === 'function') {
+            document.dispatchEvent(new window.CustomEvent('detectlab:danish-panel-built'));
+        }
     }
 
     function relabelControl() {

@@ -86,15 +86,23 @@
         });
         return result;
     }
-    var TAG_FIELDS = ['historic','worship','heritage','museum','status','gone','damage_event','damage_type','damage_date','amenity','building','highway','height','levels','parts'];
+    var TAG_FIELDS = ['worship','religion','building','amenity','historic','heritage','museum',
+        'denomination','material','architecture','subject','inscription'];
+    var INTERNAL_TAGS = {status:1, gone:1, parts:1, height:1, levels:1, id:1,
+        wikidata:1, highway:1, damage_event:1, damage_type:1, damage_date:1,
+        name:1, name_en:1, other:1};
+    function cleanTag(v) { return text(v).replace(/\[\+\+|\+\+\]|\+\+/g, '').trim(); }
     function osmTags(p) {
         var tags = {};
         var other = parseOther(p.other);
-        TAG_FIELDS.forEach(function (key) { if (nonempty(p[key])) tags[key] = text(p[key]); });
-        Object.keys(other).forEach(function (key) {
-            var value = other[key];
-            if (nonempty(value) && !nonempty(tags[key])) tags[key] = text(value);
+        TAG_FIELDS.forEach(function (key) { if (nonempty(p[key])) tags[key] = cleanTag(p[key]); });
+        Object.keys(other).forEach(function (rawKey) {
+            var key = cleanTag(rawKey).toLowerCase(), value = cleanTag(other[rawKey]);
+            if (key && !INTERNAL_TAGS[key] && value && !tags[key]) tags[key] = value;
         });
+        // `worship=christian` and `religion=christian` occasionally describe
+        // the same feature. Keep the actual worship key/link, not two chips.
+        if (tags.worship && tags.religion === tags.worship) delete tags.religion;
         return tags;
     }
     function wikiTitle(key, value) { return 'Tag:' + key + '=' + value; }
@@ -104,19 +112,48 @@
     function osmRecordUrl(value) {
         var v = text(value); return /^(node|way|relation)\/\d+$/.test(v) ? 'https://www.openstreetmap.org/' + v : '';
     }
+    function placeLinks(position, zoom) {
+        if (!position || !Number.isFinite(+position.lat) || !Number.isFinite(+position.lng)) return '';
+        var coords = '&lat=' + encodeURIComponent(position.lat) + '&lng=' + encodeURIComponent(position.lng) +
+            '&zoom=' + encodeURIComponent(Number(zoom || 8).toFixed(2));
+        var base = 'https://terrain-viewer.iconem.com/?';
+        return '<div class="heritage-popup-historical">this place in ' +
+            link(base + 'appMode=historical&viewMode=2d' + coords, 'historical imagery ↗') + ' ' +
+            link(base + 'appMode=terrain&viewMode=3d' + coords + '&pitch=45&bearing=0&showHillshade=true', 'terrain viewer ↗') +
+            '</div>';
+    }
+    function damageDate(value) {
+        var v = cleanTag(value), match = v.match(/^(\d{4})[-/]?(\d{2})[-/]?(\d{2})$/);
+        if (!match) return v;
+        var date = new Date(Date.UTC(+match[1], +match[2] - 1, +match[3]));
+        return date.getUTCFullYear() === +match[1] && date.getUTCMonth() === +match[2] - 1 && date.getUTCDate() === +match[3]
+            ? match[1] + '-' + match[2] + '-' + match[3] : v;
+    }
     function osmHTML(p, kind, extra) {
-        var tags = osmTags(p);
-        var lines = Object.keys(tags).map(function (key) {
-            var value = tags[key], id = key + '=' + value;
-            var description = extra.descriptions && extra.descriptions[id];
-            return '<div class="heritage-popup-tag"><span>osm ' + esc(key) + '</span> ' +
-                link(osmWikiUrl(key, value), key + '=' + value, 'heritage-popup-chip') +
-                (description ? '<span class="heritage-popup-description">' + esc(description) + '</span>' : '') + '</div>';
+        extra = extra || {};
+        var name = cleanTag(p.name || p.name_en);
+        var tags = name ? osmTags(p) : {}; // unnamed records have no public tag list
+        var chips = Object.keys(tags).map(function (key) {
+            var value = tags[key], description = extra.descriptions && extra.descriptions[key + '=' + value];
+            var tip = key + '=' + value + (description ? ': ' + description : '');
+            // Only the VALUE is printed beside the name; the key and cached
+            // wiki extract remain available via tooltip and screen reader.
+            return '<a class="heritage-popup-chip heritage-popup-osm-chip" href="' + esc(osmWikiUrl(key, value)) +
+                '" title="' + esc(tip) + '" aria-label="' + esc(tip) +
+                '" target="_blank" rel="noopener noreferrer">' + esc(value) + '</a>';
         });
-        return titleBox(p.name || p.name_en || p.id || (kind === 'damage' ? 'OSM destroyed and damaged' : 'OSM'), '', p.name_en) +
-            (kind === 'damage' && text(p.gone) === '1' ? badge('Destroyed', 'is-damaged') : '') +
-            (lines.length ? '<div class="heritage-popup-tags">' + lines.join('') + '</div>' : '') +
-            story([link(osmRecordUrl(p.id), 'open on OpenStreetMap ↗'), link(wikidataLink(p.wikidata), 'Wikidata ↗')]);
+        var damage = kind === 'damage' ? ['damage_event','damage_type','damage_date'].filter(function (key) {
+            return nonempty(p[key]);
+        }).map(function (key) {
+            var value = key === 'damage_date' ? damageDate(p[key]) : cleanTag(p[key]);
+            return '<div class="heritage-popup-meta"><b>' + esc(key.replace('_',' ')) + ':</b> ' + esc(value) + '</div>';
+        }).join('') : '';
+        return (name ? '<div class="heritage-popup-osm-head"><strong>' + esc(name) + '</strong>' +
+            chips.join(' ') + (kind === 'damage' && text(p.gone) === '1' ? badge('Destroyed', 'is-damaged') : '') +
+            '</div>' : (kind === 'damage' && text(p.gone) === '1' ? badge('Destroyed', 'is-damaged') : '')) +
+            damage +
+            story([link(osmRecordUrl(p.id), 'open on OpenStreetMap ↗'), link(wikidataLink(p.wikidata), 'Wikidata ↗')]) +
+            placeLinks(extra.position, extra.zoom);
     }
     function inventoriesHTML(p, context) {
         var country = text(p.iso3).toUpperCase();
@@ -133,7 +170,9 @@
     }
     function firstSentence(v) {
         var s = text(v).replace(/\s+/g, ' ');
-        var match = s.match(/^.{1,320}?[.!?](?=\s|$)/);
+        // Do not cut at abbreviations like "e.g. church". A sentence end is
+        // followed by the next capitalized sentence (or the end of the text).
+        var match = s.match(/^.{1,320}?[.!?](?=\s+[A-ZÀ-Þ]|$)/);
         return (match ? match[0] : s.slice(0, 240)).trim();
     }
     function classIndex() {
@@ -209,14 +248,42 @@
     }
     function attach(map, leaflet, sources, active, getCountry, getLabel) {
         classIndex(); // once on startup, not once per popup
+        // The MapLibre canvas is mounted next to (not inside) Leaflet's map
+        // pane. Its z-index therefore covers Leaflet's default popup pane as
+        // a whole, regardless of the popup's own z-index. Mount just these
+        // cards in a viewport-level pane above the canvas. Follow the map
+        // pane's offset so Leaflet's layer-point popup positions still align
+        // during pan/zoom; do not raise the entire map pane over the points.
+        var paneName = 'heritageFeaturePopupPane';
+        var pane = leaflet.getPane && leaflet.getPane(paneName);
+        if (!pane && leaflet.createPane) pane = leaflet.createPane(paneName, leaflet.getContainer());
+        if (pane) {
+            pane.style.zIndex = '910';
+            pane.style.pointerEvents = 'none';
+            function positionPane() {
+                var pos = leaflet._getMapPanePos && leaflet._getMapPanePos();
+                if (!pos && root.L.DomUtil && leaflet.getPane) {
+                    pos = root.L.DomUtil.getPosition(leaflet.getPane('mapPane'));
+                }
+                if (pos && root.L.DomUtil && root.L.DomUtil.setPosition) {
+                    root.L.DomUtil.setPosition(pane, pos);
+                }
+            }
+            positionPane();
+            leaflet.on('move zoom zoomanim resize', positionPane);
+        }
         var current = null, popup = null;
         function close() {
             var prev = current; current = null;
             abortPending(prev);
             if (popup) { var old = popup; popup = null; leaflet.closePopup(old); }
         }
-        function layers() { return sources.filter(function (s) { return active[s.id]; }).map(function (s) { return 'heritage-' + s.id; })
-            .filter(function (id) { return !!map.getLayer(id); }); }
+        function layers() {
+            return sources.filter(function (s) { return active[s.id]; }).reduce(function (ids, s) {
+                return ids.concat(['heritage-' + s.id + '-shape-fill', 'heritage-' + s.id + '-shape-line',
+                    typeof leaflet.getZoom === 'function' && leaflet.getZoom() < 11 ? 'heritage-' + s.id + '-cluster-single' : 'heritage-' + s.id].filter(function (id) { return !!map.getLayer(id); }));
+            }, []);
+        }
         function pick(event) {
             if (!getCountry()) return null;
             var ids = layers(); if (!ids.length) return null;
@@ -224,7 +291,10 @@
             var hits = map.queryRenderedFeatures(p, {layers:ids});
             if (!hits.length) hits = map.queryRenderedFeatures([[p.x-5,p.y-5],[p.x+5,p.y+5]], {layers:ids});
             var f = hits[0]; if (!f) return null;
-            var source = sources.find(function (s) { return f.layer && f.layer.id === 'heritage-' + s.id; });
+            var source = sources.find(function (s) {
+                return f.layer && ((f.layer.id === 'heritage-' + s.id || f.layer.id === 'heritage-' + s.id + '-cluster-single') ||
+                    f.layer.id.indexOf('heritage-' + s.id + '-shape-') === 0);
+            });
             if (!source) return null;
             var props = fields(f);
             return {kind:source.id, feature:f, props:props, latlng:coordsOf(f,event.latlng),
@@ -233,10 +303,11 @@
         function render(session) {
             if (current !== session || !popup) return;
             var p = session.item.props, kind = session.item.kind;
-            var extras = {descriptions:{}};
+            var extras = {descriptions:{}, position:session.item.latlng,
+                zoom:typeof map.getZoom === 'function' ? map.getZoom() : 8};
             if (kind === 'wikidata') {
                 extras.wikipedia = wikipediaUrl(qid(p.qid), session, function () { render(session); });
-            } else if (kind === 'osm' || kind === 'damage') {
+            } else if ((kind === 'osm' || kind === 'damage') && nonempty(p.name || p.name_en)) {
                 var tags = osmTags(p);
                 Object.keys(tags).forEach(function (key) {
                     var value = description(key, tags[key], session, function () { render(session); });
@@ -258,7 +329,8 @@
             session.current = function () { return current === session; };
             current = session;
             popup = root.L.popup({closeButton:true, autoClose:true, closeOnClick:false, anchor:'bottom',
-                offset:[0,-12], autoPan:!!pin, maxWidth:400, className:'heritage-feature-popup'}).setLatLng(item.latlng);
+                offset:[0,-12], autoPan:!!pin, maxWidth:400,
+                pane:pane ? paneName : 'popupPane', className:'heritage-feature-popup'}).setLatLng(item.latlng);
             popup.on('remove', function () { if (current === session) close(); });
             popup.setContent('<div class="heritage-popup"></div>').openOn(leaflet);
             render(session);
