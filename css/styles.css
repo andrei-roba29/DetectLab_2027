@@ -8502,11 +8502,6 @@
    maps, Ortophoto) and the shared LiDAR accordion. Only the small Danish
    leftovers below (title truncation, the per-row status line, focus rings)
    still need their own rules, which is what keeps 375 px unchanged. */
-.danish-sublayers {
-    padding-left: 6px;
-    border-left: 2px solid rgba(79, 195, 247, 0.3);
-}
-
 .danish-layer-section {
     font-size: 0.66rem;
     letter-spacing: 0.06em;
@@ -8742,12 +8737,6 @@
 #transpPanel .danish-group-row .danish-group-expand-btn:focus-visible {
     outline: 2px solid #4fc3f7;
     outline-offset: 1px;
-}
-
-.danish-group-sublayers,
-.lidar-style-sublayers,
-#danishSubLayers .danish-group-sublayers {
-    border-left-color: rgba(79,195,247,0.3) !important;
 }
 
 /* No leading-icon rule here any more. Denmark's three generated sections
