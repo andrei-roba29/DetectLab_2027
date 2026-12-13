@@ -1057,7 +1057,7 @@
 //   isolation from main with the latest LiDAR, layer-lock and map-catalogue work.
 //   The new shell version ensures installed PWAs fetch the merged shell assets.
 // v435: bound DEM requests/probes so unavailable sources cannot stall APM.
-const CACHE_NAME = 'detectlab-v440-heritage-iso3';
+const CACHE_NAME = 'detectlab-v449-corona-availability';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1133,12 +1133,15 @@ const PROTECTED_SITES_CACHE_KEY = 'protected-sites';
 // ── Static assets to pre-cache on install ──
 const PRECACHE_URLS = [
   'js/asig-albania-layers.config.js?v=20261213-heritage-retired',
-  'js/heritage-i18n.js?v=20261213',
-  'css/heritage-popup.css?v=20261213',
-  'js/heritage-popup.js?v=20261213',
-  'js/heritage-global.js?v=20261213-iso3',
+  'js/heritage-i18n.js?v=20261213-panel-locale',
+  'css/heritage-popup.css?v=20261213-popup-stack',
+  'js/heritage-popup.js?v=20261213-popup-stack',
+  'js/heritage-clusters.js?v=20261213-clusters',
+  'js/heritage-global.js?v=20261213-panel-locale',
+  'js/heritage-legacy-hover.js?v=20261213-legacy-hover',
+  'js/map-app.js?v=20261213-corona-availability',
   'js/vendor/pmtiles.js?v=4.4.0',
-  'css/heritage-global.css?v=20261213-i18n',
+  'css/heritage-global.css?v=20261213-panel-locale',
   'js/globe-country-picker.js?v=20261213-heritage-geometry',
   'js/apm-next/apm-providers.js?v=20261123-dem-timeout',
   'js/layer-registry.js?v=20261124-nl-ahn-3d',
@@ -1179,7 +1182,7 @@ const PRECACHE_URLS = [
   // v399: Romanian Heritage sublayers (reader dependencies are local).
   'js/map-app.js?v=20261102-ro-heritage',
   'css/romania-heritage.css?v=20261102-ro-heritage',
-  'js/romania-heritage.js?v=20261102-ro-heritage',
+  'js/romania-heritage.js?v=20261213-legacy-hover',
   'js/geopackage-reader.js?v=20261102-ro-heritage',
   'js/geopackage-worker.js?v=20261102-ro-heritage',
   'js/vendor/geopackage/comlink.js',
@@ -1300,7 +1303,7 @@ const PRECACHE_URLS = [
   'js/map-app.js?v=20261024-uk-historical-maps',
   'js/map-app.js?v=20261025-lidar-3d-tile-heal',
   // v275: one Hillshade LiDAR derivate row + maxNativeZoom 12.
-  'css/styles.css?v=20261118-leaf-switch-only',
+  'css/styles.css?v=20261213-corona-availability',
   'css/styles.css?v=20261026-viewport-heritage',
   'js/map-app.js?v=20261026-lidar-hillshade-zoom',
   'js/translations.js?v=20261024-uk-historical-maps',
@@ -1572,7 +1575,7 @@ const PRECACHE_URLS = [
   'js/corona-wms-layer.js?v=20261006-europe',
   'js/corona-coverage-layer.js',
   'js/corona-coverage-layer.js?v=20261006-europe',
-  'js/corona-coverage-layer.js?v=20261008-corona-coverage',
+  'js/corona-coverage-layer.js?v=20261213-availability',
   'js/hoydedata-layer.js',
   'js/hoydedata-layer.js?v=20261006-norway',
   'js/hoydedata-layer.js?v=20261014-tile-failure-hook',
@@ -2320,7 +2323,7 @@ const PRECACHE_URLS = [
   // js/danish-layers.js tags the rows it builds with
   // `data-preview-layer="danish.<id>"`, and js/layer-panel-rows.js asks
   // each sheet for a small GetMap over a town its own series covers.
-  'js/danish-layers.js?v=20261115-danish-panel-rows',
+  'js/danish-layers.js?v=20261213-legacy-hover',
   'js/layer-panel-rows.js?v=20261115-danish-panel-rows',
   'js/layer-registry.js?v=20261115-danish-panel-rows',
   'css/styles.css?v=20261115-danish-panel-rows',

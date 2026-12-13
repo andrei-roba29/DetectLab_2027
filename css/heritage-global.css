@@ -6,14 +6,22 @@
     pointer-events: none; background: transparent;
 }
 .heritage-global-map .maplibregl-canvas { pointer-events: none; }
-.heritage-global-source { padding: 8px 10px; }
-.heritage-global-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; }
-.heritage-global-title-wrap { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.heritage-global-native { font-size: .72em; opacity: .7; overflow-wrap: anywhere; }
-.heritage-global-native[hidden] { display: none; }
-.heritage-global-status { font-size: 11px; opacity: .75; margin-top: 3px; }
+/* Same compact glass row and typography as the existing Heritage sources. */
+#transpPanel .heritage-global-source { font-family: 'Outfit', sans-serif; }
+#transpPanel .heritage-global-label {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; min-width: 0; cursor: pointer;
+    font-family: 'Outfit', sans-serif;
+    font-size: 0.76rem; font-weight: 500; letter-spacing: 0.02em;
+    color: rgba(245,240,235,0.82); line-height: 1.35;
+}
+.heritage-global-title { min-width: 0; overflow-wrap: anywhere; }
+#transpPanel .heritage-global-source.is-active .heritage-global-label {
+    color: rgba(245,240,235,0.98);
+}
+.heritage-global-status { font-size: 0.66rem; line-height: 1.45; color: rgba(184,216,240,0.8); margin-top: 5px; }
 .heritage-global-status:empty { display: none; }
-.heritage-global-status.is-error { color: #ff8888; }
+.heritage-global-status.is-error { color: #efb29c; }
 .heritage-global-credits {
     position: absolute; bottom: 3px; right: 3px; z-index: 900;
     max-width: min(70vw, 550px); padding: 2px 5px; border-radius: 3px;
@@ -21,4 +29,15 @@
     pointer-events: none;
 }
 .heritage-global-credits[hidden] { display: none; }
-#globalHeritageExpand { background: transparent; border: 0; color: inherit; cursor: pointer; }
+#globalHeritageExpand {
+    display: flex; padding: 2px 4px; background: none; border: none;
+    color: #c4a0f0; cursor: pointer; flex-shrink: 0;
+}
+#globalHeritageExpand:focus-visible,
+#transpPanel .heritage-global-source .apm-toggle-switch input:focus-visible + .apm-toggle-track {
+    outline: 2px solid #c4a0f0; outline-offset: 3px;
+}
+/* The official Danish register's sublayer column is reparented under the
+   shared Heritage/Kulturarv header; keep its now-empty header out of view. */
+#transpPanel #danishGroup_heritage.heritage-merged-away { display: none !important; }
+#globalHeritageSubLayers > #danishHeritageSubLayers { width: 100%; max-height: none !important; opacity: 1 !important; overflow: visible !important; }

@@ -24,12 +24,14 @@
     var active = Object.create(null), map = null, container = null, ready = null;
     var protocolRegistered = false;
     var styles = Object.create(null);
+    var shapeJobs = Object.create(null);
     var spatialCache = {feature:null, filter:EMPTY};
+    var clusters = null;
     var romaniaMount = doc.getElementById('heritageSubLayers');
     var globalMount = doc.getElementById('globalHeritageSubLayers');
+    var mergedDanishBody = null;
     var rows = Object.create(null);
     var titles = Object.create(null);
-    var nativeHints = Object.create(null);
     var inputs = Object.create(null);
     var i18n = root.DetectLabHeritageI18n;
     function language() {
@@ -49,17 +51,6 @@
             var translated = label(s.id);
             if (titles[s.id]) titles[s.id].textContent = translated;
             if (inputs[s.id]) inputs[s.id].setAttribute('aria-label', translated);
-            // Some picker languages (e.g. Albanian, Armenian, Georgian) are not
-            // in the site's UI menu. Keep their native names visibly available
-            // beside the UI translation, including when the UI is English.
-            var hint = nativeHints[s.id];
-            if (hint && i18n && selected && s.id !== 'osm') {
-                var nativeLang = i18n.nativeLocales[selected];
-                var native = nativeLang && i18n.label(s.id, nativeLang, selected);
-                hint.textContent = native && native !== translated ? native : '';
-                hint.hidden = !hint.textContent;
-                if (!hint.hidden) hint.setAttribute('lang', nativeLang);
-            } else if (hint) { hint.textContent = ''; hint.hidden = true; }
         });
     }
 
@@ -106,11 +97,13 @@
             var filter = countryFilter(s);
             (map.getStyle().layers || []).forEach(function (l) {
                 if (l.id !== prefix && l.id.indexOf(prefix + '-') !== 0) return;
+                if (l.id.indexOf(prefix + '-cluster-') === 0) return;
                 map.setFilter(l.id, filter);
                 map.setLayoutProperty(l.id, 'visibility',
                     active[s.id] && selected && !(s.id === 'inventories' && selected === 'RO') ? 'visible' : 'none');
             });
         });
+        if (clusters) clusters.sync();
     }
     function syncCamera() {
         if (!map) return;
@@ -151,6 +144,10 @@
                 SOURCES.filter(function (s) { return active[s.id]; }).forEach(function (s) { status(s, msg, true); });
             });
             leaflet.on('move zoom resize', syncCamera);
+            if (root.DetectLabHeritageClusters) clusters = root.DetectLabHeritageClusters.attach(
+                map,leaflet,SOURCES,active,function () { return selected; },geometry,
+                function (iso) { return ISO3[iso]; });
+            leaflet.on('zoomend moveend', function () { if (clusters) clusters.sync(); });
             if (root.DetectLabHeritagePopups) root.DetectLabHeritagePopups.attach(
                 map, leaflet, SOURCES, active, function () {
                     var gate = root.DetectLabGlobeGate;
@@ -174,10 +171,48 @@
         style.layers.filter(function (l) { return l.type === 'circle' && l.source === 'data'; }).forEach(function (l, i) {
             var id = i ? layerId + '-' + i : layerId;
             if (map.getLayer(id)) return;
-            map.addLayer({id:id, type:l.type, source:sourceId, 'source-layer':l['source-layer'],
-                paint:l.paint, layout:l.layout || {}, filter:countryFilter(s)});
+            var pointLayer = {id:id, type:l.type, source:sourceId, 'source-layer':l['source-layer'],
+                paint:l.paint, layout:l.layout || {}, filter:countryFilter(s)};
+            map.addLayer(pointLayer);
+            if (clusters && i === 0) clusters.ensure(s,pointLayer);
         });
         updateFilters();
+    }
+    // Read the actual vector-layer names from the PMTiles metadata before
+    // installing any polygons. The damage archive reuses its points source;
+    // OSM shapes live in a separate archive/source.
+    function addShapes(s) {
+        if (s.id !== 'osm' && s.id !== 'damage') return Promise.resolve();
+        if (!shapeJobs[s.id]) {
+            var file = s.id === 'osm' ? 'osm-heritage-planet-shapes.pmtiles' : s.file;
+            shapeJobs[s.id] = new root.pmtiles.PMTiles(BASE + file).getMetadata().catch(function (error) {
+                delete shapeJobs[s.id]; throw error;
+            });
+        }
+        return shapeJobs[s.id].then(function (metadata) {
+            if (!active[s.id] || !selected) return;
+            var names = (metadata.vector_layers || []).map(function (layer) { return layer.id; }).filter(Boolean);
+            var fillName = names.find(function (id) { return id === 'shapes'; }) ||
+                names.find(function (id) { return /shape|polygon|outline/i.test(id); });
+            if (!fillName) throw new Error('No polygon source-layer in ' + s.file);
+            var sharpName = names.find(function (id) { return id === 'sharp'; }) || fillName;
+            var sourceId = s.id === 'osm' ? 'heritage-source-osm-shapes' : 'heritage-source-damage';
+            if (s.id === 'osm' && !map.getSource(sourceId)) map.addSource(sourceId, {
+                type:'vector', url:'pmtiles://' + BASE + 'osm-heritage-planet-shapes.pmtiles', attribution:s.credit
+            });
+            var prefix = 'heritage-' + s.id + '-shape-';
+            var color = s.id === 'osm' ? '#b45309' : '#b91c1c';
+            [{id:prefix+'fill', type:'fill', sourceLayer:fillName,
+                paint:{'fill-color':color,'fill-opacity':0.88}},
+             {id:prefix+'line', type:'line', sourceLayer:sharpName,
+                paint:{'line-color':color,'line-width':2}}].forEach(function (part) {
+                if (map.getLayer(part.id)) return;
+                map.addLayer({id:part.id, type:part.type, source:sourceId,
+                    'source-layer':part.sourceLayer, minzoom:13, layout:{},
+                    paint:part.paint, filter:countryFilter(s)});
+            });
+            updateFilters();
+        });
     }
     function toggle(id, on) {
         var s = SOURCES.find(function (item) { return item.id === id; });
@@ -199,6 +234,9 @@
                 if (!active[id] || !selected || (id === 'inventories' && selected === 'RO')) return;
                 addStyle(s, parts[1]);
                 status(s, '');
+                addShapes(s).catch(function (error) {
+                    if (active[id]) status(s, 'Outlines unavailable: ' + error.message, true);
+                });
             }).catch(function (e) { if (active[id]) status(s, e.message || 'Loading failed', true); });
     }
     function updateCredits() {
@@ -207,6 +245,47 @@
         var el = doc.getElementById('heritageGlobalCredits');
         if (el) { el.textContent = credits.join(' · '); el.hidden = !credits.length; }
     }
+    // Denmark already has official Kulturarv WFS/WMS rows with their own
+    // switches and layer state. Move their existing DOM column under the
+    // shared Heritage header, rather than copying rows or disabling data.
+    // The Danish module rebuilds its panel on a language change, so reconcile
+    // the body again afterwards (and discard the old, detached column).
+    function mergeDanishHeritage() {
+        var group = doc.getElementById('danishGroup_heritage');
+        var body = doc.getElementById('danishHeritageSubLayers');
+        if (mergedDanishBody && mergedDanishBody !== body && mergedDanishBody.parentNode === globalMount) {
+            globalMount.removeChild(mergedDanishBody);
+            mergedDanishBody = null;
+        }
+        if (selected === 'DK' && group && body) {
+            group.classList.add('heritage-merged-away');
+            group.setAttribute('aria-hidden', 'true');
+            globalMount.appendChild(body);
+            body.style.maxHeight = 'none';
+            body.style.opacity = '1';
+            body.style.marginTop = '0';
+            body.setAttribute('aria-hidden', 'false');
+            body.setAttribute('aria-labelledby', 'globalHeritageTitle');
+            mergedDanishBody = body;
+        } else {
+            var wasMerged = !!mergedDanishBody;
+            if (mergedDanishBody && mergedDanishBody.parentNode === globalMount) {
+                if (group) {
+                    group.appendChild(mergedDanishBody);
+                    mergedDanishBody.setAttribute('aria-labelledby', 'danishGroupTitle_heritage');
+                } else globalMount.removeChild(mergedDanishBody);
+            }
+            mergedDanishBody = null;
+            if (group) {
+                group.classList.remove('heritage-merged-away');
+                var danish = root.DetectLabDanishLayers;
+                if (wasMerged && danish && danish.setGroupExpanded && danish.state) {
+                    var expanded = danish.state.expandedGroups && danish.state.expandedGroups.heritage;
+                    danish.setGroupExpanded('heritage', expanded !== false);
+                }
+            }
+        }
+    }
     function mount() {
         var ro = selected === 'RO';
         doc.getElementById('globalHeritageRow').hidden = ro || !selected;
@@ -214,6 +293,7 @@
             SOURCES.forEach(function (s) { (ro && s.id !== 'inventories' ? romaniaMount : globalMount).appendChild(rows[s.id]); });
         }
         rows.inventories.hidden = ro;
+        mergeDanishHeritage();
         if (ro && active.inventories) {
             active.inventories = false; // no inventories even if the user arrived with it enabled
             rows.inventories.querySelector('input').checked = false;
@@ -228,6 +308,7 @@
         if (selected === 'ROU') selected = 'RO';
         if (selected === 'GBR') selected = 'GB';
         mount();
+        if (clusters) clusters.clear(); // synchronously remove the previous country's clusters
         updateFilters(); // synchronous: never render old country's points during switch
         SOURCES.forEach(function (s) {
             if (active[s.id] && selected && !map?.getLayer('heritage-' + s.id)) toggle(s.id, true);
@@ -238,16 +319,13 @@
         row.id = 'heritageGlobal-' + s.id;
         row.className = 'dl-sublayer-row heritage-global-source';
         var labelNode = doc.createElement('label'); labelNode.className = 'heritage-global-label';
-        var titleWrap = doc.createElement('span'); titleWrap.className = 'heritage-global-title-wrap';
-        var title = doc.createElement('span'); title.textContent = label(s.id); titles[s.id] = title;
-        var nativeHint = doc.createElement('small'); nativeHint.className = 'heritage-global-native';
-        nativeHint.hidden = true; nativeHints[s.id] = nativeHint;
-        titleWrap.append(title, nativeHint);
+        var title = doc.createElement('span'); title.className = 'heritage-global-title';
+        title.textContent = label(s.id); titles[s.id] = title;
         var switcher = doc.createElement('span'); switcher.className = 'apm-toggle-switch';
         var input = doc.createElement('input'); input.type = 'checkbox'; input.setAttribute('aria-label', label(s.id)); inputs[s.id] = input;
         input.addEventListener('change', function () { toggle(s.id, input.checked); });
         var track = doc.createElement('span'); track.className = 'apm-toggle-track';
-        switcher.append(input, track); labelNode.append(titleWrap, switcher); row.appendChild(labelNode);
+        switcher.append(input, track); labelNode.append(title, switcher); row.appendChild(labelNode);
         var state = doc.createElement('div'); state.className = 'heritage-global-status'; state.setAttribute('role','status');
         row.appendChild(state); globalMount.appendChild(row); rows[s.id] = row;
     });
@@ -258,7 +336,11 @@
         this.setAttribute('aria-expanded', String(!body.hidden));
     });
     doc.addEventListener('detectlab:country-selected', function (e) { select(e.detail && e.detail.iso); });
-    doc.addEventListener('detectlab:langchange', refreshLabels);
+    // DanishLayers rebuilds its DOM on locale changes; it registers its
+    // listener before this module, so our mount picks up the new body.
+    doc.addEventListener('detectlab:langchange', mount);
+    doc.addEventListener('detectlab:danish-panel-built', mount);
+    doc.addEventListener('DOMContentLoaded', mount);
     doc.addEventListener('detectlab:country-geometry-ready', updateFilters);
     doc.addEventListener('detectlab:country-lockchange', function (e) { if (!e.detail || !e.detail.locked) select(null); });
     doc.addEventListener('detectlab:country-cleared', function () { select(null); });

@@ -376,8 +376,9 @@ function groupRowOf(document, iconId) {
     assert.equal(groupRowOf(document, 'vegfpExpandIcon').classList.contains(UNAVAILABLE), true, 'vegetation group hidden for Italy');
     // The Roman Empire coverage box spans Italy → the Roman group stays.
     assert.equal(groupRowOf(document, 'romanExpandIcon').classList.contains(UNAVAILABLE), false, 'Roman group kept for Italy');
-    // EU-wide layers keep working anywhere in Europe.
-    assert.equal(unavailable(document, 'satellite60sRow'), false, 'Europe-wide satellite layer kept for Italy');
+    // CORONA is not Europe-wide: absent until a real pass intersects Italy.
+    assert.equal(unavailable(document, 'satellite60sRow'), true, 'no CORONA row without verified coverage');
+    assert.equal(document.getElementById('satellite60sRow').hidden, true);
     // European catalog rows are nested in the single premium group and are
     // independently hidden when they are not maps of Italy.
     assert.equal(document.getElementById('histEuRow'), null, 'separate European Historical Maps group removed');
@@ -400,6 +401,36 @@ function groupRowOf(document, iconId) {
     });
     assert.equal(document.getElementById('transpPanel').classList.contains(FILTER_ACTIVE), false, 'filter class removed');
     console.log('  ✓ Italy: every foreign national LiDAR row hidden (incl. France/Switzerland), empty groups hidden, exit restores all');
+}
+
+/* CORONA must be both country- and viewport-gated, even when the broad
+   Europe rectangle overlaps. A loaded fixture stands in for the exact
+   footprint intersection tested separately in test-corona-availability.js. */
+{
+    const { window, document, context } = setupPanel();
+    const country = {geometry:{type:'Polygon',coordinates:[]}};
+    window.DetectLabGlobeGate = {getCountryFeature: code => code === 'RO' ? country : null};
+    window.CoronaCoverage = {
+        load: () => new Promise(() => {}),
+        intersects: (bounds, feature) => !!feature && (!bounds ||
+            (bounds.west <= 26 && bounds.east >= 25 && bounds.south <= 46 && bounds.north >= 45))
+    };
+    window._detectlabSelectedCountry = 'RO';
+    window.filterLayersForCountry('RO');
+    const row = document.getElementById('satellite60sRow');
+    assert.equal(row.hidden, true, 'hidden until pass enters the viewport');
+    context.map.bounds = latLngBounds([[45,25],[46,26]]);
+    window.checkLayerVisibility();
+    assert.equal(row.hidden,false,'visible when pass crosses selected country and viewport');
+    assert.equal(row.getAttribute('aria-hidden'),'false');
+    context.map.bounds = latLngBounds([[48,28],[49,29]]);
+    window.checkLayerVisibility();
+    assert.equal(row.hidden,true,'pan outside pass hides row immediately');
+    window.filterLayersForCountry('IT');
+    assert.equal(unavailable(document,'satellite60sRow'),true,'foreign country never gets a row');
+    window.unfilterLayersForCountry();
+    assert.equal(row.hidden,true,'exiting country view does not restore CORONA globally');
+    console.log('  ✓ CORONA country + viewport intersection, pan and exit visibility');
 }
 
 /* ══════════════════════════════════════════════════════════════

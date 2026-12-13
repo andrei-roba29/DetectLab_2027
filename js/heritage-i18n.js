@@ -1,6 +1,5 @@
-/* Shared Heritage labels. English is the fallback, not an auto-translated URL.
- * COUNTRY_LOCALE describes the principal local language of each picker country;
- * multilingual countries can use any of their official UI languages as well. */
+/* Shared Heritage labels for every UI language. English is the fallback.
+ * Country selection never changes the language displayed in the panel. */
 (function (root) {
     'use strict';
     var LABELS = {
@@ -58,18 +57,16 @@
         var code = String(lang || '').toLowerCase().split(/[-_]/)[0];
         return code === 'nb' || code === 'nn' ? 'no' : code;
     }
-    // Explicit UI locale wins (English is always English); if the UI locale is
-    // not translated, use the selected country's native language, then English.
-    function locale(lang, country) {
+    // A country may change the data, never the language of the UI.
+    function locale(lang) {
         var code = normalise(lang);
-        if (LABELS[code]) return code;
-        return COUNTRY_LOCALE[String(country || '').toUpperCase()] || 'en';
+        return LABELS[code] ? code : 'en';
     }
     function label(id, lang, country) {
         if (id === 'wikidata') return 'Wikidata';
         if (id === 'osm') return 'OSM'; // invariant in every language
         var idx = {group:0, inventories:1, damage:2}[id];
-        var text = LABELS[locale(lang, country)] || LABELS.en;
+        var text = LABELS[locale(lang)] || LABELS.en;
         return idx === undefined ? '' : text[idx];
     }
     root.DetectLabHeritageI18n = {label:label, locale:locale, nativeLocales:COUNTRY_LOCALE, labels:LABELS};
