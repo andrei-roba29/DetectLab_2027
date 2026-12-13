@@ -1062,7 +1062,8 @@
 // v452: mirror the active Heritage PMTiles directly onto the 3D terrain canvas.
 // v453: remove external historical-imagery and terrain-viewer links from every
 // global Heritage popup, including Wikidata, OSM and damage.
-const CACHE_NAME = 'detectlab-v453-heritage-popups';
+// v454: remove Denmark-only blue left rails without changing LiDAR or switches.
+const CACHE_NAME = 'detectlab-v454-danish-no-rail';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1307,7 +1308,7 @@ const PRECACHE_URLS = [
   'js/map-app.js?v=20261024-uk-historical-maps',
   'js/map-app.js?v=20261025-lidar-3d-tile-heal',
   // v275: one Hillshade LiDAR derivate row + maxNativeZoom 12.
-  'css/styles.css?v=20261213-corona-availability',
+  'css/styles.css?v=20261213-danish-no-rail',
   'css/styles.css?v=20261026-viewport-heritage',
   'js/map-app.js?v=20261026-lidar-hillshade-zoom',
   'js/translations.js?v=20261024-uk-historical-maps',
@@ -2327,7 +2328,7 @@ const PRECACHE_URLS = [
   // js/danish-layers.js tags the rows it builds with
   // `data-preview-layer="danish.<id>"`, and js/layer-panel-rows.js asks
   // each sheet for a small GetMap over a town its own series covers.
-  'js/danish-layers.js?v=20261213-legacy-hover',
+  'js/danish-layers.js?v=20261213-danish-no-rail',
   'js/layer-panel-rows.js?v=20261115-danish-panel-rows',
   'js/layer-registry.js?v=20261115-danish-panel-rows',
   'css/styles.css?v=20261115-danish-panel-rows',

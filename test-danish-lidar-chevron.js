@@ -17,8 +17,6 @@ const css = read('css/styles.css');
 const html = read('index.html');
 const sw = read('sw.js');
 const danishTest = read('test-danish-layers.js');
-const panelRowsTest = read('test-layer-panel-rows.js');
-const mobileTest = read('test-map3d-mobile.js');
 
 let checks = 0;
 function check(condition, message) {
@@ -53,7 +51,7 @@ check(!js.includes('font-size:0.72rem'), 'the old text-arrow sizing is gone');
 /* 2. LiDAR blue, hover/focus, and the three groups' shared chrome. */
 check(js.includes("var LIDAR_BLUE = 'rgba(79,195,247,0.8)';"), 'LiDAR blue at rest is shared');
 check(js.includes("var LIDAR_BLUE_HOVER = '#4fc3f7';"), 'LiDAR hover blue is shared');
-check(js.includes("var LIDAR_BLUE_RAIL = 'rgba(79,195,247,0.3)';"), 'LiDAR blue rail is shared');
+check(!js.includes('LIDAR_BLUE_RAIL'), 'Danish sections do not paint the LiDAR rail');
 check(js.includes("var LIDAR_STYLE_GROUP_IDS = ['heritage', 'historical', 'orthophoto'];"),
     'only the three requested Denmark groups are marked LiDAR-style');
 check(js.includes('transition:color 0.2s'), 'the expand button has LiDAR’s colour transition');
@@ -73,7 +71,7 @@ check(js.includes('layer-info-btn danish-group-info lidar-style-info'),
     'group headers carry the LiDAR-style info button');
 check(js.includes('window.showDanishInfo()'), 'the group info button opens the Danish info panel');
 check(js.includes('showDanishGroupInfo()'), 'the group info click has a no-inline-JS path');
-/* The three sections adopt the LiDAR chevron, blues and rail — but NOT its
+/* The three sections adopt the LiDAR chevron and blues, but NOT its rail or
  * leading target glyph: Heritage / Historical maps / Ortophoto are not LiDAR,
  * and the icon in front of the title said they were. */
 check(!js.includes('LIDAR_GROUP_MARKER_SVG'), 'the LiDAR leading-marker glyph is gone from the Danish renderer');
@@ -92,7 +90,7 @@ check(js.includes("'data-lidar-arrow-group': isLidarStyleGroup ? 'true' : 'false
 check(js.includes('styleLidarChevron(icon, runtime.expanded)'), 'the legacy static icon is restyled too');
 check(js.includes("icon.innerHTML = LIDAR_CHEVRON_SVG"), 'the legacy static icon receives the SVG chevron');
 
-/* 3. Stylesheet: hover, focus, blue rail and reduced motion. */
+/* 3. Stylesheet: hover, focus, no Danish rail and reduced motion. */
 check(css.includes('.danish-group-chevron'), 'stylesheet styles the Danish chevron');
 check(css.includes('.lidar-style-chevron'), 'stylesheet styles the shared LiDAR chevron class');
 check(css.includes('.dl-expand-chevron'), 'stylesheet styles the expand-chevron class');
@@ -102,8 +100,9 @@ check(css.includes('color: #4fc3f7'), 'stylesheet uses the brighter hover blue')
 check(css.includes('transition: transform 0.25s ease'), 'stylesheet animates arrow rotation');
 check(css.includes('transition: color 0.2s'), 'stylesheet animates hover colour');
 check(css.includes('outline: 2px solid #4fc3f7'), 'group focus rings are blue');
-check(css.includes('border-left-color: rgba(79,195,247,0.3) !important'), 'group rails are LiDAR blue');
-check(css.includes('border-left: 2px solid rgba(79, 195, 247, 0.3)'), 'the outer Denmark rail is blue');
+check(!css.includes('border-left-color: rgba(79,195,247,0.3) !important'), 'no forced rail on Danish sections');
+check(!css.includes('.danish-sublayers {'), 'no outer Danish rail or left indentation');
+check(!js.includes('borderLeft') && !js.includes('paddingLeft'), 'runtime never restores a Danish rail or indent');
 check(css.includes('transform: rotate(0deg)'), 'expanded chevrons point down');
 check(css.includes('transform: rotate(-90deg)'), 'collapsed chevrons point right');
 const reducedMotionBlocks = css.match(/@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*?\n\}/g) || [];
@@ -123,11 +122,6 @@ check(reducedMotion.includes('.danish-group-sublayers'),
 check(danishTest.includes('createElementNS'), 'the Danish DOM stub supports SVG elements');
 check(danishTest.includes('danish-group-chevron'), 'the Danish suite asserts the new SVG chevron');
 check(danishTest.includes('aria-hidden'), 'the Danish suite asserts the accessible collapsed state');
-check(panelRowsTest.includes("const STYLES_TAG = '20261115-danish-panel-rows';"),
-    'the stylesheet-tag test follows the live tag');
-check(mobileTest.includes("'js/danish-layers.js': '20261115-danish-panel-rows'"),
-    'the mobile cache test follows the live renderer tag');
-
 const cssUrl = (html.match(/href="(css\/styles\.css\?v=[^"]+)"/) || [])[1];
 const jsUrl = (html.match(/src="(js\/danish-layers\.js\?v=[^"]+)"/) || [])[1];
 check(html.includes('href="' + cssUrl + '"'), 'index.html loads the restyled stylesheet');

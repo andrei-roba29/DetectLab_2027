@@ -732,8 +732,8 @@ async function testMapModule() {
         assert.strictEqual(body.getAttribute('aria-hidden'), 'false',
             group.id + ': an open body is exposed to assistive tech');
         assert.strictEqual(body.getAttribute('role'), 'region', group.id + ': accessible body region');
-        assert.strictEqual(body.style.borderLeftColor, 'rgba(79,195,247,0.3)',
-            group.id + ': LiDAR blue section rail');
+        assert.ok(!body.style.borderLeft && !body.style.borderLeftColor && !body.style.paddingLeft,
+            group.id + ': plain glass rows without a decorative left rail or extra indent');
         assert.strictEqual(body.style.maxHeight, '6000px',
             group.id + ' starts expanded — its rows are the point of the section');
     }
