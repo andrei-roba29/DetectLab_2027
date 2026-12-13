@@ -152,11 +152,12 @@ archaeological list is meant to be regenerated, not hand-edited (see
   `lidar-country-opacity` treatment.
 - **Collapsible sections.** One Romania-style header per section
   (`.transp-layer-row` + `.transp-layer-label`): title and row count on the
-  left, an expand chevron (`#albaniaSectionHead_<id>`) and a **master on/off
-  switch** (`#albaniaSectionToggle_<id>`, new with the restyle —
-  `toggleSectionLayers(id, on)`, indeterminate when only part of the section
-  is on) on the right. Sections still start expanded; the collapsed state is
-  remembered in `localStorage`.
+  left and an expand chevron (`#albaniaSectionHead_<id>`) on the right. The
+  chevron now uses the same 12×12 stroked SVG, colour and focus treatment as
+  the new shared Heritage header, instead of a text `▾`. The backing master
+  (`#albaniaSectionToggle_<id>`) remains hidden; individual layer switches
+  still control the data. Sections start expanded, remember collapse in
+  `localStorage` and update their accessible expanded state on click.
 - **One switch and one opacity slider per layer** (the switch wraps the same
   per-layer checkbox as before), plus a per-row ⓘ popup (title, exact service
   name, ASIG attribution, licence caveat) and a per-row **Tirana** button

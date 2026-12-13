@@ -1063,7 +1063,8 @@
 // v453: remove external historical-imagery and terrain-viewer links from every
 // global Heritage popup, including Wikidata, OSM and damage.
 // v454: remove Denmark-only blue left rails without changing LiDAR or switches.
-const CACHE_NAME = 'detectlab-v454-danish-no-rail';
+// v455: use the shared Heritage SVG expand chevron for Albanian sections.
+const CACHE_NAME = 'detectlab-v455-albania-chevron';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1308,7 +1309,7 @@ const PRECACHE_URLS = [
   'js/map-app.js?v=20261024-uk-historical-maps',
   'js/map-app.js?v=20261025-lidar-3d-tile-heal',
   // v275: one Hillshade LiDAR derivate row + maxNativeZoom 12.
-  'css/styles.css?v=20261213-danish-no-rail',
+  'css/styles.css?v=20261213-albania-chevron',
   'css/styles.css?v=20261026-viewport-heritage',
   'js/map-app.js?v=20261026-lidar-hillshade-zoom',
   'js/translations.js?v=20261024-uk-historical-maps',
@@ -2338,7 +2339,7 @@ const PRECACHE_URLS = [
   // WMTS preview is built from the shared catalogue request rule; the 3D
   // relay change from v431 keeps those reprojected canvases exportable.
   'js/layer-registry.js?v=20261118-asig-3d-wmts',
-  'js/asig-albania-layers.js?v=20261118-historical-row-tiles',
+  'js/asig-albania-layers.js?v=20261213-albania-chevron',
   'js/layer-panel-rows.js?v=20261118-historical-row-tiles',
   'js/map3d-mirror.js?v=20261118-asig-3d-wmts',
   // v433: standalone catalogue LiDAR layers join the existing whole-layer /

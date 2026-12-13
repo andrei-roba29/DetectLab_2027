@@ -9204,11 +9204,24 @@
     outline: none;
 }
 
-.albania-section-caret {
-    color: rgba(224, 69, 69, 0.9);
-    font-size: 0.62rem;
-    width: 9px;
+/* Match the shared Heritage header's 12px polyline expand arrow. Keep the
+   control keyboard-focusable while the parent section's master stays hidden. */
+.albania-section-expand {
+    display: flex;
+    padding: 2px 4px;
+    background: none;
+    border: none;
+    color: #c4a0f0;
+    cursor: pointer;
     flex-shrink: 0;
+}
+.albania-section-expand svg { transition: transform 0.25s ease; }
+.albania-section-expand:focus-visible {
+    outline: 2px solid #c4a0f0;
+    outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+    .albania-section-expand svg { transition: none; }
 }
 
 .albania-section-title {
