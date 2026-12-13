@@ -26,7 +26,6 @@
     var styles = Object.create(null);
     var shapeJobs = Object.create(null);
     var spatialCache = {feature:null, filter:EMPTY};
-    var clusters = null;
     var romaniaMount = doc.getElementById('heritageSubLayers');
     var globalMount = doc.getElementById('globalHeritageSubLayers');
     var mergedDanishBody = null;
@@ -97,20 +96,55 @@
             var filter = countryFilter(s);
             (map.getStyle().layers || []).forEach(function (l) {
                 if (l.id !== prefix && l.id.indexOf(prefix + '-') !== 0) return;
-                if (l.id.indexOf(prefix + '-cluster-') === 0) return;
                 map.setFilter(l.id, filter);
                 map.setLayoutProperty(l.id, 'visibility',
                     active[s.id] && selected && !(s.id === 'inventories' && selected === 'RO') ? 'visible' : 'none');
             });
         });
-        if (clusters) clusters.sync();
     }
+    // Leaflet animates tiles with CSS between zoom levels. Jumping the
+    // independent MapLibre camera on every `zoom`/`move` event paints the
+    // points at the destination before the tiles get there (the visible
+    // slide-and-snap). Keep its last rendered frame frozen during that
+    // animation and scale/translate the WHOLE overlay with Leaflet's camera.
+    // Only render at the new camera after zoomend, then drop the CSS transform.
+    var zoomAnimating = false, renderedZoom = null;
     function syncCamera() {
-        if (!map) return;
+        if (!map || zoomAnimating || leaflet._animatingZoom ||
+            (leaflet.touchZoom && leaflet.touchZoom._zooming)) return;
         var center = leaflet.getCenter();
         map.resize();
-        // Leaflet's 256px zoom is one higher than MapLibre's 512px zoom.
         map.jumpTo({center:[center.lng, center.lat], zoom:leaflet.getZoom() - 1, bearing:0, pitch:0});
+        renderedZoom = leaflet.getZoom();
+    }
+    function animateCamera(center, zoom, pinch) {
+        if (!map || !container || !center || !Number.isFinite(zoom) || renderedZoom == null) return;
+        zoomAnimating = true;
+        var size = leaflet.getSize();
+        var scale = leaflet.getZoomScale(zoom, renderedZoom);
+        // MapLibre's project() uses the *still frozen* base camera. A CSS
+        // transform about the viewport centre gives the same target projection
+        // as Leaflet's tile zoom (including zoom-around-cursor and pinch).
+        var target = map.project([center.lng, center.lat]);
+        var dx = (size.x / 2 - target.x) * scale;
+        var dy = (size.y / 2 - target.y) * scale;
+        // The overlay is a sibling of Leaflet's map-pane, not its child:
+        // `.leaflet-zoom-anim .leaflet-zoom-animated` does NOT match it.
+        // Apply the identical easing explicitly for wheel/double-click zoom.
+        container.style.transition = pinch ? 'none' : 'transform 0.25s cubic-bezier(0,0,0.25,1)';
+        container.style.transform = 'translate3d(' + dx + 'px,' + dy + 'px,0) scale(' + scale + ')';
+    }
+    function settleCamera() {
+        zoomAnimating = false;
+        if (!map || !container) return;
+        // Disable the *reverse* CSS animation when the MapLibre camera takes
+        // over at the settled zoom. Otherwise the whole overlay slides back.
+        container.style.transition = 'none';
+        syncCamera();
+        container.style.transform = '';
+        (root.requestAnimationFrame || root.setTimeout)(function () {
+            if (container) container.style.transition = '';
+        });
     }
     function loadSDK() {
         if (root.maplibregl && root.maplibregl.Map) return Promise.resolve(root.maplibregl);
@@ -133,7 +167,7 @@
                 protocolRegistered = true;
             }
             container = doc.createElement('div');
-            container.className = 'heritage-global-map';
+            container.className = 'heritage-global-map leaflet-zoom-animated';
             leaflet.getContainer().appendChild(container);
             var c = leaflet.getCenter();
             map = new gl.Map({ container:container, style:{version:8, sources:{}, layers:[]},
@@ -143,17 +177,20 @@
                 var msg = e && e.error && e.error.message || 'Tile error';
                 SOURCES.filter(function (s) { return active[s.id]; }).forEach(function (s) { status(s, msg, true); });
             });
-            leaflet.on('move zoom resize', syncCamera);
-            if (root.DetectLabHeritageClusters) clusters = root.DetectLabHeritageClusters.attach(
-                map,leaflet,SOURCES,active,function () { return selected; },geometry,
-                function (iso) { return ISO3[iso]; });
-            leaflet.on('zoomend moveend', function () { if (clusters) clusters.sync(); });
+            leaflet.on('move resize', syncCamera);
+            leaflet.on('zoomstart', function () { zoomAnimating = true; });
+            leaflet.on('zoomanim', function (e) { animateCamera(e.center,e.zoom,false); });
+            leaflet.on('zoom', function (e) {
+                if (e && e.pinch) animateCamera(leaflet.getCenter(),leaflet.getZoom(),true);
+            });
+            leaflet.on('zoomend', settleCamera);
+            leaflet.on('moveend', syncCamera);
             if (root.DetectLabHeritagePopups) root.DetectLabHeritagePopups.attach(
                 map, leaflet, SOURCES, active, function () {
                     var gate = root.DetectLabGlobeGate;
                     var choice = gate && gate.getSelection && gate.getSelection();
                     return selected ? {iso:selected, name:choice && choice.iso === selected ? choice.name : ''} : null;
-                }, label, clusters);
+                }, label);
             syncCamera();
             return new Promise(function (resolve) { map.once('load', resolve); });
         }).catch(function (e) { ready = null; SOURCES.filter(function (s) { return active[s.id]; }).forEach(function (s) { status(s, e.message, true); }); throw e; });
@@ -174,7 +211,6 @@
             var pointLayer = {id:id, type:l.type, source:sourceId, 'source-layer':l['source-layer'],
                 paint:l.paint, layout:l.layout || {}, filter:countryFilter(s)};
             map.addLayer(pointLayer);
-            if (clusters && i === 0) clusters.ensure(s,pointLayer);
         });
         updateFilters();
     }
@@ -308,7 +344,6 @@
         if (selected === 'ROU') selected = 'RO';
         if (selected === 'GBR') selected = 'GB';
         mount();
-        if (clusters) clusters.clear(); // synchronously remove the previous country's clusters
         updateFilters(); // synchronous: never render old country's points during switch
         SOURCES.forEach(function (s) {
             if (active[s.id] && selected && !map?.getLayer('heritage-' + s.id)) toggle(s.id, true);

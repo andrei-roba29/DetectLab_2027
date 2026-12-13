@@ -4,6 +4,7 @@
 .heritage-global-map {
     position: absolute; inset: 0; z-index: 410;
     pointer-events: none; background: transparent;
+    transform-origin: center center;
 }
 .heritage-global-map .maplibregl-canvas { pointer-events: none; }
 /* Same compact glass row and typography as the existing Heritage sources. */
