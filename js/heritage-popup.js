@@ -246,7 +246,7 @@
         });
         session.pending.clear();
     }
-    function attach(map, leaflet, sources, active, getCountry, getLabel, clusters) {
+    function attach(map, leaflet, sources, active, getCountry, getLabel) {
         classIndex(); // once on startup, not once per popup
         // The MapLibre canvas is mounted next to (not inside) Leaflet's map
         // pane. Its z-index therefore covers Leaflet's default popup pane as
@@ -281,8 +281,7 @@
         function layers() {
             return sources.filter(function (s) { return active[s.id]; }).reduce(function (ids, s) {
                 return ids.concat(['heritage-' + s.id + '-shape-fill', 'heritage-' + s.id + '-shape-line',
-                    typeof leaflet.getZoom === 'function' && leaflet.getZoom() < 11 &&
-                        clusters && clusters.showing(s.id) ? 'heritage-' + s.id + '-cluster-single' : 'heritage-' + s.id].filter(function (id) { return !!map.getLayer(id); }));
+                    'heritage-' + s.id].filter(function (id) { return !!map.getLayer(id); }));
             }, []);
         }
         function pick(event) {
@@ -298,7 +297,7 @@
             var f = hits[0];
             if (!f) return null;
             var source = sources.find(function (s) {
-                return f.layer && ((f.layer.id === 'heritage-' + s.id || f.layer.id === 'heritage-' + s.id + '-cluster-single') ||
+                return f.layer && (f.layer.id === 'heritage-' + s.id ||
                     f.layer.id.indexOf('heritage-' + s.id + '-shape-') === 0);
             });
             if (!source) return null;

@@ -1057,7 +1057,9 @@
 //   isolation from main with the latest LiDAR, layer-lock and map-catalogue work.
 //   The new shell version ensures installed PWAs fetch the merged shell assets.
 // v435: bound DEM requests/probes so unavailable sources cannot stall APM.
-const CACHE_NAME = 'detectlab-v450-heritage-visible-popup';
+// v451: draw global Heritage points individually at every zoom and align the
+// MapLibre canvas with Leaflet's animated zoom; refresh popup/global assets.
+const CACHE_NAME = 'detectlab-v451-heritage-zoom-aligned';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1135,13 +1137,12 @@ const PRECACHE_URLS = [
   'js/asig-albania-layers.config.js?v=20261213-heritage-retired',
   'js/heritage-i18n.js?v=20261213-panel-locale',
   'css/heritage-popup.css?v=20261213-visible-popup',
-  'js/heritage-popup.js?v=20261213-visible-popup',
-  'js/heritage-clusters.js?v=20261213-visible-popup',
-  'js/heritage-global.js?v=20261213-visible-popup',
+  'js/heritage-popup.js?v=20261213-individual-points',
+  'js/heritage-global.js?v=20261213-zoom-aligned',
   'js/heritage-legacy-hover.js?v=20261213-legacy-hover',
   'js/map-app.js?v=20261213-corona-availability',
   'js/vendor/pmtiles.js?v=4.4.0',
-  'css/heritage-global.css?v=20261213-panel-locale',
+  'css/heritage-global.css?v=20261213-zoom-aligned',
   'js/globe-country-picker.js?v=20261213-heritage-geometry',
   'js/apm-next/apm-providers.js?v=20261123-dem-timeout',
   'js/layer-registry.js?v=20261124-nl-ahn-3d',

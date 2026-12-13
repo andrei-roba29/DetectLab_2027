@@ -162,37 +162,21 @@ const tick = () => new Promise(r => setTimeout(r,10));
     events.click({latlng:positionLatLng});
     assert(!root.lastPopup.opened,'map click closes pin');
     assert.equal(requests.filter(x => x.url.endsWith('wikidata-all-classes.json')).length,1);
-    // A low-zoom tile can arrive before its async cluster GeoJSON is drawn.
-    // The original vector point remains visible: hover and click must not
-    // silently query only the empty cluster-single layer in that interval.
-    let lowZoom = 8, clustered = false, grouped = false;
+    // The original styled vector layer is pickable at every zoom, including
+    // the overview levels that previously queried only a clustered source.
+    let lowZoom = 8;
     leaflet.getZoom = () => lowZoom;
-    map.queryRenderedFeatures = (_pixel,options) => {
-        if (grouped) return [];
-        if (options.layers.includes('heritage-wikidata-cluster-single') && clustered)
-            return [{layer:{id:'heritage-wikidata-cluster-single'},properties:wd,
-                geometry:{type:'Point',coordinates:[23.61,46.72]}}];
-        if (options.layers.includes('heritage-wikidata') && !clustered)
-            return [feature('wikidata',wd,[23.61,46.72])];
-        return [];
-    };
-    popupModule.attach(map,leaflet,[{id:'wikidata'}],{wikidata:true},() => ctx,id => id,
-        {showing:() => clustered});
+    map.queryRenderedFeatures = (_pixel, options) => options.layers.includes('heritage-wikidata')
+        ? [feature('wikidata',wd,[23.61,46.72])] : [];
+    popupModule.attach(map,leaflet,[{id:'wikidata'}],{wikidata:true},() => ctx,id => id);
     events.mousemove({latlng:positionLatLng});
-    assert(root.lastPopup.opened,'hover works while the cluster source is not ready');
+    assert(root.lastPopup.opened,'unclustered point opens at overview zoom');
     events.click({latlng:positionLatLng});
-    assert(root.lastPopup.opened,'click pins the visible original point');
+    assert(root.lastPopup.opened,'click pins the point at overview zoom');
     docEvents.keydown({key:'Escape'});
-    clustered = true;
+    lowZoom = 11;
     events.mousemove({latlng:positionLatLng});
-    assert(root.lastPopup.opened,'individual low-zoom cluster point opens its popup');
-    docEvents.keydown({key:'Escape'});
-    grouped = true;
-    events.mousemove({latlng:positionLatLng});
-    assert(!root.lastPopup.opened,'a cluster bubble is not a made-up individual record');
-    grouped = false; clustered = false; lowZoom = 11;
-    events.mousemove({latlng:positionLatLng});
-    assert(root.lastPopup.opened,'original point remains pickable at detailed zoom');
+    assert(root.lastPopup.opened,'same source remains pickable at detailed zoom');
     docEvents.keydown({key:'Escape'});
     const leafletCss = fs.readFileSync('css/leaflet.css','utf8');
     const popupCss = fs.readFileSync('css/heritage-popup.css','utf8');
