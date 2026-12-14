@@ -5,12 +5,12 @@ window.initVisualizationModes = function (section, openLayers) {
     const viewer = window.DetectLabMap3D;
     const definitions = [
         ['contours', 'Contours + GeoGrid', null],
-        ['shade', 'Hillshade', 50],
+        ['shade', 'Hillshade', 100],
         ['base', 'Raster Basemap', 100],
         ['hypsometry', 'Elevation Hypso', 35],
         ['relief', 'Relief Visualization', 100],
         ['analysis', 'Terrain Analysis', 100],
-        ['lighting', 'Lighting Effects', 30],
+        ['lighting', 'Lighting Effects', 100],
         ['background', 'Background + Fog/Sky', null]
     ];
     const strings = {
@@ -40,7 +40,7 @@ window.initVisualizationModes = function (section, openLayers) {
     const cameraMaps = new WeakSet();
     let rotateTimer;
     let observed,
-        shadeLayer,
+        was3D = false,
         backgroundChanged = false,
         shadeChanged = false;
     function report(key, failed) {
@@ -76,9 +76,6 @@ window.initVisualizationModes = function (section, openLayers) {
         }
     };
     const opacity = (row) => (!row.box.checked ? 0 : row.range ? Number(row.range.value) / 100 : 1);
-    function setShadeOpacity() {
-        shadeLayer?.setOpacity(Number(rows.shade.range.value) / 100);
-    }
     function followCamera() {
         const { phong, matcap } = options.settings;
         if (!rows.lighting.box.checked || !((phong.enabled && phong.camera) || (matcap.enabled && matcap.camera)))
@@ -86,23 +83,21 @@ window.initVisualizationModes = function (section, openLayers) {
         clearTimeout(rotateTimer);
         rotateTimer = setTimeout(() => commit('lighting', true), 150);
     }
-    function apply(key, rebuild = false) {
-        const map = window._dlMap;
+    function apply(key, rebuild = false, map = window._dlMap) {
         const row = rows[key];
         if (!map) return;
         const { settings, groups, files } = options;
         const local = key === 'base' && settings.base.source === 'local';
         const osm = key === 'base' && settings.base.source === 'osm';
-        const service = key === 'shade' && settings.shade.method === 'service';
+
         const sub = groups[key];
         const active = sub.length
             ? sub.filter((id) => settings[id].enabled)
             : [key === 'hypsometry' ? 'elevation' : key];
         if (key === 'shade') {
             shadeChanged = true;
-            const on = service && row.box.checked;
-            if (on !== dock.isHillshadeOn()) dock.toggleHillshade(on);
-            if (service) setShadeOpacity();
+            if (row.box.checked !== dock.isHillshadeOn())
+                dock.toggleHillshade(row.box.checked, { fromSheet: true });
         } else if (key === 'base') {
             for (const name of ['pane_satellite', 'pane_sat_hist']) {
                 const pane = map.getPane(name);
@@ -115,43 +110,63 @@ window.initVisualizationModes = function (section, openLayers) {
             else style.removeProperty('background-color');
             return;
         }
-        if (rebuild || !row.box.checked || service || (key === 'base' && !local && !osm)) {
+        if (rebuild || !row.box.checked || (key === 'base' && !local && !osm)) {
+            row.extra?.forEach((layer) => layer.remove());
+            row.extra = [];
             row.layer?.remove();
             row.layer = null;
             report(key, false);
         }
-        if (!row.box.checked || service || (key === 'base' && !local && !osm) || !active.length) return;
-        if ((local || active.includes('difference')) && !files[key]?.size) {
+        if (!row.box.checked || (key === 'base' && !local && !osm) || !active.length) return;
+        if (
+            (local || (active.includes('difference') && settings.difference.source === 'local')) &&
+            !files[key]?.size
+        ) {
             report(key, 'local');
             if (local) return;
             active.splice(active.indexOf('difference'), 1);
             if (!active.length) return;
         }
-        if (active.includes('buildings') && !files.lighting) {
+        if (active.includes('buildings') && settings.buildings.source === 'local' && !files.lighting) {
             report(key, 'buildings');
             active.splice(active.indexOf('buildings'), 1);
             if (!active.length) return;
         }
         if (row.layer) {
+            row.extra?.forEach((layer) => layer.setOpacity(opacity(row)));
             row.layer.setOpacity(opacity(row));
             return;
         }
         try {
             const snapshot = JSON.parse(JSON.stringify(settings));
             const bearing = viewer?.isOpen() ? viewer.getMap?.()?.getBearing?.() : -map.getBearing?.();
-            for (const light of [snapshot.phong, snapshot.matcap]) if (light.camera) light.azimuth += bearing || 0;
-            const layer = osm
-                ? osmLayer(map)
-                : window.createTerrainOverlay(map, local ? 'local' : key, snapshot, active, row.name, files[key]);
-            layer.on('tileerror', () => {
-                if (layer === row.layer) report(key, true);
-            });
-            row.layer = layer;
-            layer.setOpacity(opacity(row)).addTo(map);
+            snapshot.phong.bearing = bearing || 0;
+            snapshot.phong.pitch = viewer?.isOpen() ? viewer.getMap?.()?.getPitch?.() || 0 : 0;
+            if (snapshot.matcap.camera) snapshot.matcap.azimuth += bearing || 0;
+            const layers = [];
+            const create = (mode, keys, pass) =>
+                window.createTerrainOverlay(map, mode, snapshot, keys, row.name, files[key], pass);
+            if (osm) layers.push(osmLayer(map));
+            else if (key === 'lighting' && active.includes('phong') && snapshot.phong.live && !viewer?.isOpen()) {
+                layers.push(create('lighting', ['phong'], 'multiply'), create('highlights', ['phong'], 'add'));
+                const rest = active.filter((id) => id !== 'phong');
+                if (rest.length) layers.push(create('materials', rest));
+            } else layers.push(create(local ? 'local' : key, active));
+            row.layer = layers[0];
+            row.extra = layers.slice(1);
+            for (const layer of layers) {
+                layer.on('tileerror', () => {
+                    if (row.layer === layers[0]) report(key, true);
+                });
+                layer.setOpacity(opacity(row)).addTo(map);
+            }
         } catch {
+            row.extra?.forEach((layer) => layer.remove());
+            row.extra = [];
             row.layer?.remove();
             row.layer = null;
             row.box.checked = false;
+            if (key === 'shade') dock.toggleHillshade(false, { fromSheet: true });
             updateRow(row);
             report(key, true);
         }
@@ -186,9 +201,9 @@ window.initVisualizationModes = function (section, openLayers) {
         row.range.style.setProperty('--vm-value', row.range.title);
         row.value.textContent = row.range.title;
     }
-    function commit(key, rebuild) {
+    function commit(key, rebuild, map) {
         updateRow(rows[key]);
-        apply(key, rebuild);
+        apply(key, rebuild, map);
         if (key === 'base') options.update();
         if (viewer?.isOpen()) viewer.syncLayers?.();
     }
@@ -243,7 +258,15 @@ window.initVisualizationModes = function (section, openLayers) {
     }
     const options = window.buildTerrainOptions(
         rows,
-        (key) => {
+        (key, param, target) => {
+            if (['azimuth', 'altitude'].includes(param) && target !== 'matcap') {
+                const related = key === 'shade' ? 'lighting' : 'shade';
+                if (rows[related].box.checked) commit(related, true);
+            }
+            if (key === 'shade' && param === 'source') {
+                for (const id of ['hypsometry', 'relief', 'analysis', 'lighting', 'contours'])
+                    if (rows[id].box.checked) commit(id, true);
+            }
             const row = rows[key];
             row.box.checked = true;
             commit(key, true);
@@ -251,7 +274,8 @@ window.initVisualizationModes = function (section, openLayers) {
             if (
                 key !== 'contours' &&
                 rows.contours.box.checked &&
-                ((contours.reference === 'lrm' && key === 'relief') || options.groups[key].includes(contours.metric))
+                ((contours.reference === 'lrm' && key === 'relief') ||
+                    options.groups[key].includes(contours.metric))
             ) {
                 commit('contours', true);
             }
@@ -279,9 +303,12 @@ window.initVisualizationModes = function (section, openLayers) {
             row.el.querySelectorAll('.vm-options input, .vm-options select').forEach((el) => (el.disabled = !map));
         }
         const gl = viewer?.isOpen() && viewer.getMap?.();
-        if (options.settings.shade.method === 'service')
-            rows.shade.box.checked =
-                !!dock?.isHillshadeOn() || !!(!shadeChanged && gl && gl.getLayer('m3d-hillshade'));
+        if (was3D !== !!viewer?.isOpen()) {
+            was3D = !!viewer?.isOpen();
+            if (rows.lighting.box.checked) commit('lighting', true);
+        }
+        if (!shadeChanged)
+            rows.shade.box.checked = !!dock?.isHillshadeOn() || !!(gl && gl.getLayer('m3d-hillshade'));
         if (!backgroundChanged) rows.background.box.checked = !!(gl && gl.getSky?.());
         updateRow(rows.shade);
         const base = options.settings.base;
@@ -295,23 +322,10 @@ window.initVisualizationModes = function (section, openLayers) {
         if (map && map !== observed) {
             observed = map;
             map.on('rotate', followCamera);
-            map.eachLayer((layer) => {
-                if (layer.options?.pane === 'pane_world_hillshade') shadeLayer = layer;
+            map.on('layeradd layerremove', (event) => {
+                if (['pane_satellite', 'pane_sat_hist'].includes(event.layer.options?.pane)) queueMicrotask(sync);
             });
-            map.on?.('layeradd layerremove', (event) => {
-                const pane = event.layer.options?.pane;
-                if (pane === 'pane_world_hillshade') {
-                    if (event.type === 'layeradd' && options.settings.shade.method !== 'service') {
-                        options.settings.shade.method = 'service';
-                        rows.shade.layer?.remove();
-                        rows.shade.layer = null;
-                    }
-                    shadeChanged = true;
-                    shadeLayer = event.type === 'layeradd' ? event.layer : null;
-                    setShadeOpacity();
-                    sync();
-                } else if (pane === 'pane_satellite' || pane === 'pane_sat_hist') queueMicrotask(sync);
-            });
+            if (dock.isHillshadeOn() && !rows.shade.layer) commit('shade', true);
         }
     }
     // Reapply after a deck refresh, including desktop registry basemaps.
@@ -319,6 +333,7 @@ window.initVisualizationModes = function (section, openLayers) {
         if (!cameraMaps.has(map)) {
             cameraMaps.add(map);
             map.on?.('rotateend', followCamera);
+            map.on?.('pitchend', followCamera);
         }
         const alpha = baseOpacity();
         if (alpha !== 1 || rows.base.edited) {
@@ -334,9 +349,10 @@ window.initVisualizationModes = function (section, openLayers) {
         }
         // Once the user controls the mirrored shade, avoid a second native hillshade.
         if (map.getLayer('m3d-hillshade')) {
-            if (shadeChanged || dock?.isHillshadeOn()) map.setLayoutProperty('m3d-hillshade', 'visibility', 'none');
+            if (shadeChanged || dock?.isHillshadeOn())
+                map.setLayoutProperty('m3d-hillshade', 'visibility', 'none');
             else {
-                if (options.settings.shade.method === 'service') rows.shade.box.checked = true;
+                rows.shade.box.checked = true;
                 updateRow(rows.shade);
             }
         }
@@ -347,5 +363,15 @@ window.initVisualizationModes = function (section, openLayers) {
         map.setSky?.(color ? { ...config.sky?.paint, 'sky-color': color, 'fog-color': color } : undefined);
         skySettings.set(map, color);
     }
-    return { sync, translate, style3D };
+    return {
+        sync,
+        translate,
+        style3D,
+        hillshadeCredit: () => window.terrainRasterSources()[options.settings.shade.source].attribution,
+        // The dock restores its flag before map-app publishes _dlMap.
+        toggleHillshade(on, map) {
+            rows.shade.box.checked = on;
+            commit('shade', false, map);
+        }
+    };
 };

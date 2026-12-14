@@ -1065,7 +1065,7 @@
 // v454: remove Denmark-only blue left rails without changing LiDAR or switches.
 // v455: use the shared Heritage SVG expand chevron for Albanian sections.
 // v456: curated Romanian country-catalogue labels before the layer registry.
-const CACHE_NAME = 'detectlab-v459-terrain-options';
+const CACHE_NAME = 'detectlab-v460-terrain-sources';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1415,7 +1415,28 @@ const PRECACHE_URLS = [
   'js/rvt-panel.js?v=2',
   'js/rvt-panel.js?v=20261030-area-first',
   'css/terrain-sheet.css?v=3',
-  'js/terrain-kernels.js?v=1', 'js/terrain-options.js?v=1', 'js/terrain-tiles.js?v=2', 'js/visualization-modes.js?v=2', 'js/terrain-sheet.js?v=3',
+  'images/terrain/basic_1.jpg',
+  'images/terrain/basic_2.jpg',
+  'images/terrain/basic_dark.jpg',
+  'images/terrain/basic_side.jpg',
+  'images/terrain/ceramic_dark.jpg',
+  'images/terrain/ceramic_lightbulb.jpg',
+  'images/terrain/clay_brown.jpg',
+  'images/terrain/clay_muddy.jpg',
+  'images/terrain/clay_studio.jpg',
+  'images/terrain/jade.jpg',
+  'images/terrain/metal_anisotropic.jpg',
+  'images/terrain/metal_carpaint.jpg',
+  'images/terrain/metal_lead.jpg',
+  'images/terrain/metal_shiny.jpg',
+  'images/terrain/pearl.jpg',
+  'images/terrain/resin.jpg',
+  'images/terrain/skin.jpg',
+  'images/terrain/toon.jpg',
+  'images/terrain/matcap-normal-sphere.png', 'images/terrain/matcap-duotone-sphere.png',
+  'js/terrain-global.js?v=1', 'js/vendor/geotiff.browser.js',
+  'js/vendor/lerc-3.min.js?v=1', 'js/terrain-reference.js?v=1',
+  'js/terrain-kernels.js?v=2', 'js/terrain-options.js?v=2', 'js/terrain-tiles.js?v=3', 'js/visualization-modes.js?v=3', 'js/terrain-sheet.js?v=3',
   'js/map-window-dock.js?v=20261101-robust-train',
   'js/rvt-panel.js?v=20261101-settings-opacity',
   'js/rvt-panel.js?v=20261101-desktop-3d-hint',

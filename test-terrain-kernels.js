@@ -1,6 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict');
-const { measure } = require('./js/terrain-kernels.js');
+const { measure, render } = require('./js/terrain-kernels.js');
 const halo = 8,
     n = 256 + 2 * halo;
 const grid = new Float32Array(n * n);
@@ -11,12 +11,12 @@ const m = 40075016.686 / world / Math.cosh(Math.PI * (1 - (2 * (coords.y * 256 +
 function surface(fn) {
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) grid[y * n + x] = fn(x - halo - 128, y - halo - 128);
 }
-const run = (key, p = {}, other) =>
-    measure(key, { radius: 5, azimuth: 90, altitude: 30, observer: 0, ...p }, grid, coords, halo, other);
+const run = (key, p = {}, other, job) =>
+    measure(key, { radius: 5, azimuth: 90, altitude: 30, observer: 0, ...p }, grid, coords, halo, other, job);
 const near = (actual, expected) => assert(Math.abs(actual - expected) < 1e-5, `${actual} != ${expected}`);
 // Planar ramp includes a continuation in neighboring tiles (the halo).
 surface((x) => 100 + x);
-for (const key of ['lrm', 'tpi', 'curvature', 'ratio', 'blobness', 'orientation', 'shape']) {
+for (const key of ['tpi', 'curvature', 'ratio', 'blobness', 'orientation', 'shape']) {
     const tile = run(key);
     for (const i of [0, 255, pixel, 65535]) near(tile[i], 0);
 }
@@ -27,24 +27,63 @@ near(run('roughness')[pixel], 2);
 near(run('difference', {}, new Float32Array(65536).fill(92))[pixel], 8);
 near(run('difference', { reverse: true }, new Float32Array(65536).fill(92))[pixel], -8);
 surface(() => 100);
-near(run('svf')[pixel], 1);
-near(run('openness')[pixel], 90);
-near(run('dominance')[pixel], 0);
+near(run('svf')[pixel], 100);
+near(run('openness')[pixel], 0);
+const pyramid = {
+    3: { padded: new Float32Array(258 ** 2).fill(100), stride: 258, scale: 8, xOffsetTiles: 0, yOffsetTiles: 0 }
+};
+near(run('dominance', { inner: 8, radius: 8 }, null, { pyramid })[pixel], 0);
+near(run('lrm', { radius: 8 }, null, { pyramid })[pixel], 0);
+pyramid[3].padded.fill(95);
+near(run('lrm', { radius: 8 }, null, { pyramid })[pixel], 5);
 near(run('shade', { method: 'standard' })[pixel], 0.5);
 surface((x) => (x === 3 ? 150 : 100));
 near(run('shadow')[pixel], 1);
 near(run('shadow', { azimuth: 270 })[pixel], 0);
-assert(run('svf')[pixel] < 1);
+assert(run('svf')[pixel] < 100);
 surface((x, y) => 100 - (x * x + y * y));
-assert(run('dominance')[pixel] > 0);
-assert(run('openness')[pixel] > 90 && run('openness', { negative: true })[pixel] < 90);
+near(
+    run('dominance', { inner: 8, radius: 8 }, null, { pyramid })[pixel],
+    (Math.atan(5 / (8 * m)) * 180) / Math.PI
+);
+assert(run('openness')[pixel] > 0 && run('openness', { negative: true })[pixel] < 0);
 assert(run('blobness')[pixel] > 0);
 near(run('ratio')[pixel], 100);
-near(run('shape')[pixel], 1);
-near(run('curvature', { type: 'gaussian' })[pixel], 4 / m ** 4);
+near(run('shape')[pixel], -1);
+near(run('curvature', { type: 'gaussian' })[pixel], 40000 / m ** 4);
 for (const method of ['standard', 'combined', 'basic', 'duotone', 'igor', 'aspect']) {
     const a = run('shade', { method });
     assert(a.every(Number.isFinite), method);
     assert.notEqual(a[pixel - 1], a[pixel + 1], method);
 }
+near(run('curvature')[pixel], -400 / m ** 2);
+near(run('blobness')[pixel], (100 * 4) / (3 * m * m));
+function pixelColor(key, p, pass) {
+    let rgba;
+    render(
+        {
+            createImageData: () => ({ data: new Uint8ClampedArray(4 * 65536) }),
+            putImageData: (img) => (rgba = Array.from(img.data.slice(4 * pixel, 4 * pixel + 4)))
+        },
+        { grid, coords, halo, pass, active: [key], settings: { [key]: p } }
+    );
+    return rgba;
+}
+surface(() => 100);
+assert.deepEqual(pixelColor('slope', { min: 0, max: 55, ramp: 'slope' }), [0, 0, 0, 0]);
+assert.deepEqual(pixelColor('tpi', { min: -20, max: 20, ramp: 'tpi' }), [0, 0, 0, 0]);
+const phong = {
+    ambient: 0.35,
+    diffuse: 0.8,
+    specular: 0.2,
+    gloss: 32,
+    rim: 0,
+    falloff: 3,
+    azimuth: 315,
+    altitude: 45
+};
+assert.deepEqual(pixelColor('phong', phong), [0, 0, 0, 17]);
+assert.deepEqual(pixelColor('phong', { ...phong, live: true }, 'multiply'), [203, 203, 203, 255]);
+assert.deepEqual(pixelColor('phong', { ...phong, live: true }, 'add'), [4, 4, 4, 255]);
+assert.deepEqual(pixelColor('phong', { ...phong, altitude: 90 }), [255, 255, 255, 51]);
 console.log('PASS: numerical terrain kernels, padded tile edges, plane, flat ground, ridge and summit');

@@ -54,7 +54,11 @@ window.buildTerrainOptions = function (rows, refresh, openLayers) {
         fields.push({ input, line, data, id, output });
         input.onchange = () => {
             const next =
-                type === 'checkbox' ? input.checked : typeof value === 'number' ? Number(input.value) : input.value;
+                type === 'checkbox'
+                    ? input.checked
+                    : typeof value === 'number'
+                      ? Number(input.value)
+                      : input.value;
             if (
                 !input.checkValidity() ||
                 (id === 'min' && next >= data.max) ||
@@ -67,8 +71,14 @@ window.buildTerrainOptions = function (rows, refresh, openLayers) {
                 return;
             }
             data[id] = next;
+            if (
+                ['azimuth', 'altitude'].includes(id) &&
+                ['phong', 'shade', 'shadow', 'buildings'].includes(target)
+            ) {
+                for (const k of ['phong', 'shade', 'shadow', 'buildings']) settings[k][id] = next;
+            }
             if (target !== group && id !== 'enabled') data.enabled = true;
-            if (target === 'shade' && id !== 'method' && data.method === 'service') data.method = 'standard';
+
             if (target === 'base' && id === 'source' && !['local', 'none', 'osm'].includes(next)) {
                 const historical = ['2012', '2018', '2021'].indexOf(next);
                 window.setArcgisBasemap(historical < 0 ? next : 'imagery');
@@ -93,7 +103,7 @@ window.buildTerrainOptions = function (rows, refresh, openLayers) {
                     }[next] ?? 0;
             }
             update();
-            refresh(group);
+            refresh(group, id, target);
         };
         return input;
     }
@@ -121,15 +131,22 @@ window.buildTerrainOptions = function (rows, refresh, openLayers) {
         input.setAttribute('aria-labelledby', caption.id);
         input.parentElement.addEventListener('click', (e) => e.stopPropagation());
         parent = node(panel, 'div', null, 'vm-controls');
-        range('opacity', 'Opacity %|Opacitate %', 100, 0, 100);
+        range('opacity', 'Opacity %|Opacitate %', { aspect: 50, shadow: 60, buildings: 50 }[id] ?? 100, 0, 100);
     }
     function palette(ramp, min, max, unit = '') {
-        select('ramp', 'Color ramp|Paletă', ramp, {
+        const reference = window.DLTerrainReference.ramps[key];
+        select('ramp', 'Color ramp|Paletă', reference ? key : ramp, {
+            ...(reference
+                ? {
+                      [key]:
+                          key === 'slope' ? 'PlanTopo' : key === 'aspect' ? 'Compass · 360°' : 'Default|Implicit'
+                  }
+                : {}),
             gray: 'Gray|Gri',
             earth: 'Earth|Pământ',
             terrain: 'Terrain|Relief',
-            compass: 'Compass|Busolă',
-            slope: 'Slope|Pantă',
+            ...(key === 'aspect' ? {} : { compass: 'Compass|Busolă' }),
+            slope: 'PlanTopo',
             viridis: 'Viridis',
             magma: 'Magma',
             diverge: 'Blue–red|Albastru–roșu',
@@ -141,7 +158,7 @@ window.buildTerrainOptions = function (rows, refresh, openLayers) {
         color('high', 'High|Sus', '#ac262d');
         number('min', 'Min ' + unit, min);
         number('max', 'Max ' + unit, max);
-        check('symmetric', 'Symmetric around 0|Simetric față de 0');
+        check('symmetric', 'Symmetric around 0|Simetric față de 0', min === -max);
         check('invert', 'Invert ramp|Inversează paleta');
     }
     function sun() {
@@ -166,14 +183,25 @@ window.buildTerrainOptions = function (rows, refresh, openLayers) {
             files[id] = tiles;
             status.textContent = tiles.size + ' XYZ';
             if (id === 'base') settings.base.source = 'local';
-            else settings.difference.enabled = true;
+            else {
+                settings.difference.enabled = true;
+                settings.difference.source = 'local';
+            }
             update();
             refresh(id);
         };
     }
     section('shade');
-    select('method', 'Hillshade method|Metodă', 'service', {
-        service: 'Esri World Hillshade',
+    const sources = window.terrainRasterSources();
+    const labels = Object.fromEntries(Object.entries(sources).map(([id, s]) => [id, s.label || id]));
+    select(
+        'source',
+        'Elevation source · all modes|Sursă elevație · toate modurile',
+        Object.keys(labels)[0],
+        labels
+    );
+    const credit = node(parent, 'small');
+    select('method', 'Hillshade method|Metodă', 'combined', {
         combined: 'Combined',
         standard: 'Standard',
         aspect: 'Aspect · Multidir Colors',
@@ -182,9 +210,9 @@ window.buildTerrainOptions = function (rows, refresh, openLayers) {
         basic: 'Basic'
     });
     sun();
-    color('shadow', 'Shadow|Umbră', '#141414');
+    color('shadow', 'Shadow|Umbră', '#000000');
     color('highlight', 'Highlight|Lumină', '#ffffff');
-    color('accent', 'Accent', '#858585');
+    color('accent', 'Accent', '#808080');
     section('base');
     select('source', 'Basemap|Hartă de bază', 'imagery', {
         imagery: 'World Imagery',
@@ -209,16 +237,26 @@ window.buildTerrainOptions = function (rows, refresh, openLayers) {
     palette('terrain', 0, 2500, 'm');
     section('relief');
     group('lrm', 'Local Relief Model · LRM', true);
-    range('radius', 'Smoothing radius · px|Rază de netezire · px', 5, 1, 64);
-    palette('gray', -10, 10, 'm');
+    select('radius', 'Smoothing radius · px|Rază de netezire · px', 16, {
+        2: '2',
+        4: '4',
+        8: '8',
+        16: '16',
+        32: '32',
+        64: '64'
+    });
+    palette('diverge', -20, 20, 'm');
     group('difference', 'nDSM / Difference');
+    select('source', 'DEM B', 'local', { local: 'Local XYZ', ...labels });
+    number('offset', 'Offset · m', 0);
+    number('deadband', 'Deadband · m|Prag · m', 0, 0);
     folder('relief', 'DEM B · local XYZ (z/x/y.png)');
     select('encoding', 'Encoding B|Codificare B', 'default', {
         default: 'RGB · offset 32768',
         mapbox: 'Terrain-RGB'
     });
     check('reverse', 'B − A (default A − B)|B − A (implicit A − B)');
-    palette('diverge', -20, 20, 'm');
+    palette('diverge', -25, 25, 'm');
     for (const [id, name] of [
         ['svf', 'Sky View Factor · SVF'],
         ['openness', 'Openness'],
@@ -227,74 +265,121 @@ window.buildTerrainOptions = function (rows, refresh, openLayers) {
         group(id, name);
         if (id === 'openness') check('negative', 'Negative openness|Deschidere negativă');
         if (id === 'dominance') {
-            range('inner', 'Inner radius · px|Rază interioară · px', 1, 1, 32);
+            select('inner', 'Inner radius · px|Rază interioară · px', 8, {
+                2: '2',
+                4: '4',
+                8: '8',
+                16: '16',
+                32: '32',
+                64: '64'
+            });
             number('observer', 'Observer height · m|Înălțime observator · m', 1.6, 0, 200);
         }
-        select('precision', 'Precision|Precizie', 'fast', {
-            fast: 'Fast · 8|Rapid · 8',
-            precise: 'Precise · 16|Precis · 16'
-        });
-        range('radius', 'Search radius · px|Rază de căutare · px', 8, 1, 64);
-        if (id === 'svf') palette('gray', 0, 1);
-        else if (id === 'openness') palette('gray', 60, 120, '°');
-        else palette('diverge', -15, 15, '°');
+        if (id !== 'dominance')
+            select('precision', 'Precision|Precizie', 'fast', {
+                fast: 'Fast · 8|Rapid · 8',
+                precise: 'Precise · 8|Precis · 8'
+            });
+        if (id === 'dominance')
+            select('radius', 'Outer radius · px|Rază exterioară · px', 32, {
+                2: '2',
+                4: '4',
+                8: '8',
+                16: '16',
+                32: '32',
+                64: '64'
+            });
+        else range('radius', 'Search radius · px|Rază de căutare · px', 8, 1, 64);
+        if (id === 'svf') palette('gray', 0, 100, '%');
+        else if (id === 'openness') palette('gray', -15, 15, '°');
+        else palette('gray', -5, 15, '°');
     }
     section('analysis');
     title('Surface derivatives|Derivate de suprafață');
     group('slope', 'Slope|Pantă', true);
-    palette('slope', 0, 45, '°');
+    palette('slope', 0, 55, '°');
     group('aspect', 'Aspect|Orientare');
     range('shift', 'Aspect shift °|Decalaj °', 0, -180, 180);
     palette('compass', 0, 360, '°');
     group('curvature', 'Curvature|Curbură');
-    select('type', 'Type|Tip', 'mean', {
+    select('type', 'Type|Tip', 'combined', {
         profile: 'Profile',
         plan: 'Plan',
-        mean: 'Mean / Combined',
+        combined: 'Combined · Laplacian',
         gaussian: 'Gaussian · det Hessian',
         casorati: 'Casorati'
     });
-    palette('diverge', -0.1, 0.1);
+    palette('diverge', -1, 1);
     title('Neighborhood statistics|Statistici de vecinătate');
     group('tpi', 'Topographic Position · TPI');
-    palette('diverge', -5, 5, 'm');
+    palette('diverge', -20, 20, 'm');
     group('tri', 'Terrain Ruggedness · TRI');
-    palette('viridis', 0, 25, 'm');
+    palette('viridis', 0, 50, 'm');
     group('roughness', 'Roughness|Rugozitate');
-    palette('magma', 0, 15, 'm');
+    palette('magma', 0, 50, 'm');
     group('shape', 'Shape Index');
     palette('diverge', -1, 1);
     title('Principal components|Componente principale');
     group('blobness', 'Blobness');
-    palette('magma', 0, 0.05);
+    palette('magma', 0, 50);
     group('ratio', 'Eigenvalue Ratio');
     palette('viridis', 0, 100, '%');
     group('orientation', 'Dominant Orientation');
-    palette('compass', -90, 90, '°');
+    palette('compass', 0, 180, '°');
     section('lighting');
     group('phong', 'Phong', true);
     sun();
-    check('camera', 'Camera-relative azimuth|Azimut relativ la cameră');
-    color('color', 'Material', '#808080');
+    check('camera', 'Camera-relative azimuth|Azimut relativ la cameră', true);
+    check('live', 'Live · multiply + highlights|Live · multiplicare + reflexii', true);
+    range('count', 'Lights|Lumini', 1, 1, 3);
+    color('color', 'Light 1|Lumină 1', '#ffffff');
+    for (const i of [2, 3]) {
+        color('color' + i, `Light ${i}|Lumină ${i}`, i === 2 ? '#4a90d9' : '#b8692e');
+        range('azimuth' + i, `Azimuth ${i} °|Azimut ${i} °`, i === 2 ? 45 : 135, 0, 360);
+        range('altitude' + i, `Altitude ${i} °|Altitudine ${i} °`, 35, 1, 90);
+    }
     range('albedo', 'Albedo · basemap %|Albedo · hartă de bază %', 100, 0, 100);
-    range('ambient', 'Ambient|Ambiental', 0.1, 0, 1, 0.05);
+    range('ambient', 'Ambient|Ambiental', 0.35, 0, 1, 0.05);
     range('diffuse', 'Diffuse strength|Difuzie', 0.8, 0, 1, 0.05);
-    range('specular', 'Specular strength|Reflexie', 0.25, 0, 1, 0.05);
-    range('gloss', 'Gloss|Luciu', 16, 1, 100);
-    range('rim', 'Fresnel rim|Contur Fresnel', 0.15, 0, 1, 0.05);
+    range('specular', 'Specular strength|Reflexie', 0.2, 0, 1, 0.05);
+    range('gloss', 'Gloss|Luciu', 32, 1, 100);
+    range('rim', 'Fresnel rim|Contur Fresnel', 0, 0, 1, 0.05);
+    check('dark', 'Dark rim|Contur întunecat');
     range('falloff', 'Rim falloff|Atenuare', 3, 1, 16, 0.5);
     group('matcap', 'Matcap');
-    select('material', 'Material', 'clay', { clay: 'Clay|Argilă', chrome: 'Chrome|Crom' });
-    color('color', 'Color|Culoare', '#ba7758');
-    check('camera', 'Camera-relative rotation|Rotație relativă la cameră');
+    select('material', 'Material', 'clay_studio', {
+        normal_sphere: 'Normal Sphere',
+        duotone_sphere: 'Duotone NW/NE Sphere',
+        basic_1: 'Basic 1',
+        basic_2: 'Basic 2',
+        basic_dark: 'Basic Dark',
+        basic_side: 'Basic Side-Lit',
+        ceramic_dark: 'Ceramic Dark',
+        ceramic_lightbulb: 'Ceramic Lightbulb',
+        clay_brown: 'Clay Brown',
+        clay_muddy: 'Clay Muddy',
+        clay_studio: 'Clay Studio',
+        jade: 'Jade',
+        metal_anisotropic: 'Metal Anisotropic',
+        metal_carpaint: 'Metal Carpaint',
+        metal_lead: 'Metal Lead',
+        metal_shiny: 'Metal Shiny',
+        pearl: 'Pearl',
+        resin: 'Resin',
+        skin: 'Skin',
+        toon: 'Toon'
+    });
+    check('camera', 'Camera-relative rotation|Rotație relativă la cameră', true);
     range('azimuth', 'Sphere rotation °|Rotație sferă °', 0, 0, 360);
     range('exaggeration', 'Exaggeration ×|Exagerare ×', 1, 0.1, 10, 0.1);
     group('shadow', 'Terrain shadows|Umbre de teren');
     sun();
-    color('color', 'Shadow|Umbră', '#171923');
-    range('radius', 'Search radius · px|Rază de căutare · px', 24, 1, 96);
-    check('soft', 'Soft edges|Margini difuze');
+    color('color', 'Shadow|Umbră', '#000000');
+    range('radius', 'Search radius · px|Rază de căutare · px', 256, 1, 256);
+    check('soft', 'Soft edges|Margini difuze', true);
     group('buildings', 'Buildings · vector shadows|Clădiri · umbre vectoriale');
+    select('source', 'Buildings|Clădiri', 'osm', { osm: 'OpenFreeMap · z13+', local: 'GeoJSON' });
+    node(parent, 'small', 'OpenFreeMap © OpenMapTiles, data © OpenStreetMap contributors · ODbL');
     const footprints = node(parent, 'div', null, 'vm-folder');
     node(footprints, 'span', 'Buildings · GeoJSON (WGS84)|Clădiri · GeoJSON (WGS84)');
     const input = node(footprints, 'input');
@@ -322,7 +407,10 @@ window.buildTerrainOptions = function (rows, refresh, openLayers) {
                         points.length < 3 ||
                         !points.every(
                             ([x, y]) =>
-                                Number.isFinite(x) && Number.isFinite(y) && Math.abs(x) <= 180 && Math.abs(y) <= 85.05
+                                Number.isFinite(x) &&
+                                Number.isFinite(y) &&
+                                Math.abs(x) <= 180 &&
+                                Math.abs(y) <= 85.05
                         )
                     )
                         continue;
@@ -333,6 +421,7 @@ window.buildTerrainOptions = function (rows, refresh, openLayers) {
             if (!shapes.length) throw Error();
             files.lighting = shapes;
             result.textContent = shapes.length + ' ' + text('buildings|clădiri');
+            settings.buildings.source = 'local';
             settings.buildings.enabled = true;
             update();
             refresh('lighting');
@@ -380,6 +469,9 @@ window.buildTerrainOptions = function (rows, refresh, openLayers) {
         '#e3edf7': 'Day|Zi'
     });
     function update() {
+        footprints.hidden = settings.buildings.source !== 'local';
+        credit.textContent = sources[settings.shade.source]?.attribution || '';
+        panels.relief.querySelector('.vm-folder').hidden = settings.difference.source !== 'local';
         settings.phong.albedo = Number(rows.base.range.value);
         for (const { el, data } of previews) {
             el.style.background = `linear-gradient(to ${data.invert ? 'left' : 'right'},${window.terrainRampStops(data).join(',')})`;
@@ -389,6 +481,11 @@ window.buildTerrainOptions = function (rows, refresh, openLayers) {
             else if (input.value !== String(data[id])) input.value = data[id];
             if (output) output.textContent = data[id];
             line.hidden =
+                (data === settings.difference && id === 'encoding' && data.source !== 'local') ||
+                (data === settings.phong &&
+                    ((/^[a-z]+[23]$/.test(id) && (!data.live || Number(id.slice(-1)) > data.count)) ||
+                        (!data.live && ['count', 'color'].includes(id)))) ||
+                (['combined', 'igor'].includes(data.method) && id === 'accent') ||
                 (data.method === 'aspect' &&
                     ['shadow', 'highlight', 'accent', 'altitude', 'exaggeration'].includes(id)) ||
                 (data.method === 'duotone' && ['shadow', 'highlight'].includes(id)) ||

@@ -262,6 +262,15 @@
 
     function setHillshade(on, opts) {
         var map = activeMap();
+        // The terrain sheet owns the numerical grid, including persisted toggles.
+        // Standalone dock embeds without the renderer retain their legacy layer.
+        if (window.DetectLabVisualization?.toggleHillshade) {
+            state.hillshadeOn = !!on;
+            if (els.hs) els.hs.checked = !!on;
+            if (!opts || opts.persist !== false) safeSet(HS_STORAGE_KEY, on ? '1' : '0');
+            if (!opts?.fromSheet) window.DetectLabVisualization.toggleHillshade(!!on, map);
+            return state.hillshadeOn;
+        }
         var layer = on ? ensureHillshadeLayer() : state.hillshadeLayer;
         state.hillshadeOn = !!on;
         if (layer && map) {
@@ -284,6 +293,12 @@
     function showHillshadeInfo() {
         if (typeof window.showLayerInfo !== 'function') return;
         var lang = (typeof window._currentLang === 'function') ? window._currentLang() : 'ro';
+        if (window.DetectLabVisualization?.hillshadeCredit) {
+            window.showLayerInfo('Hillshade', window.DetectLabVisualization.hillshadeCredit(),
+                lang === 'en' ? 'Change elevation source and illumination under Visualization Modes → Hillshade.' :
+                    'Schimbă sursa de elevație și iluminarea în Visualization Modes → Hillshade.');
+            return;
+        }
         var description = (lang === 'en')
             ? 'Esri World Hillshade (30 m) is drawn over the flat 2D basemap and any selected ' +
               'historical imagery, keeping terrain readable during the country view. Toggle it ' +
@@ -530,7 +545,7 @@
         isOpen: function () { return !!state.open; },
         selectCountry: pick,
         toggleHillshade: setHillshade,
-        isHillshadeOn: function () { return !!(state.hillshadeLayer && state.hillshadeOn); },
+        isHillshadeOn: function () { return !!state.hillshadeOn; },
         exitView: exitView,
         refresh: function () { buildGrid(); sync(); evaluateExitButton(); },
         // Internal hooks for the node test-suite (test-country-dock.js).

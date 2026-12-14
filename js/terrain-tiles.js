@@ -4,9 +4,94 @@
     'use strict';
     const size = 256;
     const cache = new Map();
-    const order = ['local', 'shade', 'hypsometry', 'relief', 'analysis', 'lighting', 'contours'];
+    const order = [
+        'local',
+        'shade',
+        'hypsometry',
+        'relief',
+        'analysis',
+        'lighting',
+        'highlights',
+        'materials',
+        'contours'
+    ];
 
-    async function decode(url, encoding) {
+    // Worldwide raster sources in Terrain Viewer f687dc8. Reuse DetectLab's
+    // configured AWS and MapTiler templates. API keys never enter worker jobs.
+    function sources() {
+        const registry = window.DetectLabLayers;
+        const configured = registry.terrainSource();
+        const aws = registry.TERRAIN_PROVIDERS?.['aws-terrarium'];
+        if (!aws) return { configured };
+        const result = {
+            mapterhorn: {
+                sparse: true,
+                label: 'Mapterhorn',
+                tiles: ['https://tiles.mapterhorn.com/{z}/{x}/{y}.webp'],
+                tileSize: 512,
+                maxzoom: 18,
+                attribution: '© Mapterhorn · mapterhorn.com'
+            },
+            esri: {
+                label: 'Esri World Elevation · LERC',
+                tileSize: 256,
+                encoding: 'lerc',
+                maxzoom: 16,
+                tiles: [
+                    'https://elevation3d.arcgis.com/arcgis/rest/services/WorldElevation3D/TopoBathy3D/ImageServer/tile/{z}/{y}/{x}'
+                ],
+                attribution:
+                    'Esri World Elevation · Vantor, Airbus DS, USGS, NGA, NASA, CGIAR, GEBCO, LINZ, Ordnance Survey'
+            },
+            aws: { ...aws, label: 'AWS Terrain · Mapzen' }
+        };
+        const cfg = registry.config?.().terrain || {};
+        if (cfg.mapboxKey)
+            result.mapbox = {
+                label: 'Mapbox Terrain-RGB',
+                tileSize: 256,
+                maxzoom: 14,
+                encoding: 'mapbox',
+                attribution: '© Mapbox',
+                tiles: [
+                    'https://api.mapbox.com/v4/mapbox.terrain-rgb/{z}/{x}/{y}.png?access_token=' +
+                        encodeURIComponent(cfg.mapboxKey)
+                ]
+            };
+        const tilerKey = cfg.maptilerKey || (cfg.provider === 'maptiler' && cfg.key);
+        if (tilerKey) {
+            const spec = registry.TERRAIN_PROVIDERS.maptiler;
+            result.maptiler = {
+                ...spec,
+                tiles: spec.tiles.map((t) => t.replace('{key}', encodeURIComponent(tilerKey)))
+            };
+        }
+        if (cfg.cesiumIonKey)
+            result.cesium = {
+                label: 'Cesium World Terrain · ellipsoid',
+                maxzoom: 16,
+                attribution: 'Cesium ion · World Terrain',
+                protocol: 'cesium',
+                load: (coords) => window.terrainGlobal.ionTile(coords, cfg.cesiumIonKey)
+            };
+        result.gem15 = {
+            label: 'GEM-15 DTM · z7+',
+            minzoom: 7,
+            maxzoom: 13,
+            attribution: 'Google Research · GEM-15 DTM (experimental), CC BY 4.0',
+            protocol: 'gem15',
+            load: (coords) => window.terrainGlobal.gemTile(coords)
+        };
+        if (
+            !configured.missingKey &&
+            (!['aws-terrarium', 'maptiler'].includes(configured.provider) || cfg.tiles?.length)
+        )
+            result.configured = configured;
+        return result;
+    }
+    window.terrainRasterSources = sources;
+    const textures = new Map();
+    async function imagePixels(url, n) {
         const img = new Image();
         img.crossOrigin = 'anonymous';
         img.src = url;
@@ -17,7 +102,7 @@
                 new Promise((_, reject) => {
                     timer = setTimeout(() => {
                         img.removeAttribute('src');
-                        reject(Error('Elevation tile timeout'));
+                        reject(Error('Tile timeout'));
                     }, 12000);
                 })
             ]);
@@ -25,37 +110,134 @@
             clearTimeout(timer);
         }
         const canvas = document.createElement('canvas');
-        canvas.width = canvas.height = size;
+        canvas.width = canvas.height = n;
         const ctx = canvas.getContext('2d');
-        // Interpolation of encoded RGB channels corrupts heights at byte carries.
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(img, 0, 0, size, size);
-        const pixels = ctx.getImageData(0, 0, size, size).data;
-        const dem = new Float32Array(size * size);
-        for (let i = 0; i < dem.length; i++) {
-            const k = i * 4;
-            const rgb = pixels[k] * 65536 + pixels[k + 1] * 256 + pixels[k + 2];
-            dem[i] = !pixels[k + 3] ? NaN : encoding === 'mapbox' ? rgb / 10 - 10000 : rgb / 256 - 32768;
+        ctx.drawImage(img, 0, 0, n, n);
+        return ctx.getImageData(0, 0, n, n).data;
+    }
+    function matcap(id) {
+        const path =
+            { normal_sphere: 'matcap-normal-sphere.png', duotone_sphere: 'matcap-duotone-sphere.png' }[id] ||
+            id + '.jpg';
+        if (!textures.has(id))
+            textures.set(
+                id,
+                imagePixels('images/terrain/' + path, 512).catch((e) => {
+                    textures.delete(id);
+                    throw e;
+                })
+            );
+        return textures.get(id);
+    }
+    async function decode(url, encoding, n = size) {
+        const dem = new Float32Array(n * n);
+        if (encoding === 'lerc') {
+            const res = await fetch(url, { signal: AbortSignal.timeout(12000) });
+            if (!res.ok) throw Error('Missing elevation tile');
+            const tile = window.Lerc.decode(await res.arrayBuffer());
+            if (tile.width !== tile.height || ![256, 257].includes(tile.width))
+                throw Error('Invalid elevation grid');
+            const mask = tile.bandMasks?.[0] || tile.mask;
+            // TopoBathy3D includes the next tile's boundary vertices (257x257).
+            let valid = 0;
+            for (let i = 0; i < dem.length; i++) {
+                const index = Math.floor(i / n) * tile.width + (i % n),
+                    z = tile.pixels[0][index];
+                if (mask?.[index] === 0 || !Number.isFinite(z) || z === tile.noDataValues?.[0]) dem[i] = NaN;
+                else {
+                    dem[i] = z;
+                    valid++;
+                }
+            }
+            if (!valid) throw Error('Empty elevation tile');
+        } else {
+            const pixels = await imagePixels(url, n);
+            for (let i = 0; i < dem.length; i++) {
+                const k = i * 4,
+                    rgb = pixels[k] * 65536 + pixels[k + 1] * 256 + pixels[k + 2];
+                dem[i] =
+                    pixels[k + 3] !== 255 ? NaN : encoding === 'mapbox' ? rgb / 10 - 10000 : rgb / 256 - 32768;
+            }
         }
         return dem;
     }
-
-    // Share both in-flight requests and decoded heights (32 tiles = 8 MiB).
-    function elevation(source, coords) {
-        const url = L.Util.template(source.tiles[0], coords);
-        const key = source.encoding + ':' + url;
+    // Leaflet uses 256-pixel XYZ. One 512px source tile at z-1 contains
+    // four full-resolution Leaflet tiles at z. Never resize packed RGB.
+    const maxZoom = (source) => source.maxzoom + (source.tileSize === 512 ? 1 : 0);
+    async function parentTile(source, { x, y, z }) {
+        const parent = await padded(source, { x: x >> 1, y: y >> 1, z: z - 1 }, 1);
+        const sub = new Float32Array(size * size);
+        // Interpolate decoded heights, including the adjacent tile's border.
+        for (let j = 0; j < size; j++)
+            for (let i = 0; i < size; i++) {
+                const u = (x % 2) * 128 + i / 2 + 0.75,
+                    v = (y % 2) * 128 + j / 2 + 0.75;
+                const a = Math.floor(u),
+                    b = Math.floor(v),
+                    fx = u - a,
+                    fy = v - b,
+                    k = b * 258 + a;
+                sub[j * size + i] =
+                    (parent[k] * (1 - fx) + parent[k + 1] * fx) * (1 - fy) +
+                    (parent[k + 258] * (1 - fx) + parent[k + 259] * fx) * fy;
+            }
+        return sub;
+    }
+    const parents = new Map();
+    function overzoom(source, coords) {
+        const key = [source.protocol || source.tiles[0], coords.z, coords.x, coords.y].join(':');
+        if (!parents.has(key)) {
+            const promise = parentTile(source, coords).catch((e) => {
+                parents.delete(key);
+                throw e;
+            });
+            parents.set(key, promise);
+            if (parents.size > 96) parents.delete(parents.keys().next().value);
+        }
+        return parents.get(key);
+    }
+    async function elevation(source, coords) {
+        if (coords.z > maxZoom(source)) return overzoom(source, coords);
+        if (source.sparse || source.encoding === 'lerc') {
+            const parent = parents.get([source.tiles[0], coords.z, coords.x, coords.y].join(':'));
+            if (parent) return parent;
+        }
+        const native = source.tileSize || size;
+        const shift = native === 512 && coords.z > 0 ? 1 : 0;
+        const z = coords.z - shift,
+            x = coords.x >> shift,
+            y = coords.y >> shift;
+        const url = source.protocol
+            ? [source.protocol, z, x, y].join('/')
+            : L.Util.template(source.tiles[0], { x, y, z });
+        const key = native + ':' + source.encoding + ':' + url;
         let promise = cache.get(key);
         if (promise) cache.delete(key);
         else
-            promise = decode(url, source.encoding).catch((error) => {
+            promise = (source.load ? source.load(coords) : decode(url, source.encoding, native)).catch((error) => {
                 if (cache.get(key) === promise) cache.delete(key);
                 throw error;
             });
         cache.set(key, promise);
         if (cache.size > 32) cache.delete(cache.keys().next().value);
-        return promise;
+        let tile;
+        try {
+            tile = await promise;
+        } catch (error) {
+            // Sparse coverage past the global overview. Stay on this dataset.
+            if (z <= 12 || (!source.sparse && source.encoding !== 'lerc')) throw error;
+            return overzoom(source, coords);
+        }
+        if (native === size) return tile;
+        const sub = new Float32Array(size * size);
+        for (let row = 0; row < size; row++) {
+            const start = ((coords.y % 2) * size + row) * native + (coords.x % 2) * size;
+            if (shift) sub.set(tile.subarray(start, start + size), row * size);
+            else for (let i = 0; i < size; i++) sub[row * size + i] = tile[2 * (row * native + i)];
+        }
+        return sub;
     }
-
     // A separate local folder may hold a second elevation surface, or a
     // raster map. Only files selected in the browser are opened.
     async function localTile(files, coords, encoding, ctx) {
@@ -97,11 +279,82 @@
                 );
             }
         await Promise.all(jobs);
-        if (!coords.y) for (let r = 0; r < halo; r++) grid.copyWithin(r * stride, halo * stride, (halo + 1) * stride);
+        if (!coords.y)
+            for (let r = 0; r < halo; r++) grid.copyWithin(r * stride, halo * stride, (halo + 1) * stride);
         if (coords.y === world - 1)
             for (let r = 0; r < halo; r++)
                 grid.copyWithin((halo + size + r) * stride, (halo + size - 1) * stride, (halo + size) * stride);
         return grid;
+    }
+    // Terrain Viewer's default building source (OpenMapTiles schema).
+    // Reuse the app's MVT reader; TileJSON chooses the weekly release.
+    let planet;
+    const footprints = new Map();
+    async function buildingTile(x, y, z) {
+        const key = `${z}/${x}/${y}`;
+        if (footprints.has(key)) return footprints.get(key);
+        const task = (async () => {
+            planet ??= fetch('https://tiles.openfreemap.org/planet', { signal: AbortSignal.timeout(12000) })
+                .then((r) => r.json())
+                .then((data) => {
+                    if (new URL(data.tiles[0]).origin !== 'https://tiles.openfreemap.org')
+                        throw Error('Invalid tile source');
+                    return data.tiles[0];
+                })
+                .catch((error) => {
+                    planet = null;
+                    throw error;
+                });
+            const url = L.Util.template(await planet, { x, y, z });
+            const res = await fetch(url, { signal: AbortSignal.timeout(12000) });
+            if (res.status === 204 || res.status === 404) return [];
+            if (!res.ok) throw Error('Building tiles unavailable');
+            const layer = window.FinlandTM35.mvtDecode(await res.arrayBuffer()).layers.find(
+                (l) => l.name === 'building'
+            );
+            if (!layer) return [];
+            const shapes = [],
+                n = 2 ** z;
+            for (const f of layer.features) {
+                if (f.type !== 3) continue;
+                for (const ring of f.parts) {
+                    let area = 0;
+                    for (let i = 1; i < ring.length; i++)
+                        area += ring[i - 1][0] * ring[i][1] - ring[i][0] * ring[i - 1][1];
+                    if (area <= 0) continue;
+                    const points = ring.map(([u, v]) => [
+                        ((x + u / layer.extent) / n) * 360 - 180,
+                        (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + v / layer.extent)) / n))) * 180) / Math.PI
+                    ]);
+                    shapes.push({ points, height: Number(f.tags.render_height) });
+                }
+            }
+            return shapes;
+        })().catch((error) => {
+            footprints.delete(key);
+            throw error;
+        });
+        footprints.set(key, task);
+        if (footprints.size > 24) footprints.delete(footprints.keys().next().value);
+        return task;
+    }
+    async function buildingShadows(coords, p) {
+        if (coords.z < 13) return [];
+        const z = Math.min(14, coords.z),
+            scale = 2 ** (coords.z - z),
+            n = 2 ** z;
+        const jobs = [];
+        // Include neighbours toward the sun: walls there can cast into this tile.
+        const az = (p.azimuth * Math.PI) / 180;
+        const cols = new Set([0, Math.sign(Math.sin(az))]),
+            rows = new Set([0, -Math.sign(Math.cos(az))]);
+        for (const dx of cols)
+            for (const dy of rows) {
+                const x = (Math.floor(coords.x / scale) + dx + n) % n,
+                    y = Math.floor(coords.y / scale) + dy;
+                if (y >= 0 && y < n) jobs.push(buildingTile(x, y, z));
+            }
+        return projectShadows((await Promise.all(jobs)).flat(), p);
     }
     // Project WGS84 footprints once. Heights are metres above local ground.
     function projectShadows(shapes, p) {
@@ -133,7 +386,7 @@
     function drawShadows(ctx, shapes, p, coords) {
         const n = 2 ** coords.z;
         ctx.fillStyle = p.color;
-        ctx.globalAlpha = p.opacity / 100;
+
         for (const { points, dx, dy, x0, x1, y0, y1 } of shapes) {
             if (x0 * n > coords.x + 1 || x1 * n < coords.x || y0 * n > coords.y + 1 || y1 * n < coords.y) continue;
             const path = new Path2D();
@@ -174,9 +427,10 @@
     async function draw(slot, ctx, job) {
         if (!fallback) {
             try {
-                const worker = (slot.worker ||= new Worker('js/terrain-kernels.js?v=1'));
+                const worker = (slot.worker ||= new Worker('js/terrain-kernels.js?v=2'));
                 const bitmap = await new Promise((resolve, reject) => {
-                    worker.onmessage = ({ data }) => (data.error ? reject(Error(data.error)) : resolve(data.bitmap));
+                    worker.onmessage = ({ data }) =>
+                        data.error ? reject(Error(data.error)) : resolve(data.bitmap);
                     worker.onerror = reject;
                     worker.postMessage(job);
                 });
@@ -191,18 +445,23 @@
         }
         window.renderTerrainPixels(ctx, job);
     }
-    window.createTerrainOverlay = (map, mode, settings, active, name, files) => {
+    window.createTerrainOverlay = (map, mode, settings, active, name, files, pass) => {
         const local = mode === 'local';
         const contour = mode === 'contours' && settings.contours;
-        const shadows = active.includes('buildings') ? projectShadows(files, settings.buildings) : null;
+        const osm = active.includes('buildings') && settings.buildings.source === 'osm';
+        const shadows = active.includes('buildings') && !osm ? projectShadows(files, settings.buildings) : null;
         active = active.filter((id) => id !== 'buildings');
         const gridOnly = !active.length || (contour && !contour.lines && !contour.iso);
-        const source = local || gridOnly ? { minzoom: 0, maxzoom: 20 } : window.DetectLabLayers.terrainSource();
-        if (!local && !gridOnly && (!source.tiles.length || source.missingKey)) throw Error('DEM unavailable');
+        const catalog = sources();
+        const source = local || gridOnly ? { minzoom: 0, maxzoom: 20 } : catalog[settings.shade.source];
+        const secondary = active.includes('difference') && catalog[settings.difference.source];
+        if (!local && !gridOnly && ((!source.load && !source.tiles?.length) || source.missingKey))
+            throw Error('DEM unavailable');
         const pane = 'dl-viz-' + mode;
         const host = map.getPane(pane) || map.createPane(pane);
         host.style.zIndex = local ? 399 : 400;
         host.style.pointerEvents = 'none';
+        host.style.mixBlendMode = pass === 'add' ? 'plus-lighter' : pass || 'normal';
         for (const key of order) {
             const el = map.getPane('dl-viz-' + key);
             if (el) el.parentNode.append(el);
@@ -211,20 +470,57 @@
             name,
             pane,
             tileSize: size,
-            maxNativeZoom: source.maxzoom,
-            minZoom: source.minzoom,
+            maxNativeZoom: maxZoom(source),
+            minZoom: Math.max(source.minzoom || 0, secondary?.minzoom || 0),
             maxZoom: 20,
             keepBuffer: 1,
             updateWhenIdle: true,
-            attribution: source.attribution
+            attribution: [
+                source.attribution,
+                secondary?.attribution,
+                osm ? 'OpenFreeMap © OpenMapTiles, data © OpenStreetMap contributors' : null
+            ]
+                .filter(Boolean)
+                .join(' · ')
         });
-        const needed = contour ? [contour.reference, contour.metric] : active;
+        const needed = contour
+            ? [contour.lines && contour.reference, contour.iso && contour.metric].filter(Boolean)
+            : active;
+        const octaves = new Set();
+        const octave = (r) => Math.max(1, Math.min(6, Math.round(Math.log2(r))));
+        for (const k of needed) {
+            const p = settings[k];
+            if (k === 'lrm') octaves.add(octave(p.radius));
+            if (k === 'dominance') for (let l = octave(p.inner); l <= octave(p.radius); l++) octaves.add(l);
+            if ((k === 'svf' || k === 'openness') && p.precision === 'fast' && p.radius > 8)
+                for (let l = 4; l <= Math.max(4, octave(p.radius)); l++) octaves.add(l);
+        }
+        async function pyramid(coords) {
+            const rings = {};
+            await Promise.all(
+                [...octaves].map(async (l) => {
+                    const level = Math.max(0, Math.min(l, coords.z - (source.minzoom || 0))),
+                        scale = 2 ** level;
+                    const ancestor = { x: coords.x >> level, y: coords.y >> level, z: coords.z - level };
+                    const data = await padded(source, ancestor, 1);
+                    rings[l] = {
+                        padded: data,
+                        stride: size + 2,
+                        scale,
+                        xOffsetTiles: coords.x % scale,
+                        yOffsetTiles: coords.y % scale
+                    };
+                })
+            );
+            return rings;
+        }
         const halo =
             gridOnly || local
                 ? 0
                 : Math.max(
                       ...needed.map((key) => {
-                          if (key === 'elevation' || key === 'difference') return 0;
+                          if (['elevation', 'difference', 'lrm', 'dominance'].includes(key)) return 0;
+                          if (settings[key]?.precision === 'fast') return Math.min(8, settings[key].radius);
                           if (['ratio', 'orientation', 'blobness'].includes(key)) return 2;
                           return settings[key]?.radius || 1;
                       })
@@ -243,7 +539,9 @@
                         const grid = gridOnly ? null : await padded(source, coords, halo);
                         if (cancelled.has(canvas)) return;
                         const other = active.includes('difference')
-                            ? await localTile(files, coords, settings.difference.encoding)
+                            ? secondary
+                                ? await elevation(secondary, coords)
+                                : await localTile(files, coords, settings.difference.encoding)
                             : null;
                         if (active.length)
                             await draw(slot, ctx, {
@@ -251,11 +549,22 @@
                                 coords: { x: coords.x, y: coords.y, z: coords.z },
                                 halo,
                                 mode,
+                                pass,
                                 settings,
                                 other,
+                                pyramid: await pyramid(coords),
+                                texture: needed.includes('matcap') ? await matcap(settings.matcap.material) : null,
                                 active
                             });
-                        if (shadows) drawShadows(ctx, shadows, settings.buildings, coords);
+                        if (shadows || osm) {
+                            const shapes = shadows || (await buildingShadows(coords, settings.buildings));
+                            // Paint the union once, so overlapping walls don't darken twice.
+                            const mask = document.createElement('canvas');
+                            mask.width = mask.height = size;
+                            drawShadows(mask.getContext('2d'), shapes, settings.buildings, coords);
+                            ctx.globalAlpha = settings.buildings.opacity / 100;
+                            ctx.drawImage(mask, 0, 0);
+                        }
                     }
                 } catch (error) {
                     done(error, canvas);
