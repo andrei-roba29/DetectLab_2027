@@ -6,7 +6,7 @@ const path = require('path');
 const read = file => fs.readFileSync(path.join(__dirname, file), 'utf8');
 async function main() {
     const html = read('index.html');
-    for (const asset of ['js/terrain-kernels.js?v=1', 'js/terrain-options.js?v=1', 'js/terrain-tiles.js?v=2', 'js/visualization-modes.js?v=2', 'js/terrain-sheet.js?v=3', 'css/terrain-sheet.css?v=3']) {
+    for (const asset of ['js/terrain-global.js?v=1','js/terrain-reference.js?v=1','js/vendor/lerc-3.min.js?v=1','js/terrain-kernels.js?v=2', 'js/terrain-options.js?v=2', 'js/terrain-tiles.js?v=3', 'js/visualization-modes.js?v=3', 'js/terrain-sheet.js?v=3', 'css/terrain-sheet.css?v=3']) {
         assert(html.includes(asset) && read('sw.js').includes(asset));
     }
     if (!process.env.PUPPETEER_MODULE_DIR) return console.log('Set PUPPETEER_MODULE_DIR for browser checks');
@@ -37,7 +37,7 @@ async function main() {
                 ctx.fillRect(x,0,1,256);
             }
             const url = tile.toDataURL();
-            window.DetectLabLayers = {terrainSource: () => ({tiles:[url], minzoom:0, maxzoom:15})};
+            window.DetectLabLayers = {TERRAIN_PROVIDERS:{'aws-terrarium':{tiles:[url], minzoom:0,maxzoom:15}},terrainSource: () => ({provider:'aws-terrarium',tiles:[url], minzoom:0,maxzoom:15})};
             window._dlIsPremium = () => false;
             window.DetectLabCountryDock = {isHillshadeOn: () => !!window.shaded, toggleHillshade: value => window.shaded = value};
             window.DetectLabMap3D = {
@@ -49,7 +49,7 @@ async function main() {
             window.openMapTutorial = () => window.guided = true;
             document.getElementById('transpTab').onclick = () => window.layerPanel = true;
         });
-        for (const script of ['terrain-kernels','terrain-options','terrain-tiles','visualization-modes','terrain-sheet']) await page.addScriptTag({content:read('js/'+script+'.js')});
+        for (const script of ['vendor/lerc-3.min','terrain-global','terrain-reference','terrain-kernels','terrain-options','terrain-tiles','visualization-modes','terrain-sheet']) await page.addScriptTag({content:read('js/'+script+'.js')});
         assert(await page.$eval('.ts-flat [type=file]', input=>typeof input.onchange==='function'), 'preset input must not use the basemap directory handler');
         const workerPixel=await page.evaluate(async source=>{
             const url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
@@ -66,7 +66,7 @@ async function main() {
                 bitmap.close();
                 return [...ctx.getImageData(0,0,1,1).data];
             } finally { worker.terminate();URL.revokeObjectURL(url); }
-        },read('js/terrain-kernels.js'));
+        },read('js/terrain-reference.js')+'\n'+read('js/terrain-kernels.js'));
         assert.deepStrictEqual(workerPixel,[0,0,0,255]);
         const click = name => page.click(`[data-action="${name}"]`);
         const closed = () => page.$eval('#terrainSettings', el => el.hidden);
@@ -102,6 +102,24 @@ async function main() {
         await page.click('[data-mode=background] .vm-go');
         assert(await page.evaluate(() => !!_dlMap.getContainer().style.backgroundColor));
         await page.click('[data-mode=background] input[type=checkbox]');
+        assert.strictEqual(await page.$eval('#vm-shade [data-param=source]',s=>s.value),'mapterhorn');
+        assert.strictEqual(await page.$eval('#vm-shade [data-param=method]',s=>s.value),'combined');
+        assert.strictEqual(await page.$$eval('[data-target=matcap][data-param=material] option',items=>items.length),20);
+        await page.select('#vm-shade [data-param=source]','aws');
+        assert(await page.evaluate(()=>window.shaded));
+        await page.click('[data-mode=shade] .vm-line input');
+        await page.evaluate(()=>{
+            // The country dock restores the saved flag before _dlMap is assigned.
+            const map=window._dlMap;
+            delete window._dlMap;
+            DetectLabVisualization.toggleHillshade(true,map);
+            window._dlMap=map;
+            let layer;
+            map.eachLayer(item=>{if(item.options.pane==='dl-viz-shade')layer=item;});
+            if(!layer)throw Error('persisted hillshade not restored');
+            DetectLabVisualization.toggleHillshade(false,map);
+            if(map.hasLayer(layer))throw Error('country dock failed to remove shade');
+        });
         for (const mode of ['contours','hypsometry','relief','analysis','lighting']) {
             const selector = `[data-mode=${mode}] .vm-line input[type=checkbox]`;
             await page.click(selector);
@@ -121,8 +139,9 @@ async function main() {
                 const bytes = await DetectLabMirror.renderTile(layer,12,2048,2048,3000);
                 return {pixel, render:desc.render, length:bytes.byteLength};
             },mode);
-            assert(result.pixel[3] > 0 && result.render === 'canvas' && result.length > 0, mode);
-            if (mode === 'relief') assert.strictEqual(result.pixel[0],128,'linear slope has no relative height');
+            assert((mode==='analysis' ? result.pixel[3]===0 : result.pixel[3]>0) && result.render === 'canvas' && result.length > 0, mode);
+            if (mode === 'relief') assert.deepStrictEqual(result.pixel,[178,24,43,255],'fine minus coarser XYZ tile exceeds the LRM range');
+            if(mode==='lighting')assert.deepStrictEqual(await page.evaluate(()=>['lighting','highlights'].map(k=>_dlMap.getPane('dl-viz-'+k).style.mixBlendMode)),['multiply','plus-lighter']);
             if (mode === 'hypsometry') assert.strictEqual(result.pixel[0],70,'100 m on 2500 m ramp');
             await page.click(selector);
         }
@@ -141,13 +160,15 @@ async function main() {
                 await page.click(`${root} .vm-line input`);
             }
             if (mode==='shade') {
-                await page.select('#vm-shade select','combined');
+                await page.$eval('#vm-shade [data-param=azimuth]',el=>{el.value='95';el.dispatchEvent(new Event('change'));});
+                for(const effect of ['phong','shadow','buildings'])assert.strictEqual(await page.$eval(`[data-target=${effect}][data-param=azimuth]`,el=>el.value),'95');
+                await page.select('#vm-shade [data-param=method]','standard');
                 assert(await page.evaluate(()=>{
                     let found=false;
                     _dlMap.eachLayer(layer=>{ if(layer.options.pane==='dl-viz-shade') found=true; });
                     return found;
                 }));
-                await page.select('#vm-shade select','service');
+                await page.select('#vm-shade [data-param=method]','combined');
                 assert(await page.evaluate(()=>window.shaded));
                 await page.click('[data-mode=shade] .vm-line input');
             }

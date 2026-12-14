@@ -3,6 +3,9 @@
  * from adjacent tiles; output is the central 256 × 256 pixels only. */
 (() => {
     'use strict';
+    if (typeof importScripts === 'function' && !globalThis.DLTerrainReference)
+        importScripts('terrain-reference.js?v=1');
+    const ref = globalThis.DLTerrainReference || require('./terrain-reference.js');
     const N = 256,
         rad = Math.PI / 180;
     const clamp = (x) => Math.max(0, Math.min(1, x));
@@ -14,17 +17,32 @@
         viridis: ['#440154', '#3b528b', '#21918c', '#5ec962', '#fde725'],
         magma: ['#000004', '#51127c', '#b73779', '#fc8961', '#fcfdbf'],
         diverge: ['#164a90', '#f7f7f7', '#ac262d'],
-        slope: ['#32b996', '#ff965a', '#ff2d1e'],
         compass: ['#e74d41', '#efd95c', '#5dd478', '#36bce2', '#5255c5', '#cc51ae', '#e74d41']
     };
-    const stops = (p) => ramps[p.ramp] || [p.low, p.middle, p.high];
+    const stops = (p) =>
+        ref.ramps[p.ramp]?.map((s) => s[1]) ||
+        ramps[p.ramp] ||
+        (p.linear ? [p.low, p.high] : [p.low, p.middle, p.high]);
+    function preview(p) {
+        const list = ref.ramps[p.ramp];
+        if (!list) return stops(p);
+        return list.map(
+            ([v, color]) => color + ' ' + (100 * (v - list[0][0])) / (list[list.length - 1][0] - list[0][0]) + '%'
+        );
+    }
     function palette(p) {
-        const colors = stops(p).map(rgb);
-        const lut = new Uint8ClampedArray(256 * 3);
-        for (let i = 0; i < 256; i++) {
-            const v = ((p.invert ? 255 - i : i) * (colors.length - 1)) / 255;
-            const a = Math.min(Math.floor(v), colors.length - 2);
-            for (let c = 0; c < 3; c++) lut[i * 3 + c] = colors[a][c] + (colors[a + 1][c] - colors[a][c]) * (v - a);
+        const colors = stops(p).map((hex) => [...rgb(hex), hex.length === 9 ? parseInt(hex.slice(7), 16) : 255]);
+        const positions =
+            ref.ramps[p.ramp]?.map(([v], i, list) => (v - list[0][0]) / (list[list.length - 1][0] - list[0][0])) ||
+            colors.map((_, i) => i / (colors.length - 1));
+        const lut = new Uint8ClampedArray(1025 * 4);
+        for (let i = 0; i <= 1024; i++) {
+            const v = p.invert ? 1 - i / 1024 : i / 1024;
+            let a = 0;
+            while (a < colors.length - 2 && positions[a + 1] <= v) a++;
+            const t =
+                p.ramp === 'shape' ? Number(v === 1) : (v - positions[a]) / (positions[a + 1] - positions[a]);
+            for (let c = 0; c < 4; c++) lut[i * 4 + c] = colors[a][c] + (colors[a + 1][c] - colors[a][c]) * t;
         }
         return lut;
     }
@@ -55,77 +73,162 @@
             return (sums[d] - sums[c] - sums[b] + sums[a]) / (count[d] - count[c] - count[b] + count[a]);
         };
     }
-    function rays(p, stride) {
-        const directions = p.precision === 'precise' ? 16 : 8;
-        const result = [];
-        for (let k = 0; k < directions; k++) {
-            const angle = (k * 2 * Math.PI) / directions,
-                ray = [];
-            for (let r = p.inner || 1; r <= p.radius; r += p.precision === 'precise' ? 1 : Math.max(1, r >> 2)) {
-                const x = Math.round(r * Math.sin(angle)),
-                    y = Math.round(r * Math.cos(angle));
-                ray.push([y * stride + x, Math.sqrt(x * x + y * y)]);
-            }
-            result.push(ray);
-        }
-        return result;
-    }
-    function horizon(key, dem, i, m, paths, p) {
-        let sum = 0,
-            count = 0;
-        const sign = p.negative ? -1 : 1;
-        for (const ray of paths) {
-            let max = -Infinity;
-            for (let k = 0; k < ray.length; k++) {
-                const z = dem[i + ray[k][0]];
-                if (!Number.isFinite(z)) continue;
-                const distance = ray[k][1] * m;
-                if (key === 'dominance') {
-                    sum += Math.atan((dem[i] + p.observer - z) / distance) / rad;
-                    count++;
-                } else max = Math.max(max, (sign * (z - dem[i])) / distance);
-            }
-            if (max === -Infinity) continue;
-            sum += key === 'svf' ? 1 - Math.sin(Math.atan(Math.max(0, max))) : 90 - Math.atan(max) / rad;
-            count++;
-        }
-        return sum / count;
-    }
-    // 3×3 average of gradient outer products. Orientation is axial, not an aspect.
-    function tensor(key, d, i, s, m) {
+    // Horn gradients, tensor, curvature, lighting and octave sampling follow
+    // Terrain Viewer f687dc8 (MIT; see vendor/terrain-viewer-LICENSE.txt).
+    function tensor(key, grid, i, width, m) {
         let xx = 0,
             yy = 0,
             xy = 0;
         for (let row = -1; row <= 1; row++)
             for (let col = -1; col <= 1; col++) {
-                const j = i + row * s + col;
-                const x = (d[j + 1] - d[j - 1]) / (2 * m),
-                    y = (d[j + s] - d[j - s]) / (2 * m);
+                const k = i + row * width + col,
+                    t = k - width,
+                    b = k + width;
+                const x =
+                    (grid[t - 1] + 2 * grid[k - 1] + grid[b - 1] - (grid[t + 1] + 2 * grid[k + 1] + grid[b + 1])) /
+                    m;
+                const y =
+                    (grid[b - 1] + 2 * grid[b] + grid[b + 1] - (grid[t - 1] + 2 * grid[t] + grid[t + 1])) / m;
                 xx += x * x;
                 yy += y * y;
                 xy += x * y;
             }
-        const trace = xx + yy,
-            delta = Math.hypot(xx - yy, 2 * xy);
-        if (key === 'orientation') return Math.atan2(2 * xy, xx - yy) / (2 * rad);
-        if (!trace) return 0;
-        return key === 'ratio' ? (100 * (trace - delta)) / (trace + delta) : (xx * yy - xy * xy) / (9 * trace);
+        xx /= 9;
+        yy /= 9;
+        xy /= 9;
+        const trace = xx + yy;
+        if (trace < 1e-9) return 0;
+        if (key === 'blobness') return ((100 / 64) * (xx * yy - xy * xy)) / trace;
+        if (key === 'orientation') return (180 - (0.5 * Math.atan2(2 * xy, xx - yy)) / rad) % 180;
+        const disc = Math.hypot(xx - yy, 2 * xy);
+        return (100 * (trace - disc)) / (trace + disc);
     }
-    function measure(key, p, grid, coords, halo, other) {
+    const octave = (r) => Math.min(6, Math.max(1, Math.round(Math.log2(r))));
+    function ancestorHeight({ padded, stride, scale, xOffsetTiles, yOffsetTiles }, x, y) {
+        const u = (xOffsetTiles * N + x + 0.5) / scale + 0.5,
+            v = (yOffsetTiles * N + y + 0.5) / scale + 0.5;
+        const a = Math.floor(u),
+            b = Math.floor(v),
+            fx = u - a,
+            fy = v - b,
+            k = b * stride + a;
+        return (
+            (padded[k] * (1 - fx) + padded[k + 1] * fx) * (1 - fy) +
+            (padded[k + stride] * (1 - fx) + padded[k + stride + 1] * fx) * fy
+        );
+    }
+    function lightVectors(p) {
+        const b = (p.bearing || 0) * rad,
+            t = (p.pitch || 0) * rad;
+        const cb = Math.cos(b),
+            sb = Math.sin(b),
+            ct = Math.cos(t),
+            st = Math.sin(t);
+        const lights = [];
+        for (let i = 0; i < (p.live ? p.count || 1 : 1); i++) {
+            const suffix = i ? i + 1 : '';
+            const az = p['azimuth' + suffix] * rad,
+                el = p['altitude' + suffix] * rad;
+            const a = Math.sin(az) * Math.cos(el),
+                c = Math.cos(az) * Math.cos(el),
+                z = Math.sin(el);
+            const [x, y, h] = p.camera
+                ? [-a * cb - c * sb * ct + z * sb * st, a * sb - c * cb * ct + z * cb * st, c * st + z * ct]
+                : [-a, -c, z];
+            lights.push({ x, y, h, half: Math.hypot(x, y, h + 1), color: rgb(p['color' + suffix] || '#ffffff') });
+        }
+        return { lights, vx: sb * st, vy: cb * st, vz: ct };
+    }
+    function measure(key, p, grid, coords, halo, other, job = {}) {
         const width = N + 2 * halo,
             world = N * 2 ** coords.z;
-        const values = new Float32Array(N * N);
-        const mean = key === 'lrm' ? boxMean(grid, width, p.radius) : null;
-        const paths = ['svf', 'openness', 'dominance'].includes(key) ? rays(p, width) : null;
+        const m =
+            (2 * Math.PI * 6378137) / world / Math.cosh(Math.PI * (1 - (2 * (coords.y + 0.5)) / 2 ** coords.z));
+        const values = new Float32Array(N * N),
+            pyramid = job.pyramid || {};
         const az = p.azimuth * rad,
-            alt = p.altitude * rad;
-        const lx = Math.sin(az),
+            alt = p.altitude * rad,
+            lx = Math.sin(az),
             ly = -Math.cos(az),
             lz = Math.sin(alt),
             horizontal = Math.cos(alt);
         const exaggeration = p.exaggeration ?? 1;
+        // Multiple effects can share a larger padded grid. Shift its origin,
+        // retaining its row stride, so each kernel sees exactly its own halo.
+        const crop = (r) => grid.subarray((halo - r) * (width + 1));
+        if (key === 'svf' || key === 'openness') {
+            const fast = p.precision === 'fast',
+                radius = fast ? Math.min(8, p.radius) : p.radius;
+            const farRings = [];
+            if (fast && p.radius > 8)
+                for (let l = 4; l <= Math.max(4, octave(p.radius)); l++) {
+                    const ring = pyramid[l];
+                    farRings.push({ ...ring, distM: m * ring.scale });
+                }
+            ref.computeHorizonRows(
+                {
+                    n: N,
+                    padded: crop(radius),
+                    stride: width,
+                    nearRadiusPx: radius,
+                    groundResolutionM: m,
+                    fast,
+                    aggregate: key,
+                    sign: p.negative ? -1 : 1,
+                    farRings
+                },
+                0,
+                N,
+                values
+            );
+            return values;
+        }
+        if (key === 'dominance') {
+            const levels = [];
+            for (let l = octave(p.inner); l <= octave(p.radius); l++) {
+                const ring = pyramid[l];
+                levels.push({ ...ring, invDist: 1 / (m * ring.scale) });
+            }
+            ref.computeLocalDominanceRows(
+                { center: crop(0), centerWidth: width, n: N, levels, observer: p.observer },
+                0,
+                N,
+                values
+            );
+            return values;
+        }
+        if (key === 'shadow') {
+            const input = {
+                padded: crop(p.radius),
+                stride: width,
+                n: N,
+                radiusPx: p.radius,
+                dRow: ly,
+                dCol: lx,
+                groundResM: m / exaggeration
+            };
+            // Three weighted sweeps across the solar disc approximate the
+            // live shader's angular smoothstep, without blurring nearby ridges.
+            const samples = p.soft
+                ? [
+                      [-0.2665, 0.25],
+                      [0, 0.5],
+                      [0.2665, 0.25]
+                  ]
+                : [[0, 1]];
+            const out = new Uint8ClampedArray(4 * N * N);
+            for (const [offset, weight] of samples) {
+                out.fill(0);
+                ref.computeShadowTile({ ...input, altitudeRad: alt + offset * rad }, out);
+                for (let i = 0; i < values.length; i++) if (out[i * 4 + 3]) values[i] += weight;
+            }
+            return values;
+        }
+        const lighting = key === 'phong' && lightVectors(p);
+        const texture = job.texture;
+        if (key === 'matcap' || (key === 'phong' && p.live)) values.colors = new Uint8ClampedArray(N * N * 4);
+        if (key === 'shade' && ['combined', 'igor'].includes(p.method)) values.alpha = new Float32Array(N * N);
         for (let y = 0; y < N; y++) {
-            const m = 40075016.686 / world / Math.cosh(Math.PI * (1 - (2 * (coords.y * N + y + 0.5)) / world));
             for (let x = 0; x < N; x++) {
                 const j = y * N + x,
                     i = (y + halo) * width + x + halo,
@@ -134,32 +237,29 @@
                     values[j] = NaN;
                     continue;
                 }
-                if (mean) {
-                    values[j] = h - mean(x + halo, y + halo);
-                    continue;
-                }
-                if (paths) {
-                    values[j] = horizon(key, grid, i, m, paths, p);
+                if (key === 'lrm') {
+                    values[j] = h - ancestorHeight(pyramid[octave(p.radius)], x, y);
                     continue;
                 }
                 const w = grid[i - 1],
                     e = grid[i + 1],
                     n = grid[i - width],
                     s = grid[i + width];
-                const dx = ((e - w) / (2 * m)) * exaggeration,
-                    dy = ((s - n) / (2 * m)) * exaggeration;
-                const g = dx * dx + dy * dy;
                 const nw = grid[i - width - 1],
                     ne = grid[i - width + 1],
                     sw = grid[i + width - 1],
                     se = grid[i + width + 1];
+                const dx = ((ne + 2 * e + se - (nw + 2 * w + sw)) * exaggeration) / (8 * m),
+                    dy = ((sw + 2 * s + se - (nw + 2 * n + ne)) * exaggeration) / (8 * m);
+                const g = dx * dx + dy * dy;
                 let v;
                 switch (key) {
                     case 'elevation':
                         v = h;
                         break;
                     case 'difference':
-                        v = (h - other[j]) * (p.reverse ? -1 : 1);
+                        v = (h - other[j]) * (p.reverse ? -1 : 1) + (p.offset || 0);
+                        if (Math.abs(v) < p.deadband) v = NaN;
                         break;
                     case 'slope':
                         v = Math.atan(Math.sqrt(g)) / rad;
@@ -189,16 +289,22 @@
                     case 'shape': {
                         const a = (w + e - 2 * h) / (m * m),
                             b = (n + s - 2 * h) / (m * m),
-                            c = (se + nw - sw - ne) / (4 * m * m);
+                            c = (ne - nw - se + sw) / (4 * m * m);
+                        const dx = (e - w) / (2 * m),
+                            dy = (s - n) / (2 * m),
+                            g = dx * dx + dy * dy;
                         const delta = Math.hypot(a - b, 2 * c);
-                        if (key === 'shape') v = (2 * Math.atan2(-a - b, delta)) / Math.PI;
+                        if (key === 'shape') v = (2 * Math.atan2(a + b, delta)) / Math.PI;
                         else if (p.type === 'profile')
-                            v = g ? -(a * dx * dx + 2 * c * dx * dy + b * dy * dy) / (g * (1 + g) ** 1.5) : 0;
+                            v =
+                                g >= 1e-12
+                                    ? (100 * (a * dx * dx + 2 * c * dx * dy + b * dy * dy)) / (g * (1 + g) ** 1.5)
+                                    : 0;
                         else if (p.type === 'plan')
-                            v = g ? (a * dy * dy - 2 * c * dx * dy + b * dx * dx) / g ** 1.5 : 0;
-                        else if (p.type === 'gaussian') v = a * b - c * c;
-                        else if (p.type === 'casorati') v = Math.sqrt((a * a + b * b + 2 * c * c) / 2);
-                        else v = (a + b) / 2;
+                            v = g >= 1e-12 ? (100 * (a * dy * dy - 2 * c * dx * dy + b * dx * dx)) / g ** 1.5 : 0;
+                        else if (p.type === 'gaussian') v = 10000 * (a * b - c * c);
+                        else if (p.type === 'casorati') v = 100 * Math.sqrt((a * a + b * b + 2 * c * c) / 2);
+                        else v = 100 * (a + b);
                         break;
                     }
                     case 'blobness':
@@ -206,48 +312,76 @@
                     case 'orientation':
                         v = tensor(key, grid, i, width, m);
                         break;
-                    case 'shadow': {
-                        let obstruction = -Infinity;
-                        for (let r = 1; r <= p.radius; r++) {
-                            const z = grid[i + Math.round(ly * r) * width + Math.round(lx * r)];
-                            if (Number.isFinite(z))
-                                obstruction = Math.max(obstruction, ((z - h) * exaggeration) / (r * m));
-                        }
-                        const angle = Math.atan(obstruction) - alt;
-                        v = p.soft ? clamp(0.5 + angle / (0.53 * rad)) : Number(angle > 0);
-                        break;
-                    }
-                    case 'shade':
                     case 'phong':
                     case 'matcap': {
+                        // Unlike slope, the reference normal uses unscaled Horn sums.
+                        const nz = 1 / Math.sqrt(1 + 64 * g),
+                            nx = 8 * dx * nz,
+                            ny = -8 * dy * nz;
+                        const k = j * 4;
+                        if (key === 'matcap') {
+                            const u = clamp(0.5 + 0.5 * (nx * Math.cos(az) + ny * Math.sin(az)));
+                            const t = clamp(0.5 + 0.5 * (-nx * Math.sin(az) + ny * Math.cos(az)));
+                            const offset = 4 * (Math.round(t * 511) * 512 + Math.round(u * 511));
+                            for (let c = 0; c < 3; c++) values.colors[k + c] = texture[offset + c];
+                            values.colors[k + 3] = 255;
+                            v = (texture[offset] + texture[offset + 1] + texture[offset + 2]) / 765;
+                            break;
+                        }
+                        const { lights, vx, vy, vz } = lighting;
+                        let r = 0,
+                            green = 0,
+                            b = 0,
+                            spec = 0;
+                        for (const light of lights) {
+                            const dot = nx * light.x + ny * light.y + nz * light.h;
+                            const d = Math.max(0, dot) / lights.length;
+                            r += (d * light.color[0]) / 255;
+                            green += (d * light.color[1]) / 255;
+                            b += (d * light.color[2]) / 255;
+                            spec += Math.max(0, (dot + nz) / light.half) ** p.gloss / lights.length;
+                        }
+                        const rim = p.rim * (1 - clamp(nx * vx + ny * vy + nz * vz)) ** p.falloff;
+                        const add = p.specular * spec + (p.dark ? 0 : rim),
+                            factor = p.dark ? 1 - clamp(rim) : 1;
+                        if (p.live) {
+                            const denom = p.ambient + p.diffuse || 1;
+                            const red = ((p.ambient + p.diffuse * r) * factor) / denom;
+                            const gr = ((p.ambient + p.diffuse * green) * factor) / denom;
+                            const blue = ((p.ambient + p.diffuse * b) * factor) / denom;
+                            v = (red + gr + blue) / 3 + add;
+                            // Separate multiply and additive panes on the flat map.
+                            if (job.pass) {
+                                values.colors[k] = 255 * (job.pass === 'add' ? add : red);
+                                values.colors[k + 1] = 255 * (job.pass === 'add' ? add : gr);
+                                values.colors[k + 2] = 255 * (job.pass === 'add' ? add : blue);
+                                values.colors[k + 3] = 255;
+                            } else {
+                                // Single transparent canvas for the 3D mirror.
+                                const min = Math.min(red, gr, blue),
+                                    alpha = clamp(Math.max(1 - min, add));
+                                values.colors[k] = (255 * (red - min + add)) / alpha;
+                                values.colors[k + 1] = (255 * (gr - min + add)) / alpha;
+                                values.colors[k + 2] = (255 * (blue - min + add)) / alpha;
+                                values.colors[k + 3] = 255 * alpha;
+                            }
+                        } else v = clamp(p.ambient + p.diffuse * r) * factor + add;
+                        break;
+                    }
+                    case 'shade': {
                         const nz = 1 / Math.sqrt(1 + g),
                             cosine = -(dx * lx + dy * ly) * nz;
                         const dot = cosine * horizontal + nz * lz;
-                        if (key === 'phong') {
-                            const specular = Math.max(0, 2 * dot * nz - lz) ** p.gloss;
-                            v =
-                                p.ambient +
-                                p.diffuse * Math.max(0, dot) +
-                                p.specular * specular +
-                                p.rim * (1 - nz) ** p.falloff;
-                        } else if (key === 'matcap') {
-                            // UVs on a material sphere, rotated around the viewing axis.
-                            const u = -(dx * Math.cos(az) - dy * Math.sin(az)) * nz;
-                            const t = -(dx * Math.sin(az) + dy * Math.cos(az)) * nz;
-                            const light = Math.max(0, 0.8 * nz - 0.36 * u - 0.48 * t);
-                            v =
-                                p.material === 'chrome'
-                                    ? 0.42 + 0.35 * Math.sin(t * 9 + 2 * u) + 0.45 * light ** 16
-                                    : 0.12 + 0.82 * light + 0.22 * light ** 14;
-                        } else if (p.method === 'igor') {
-                            const relative = g
-                                ? Math.acos(Math.min(1, Math.max(-1, cosine / Math.sqrt(1 - nz * nz)))) / Math.PI
-                                : 0;
-                            v = 1 - ((2 * Math.atan(Math.sqrt(g))) / Math.PI) * relative;
+                        if (values.alpha) values.alpha[j] = (2 * Math.atan(Math.sqrt(g))) / Math.PI;
+                        if (p.method === 'igor') {
+                            v = g
+                                ? 1 -
+                                  Math.acos(Math.max(-1, Math.min(1, cosine / Math.sqrt(1 - nz * nz)))) / Math.PI
+                                : 0.5;
                         } else if (p.method === 'aspect')
                             v = g ? (Math.atan2(-dx, dy) / (2 * Math.PI) + 1 + p.azimuth / 360) % 1 : 0;
                         else if (p.method === 'duotone') v = 0.5 + 0.5 * horizontal * cosine;
-                        else if (p.method === 'combined') v = ((dot + 1) * nz) / 2;
+                        else if (p.method === 'combined') v = 1 - (2 * Math.acos(clamp(dot))) / Math.PI;
                         else if (p.method === 'basic') v = (dot + 1) / 2;
                         else v = Math.max(0, dot);
                         break;
@@ -260,13 +394,14 @@
         }
         return values;
     }
-    function contours(ctx, grid, coords, halo, p, settings) {
+    function contours(ctx, grid, coords, halo, p, settings, job) {
         const colors = [p.minorColor, p.majorColor, p.isoColor];
         const labels = [];
         if (p.lines || p.iso) {
             const fields = new Map();
             function field(key) {
-                if (!fields.has(key)) fields.set(key, measure(key, settings[key] || p, grid, coords, halo));
+                if (!fields.has(key))
+                    fields.set(key, measure(key, settings[key] || p, grid, coords, halo, null, job));
                 return fields.get(key);
             }
             const jobs = [];
@@ -364,12 +499,12 @@
     }
     function render(ctx, job) {
         const { grid, coords, halo, mode, settings, other } = job;
-        if (mode === 'contours') return contours(ctx, grid, coords, halo, settings.contours, settings);
+        if (mode === 'contours') return contours(ctx, grid, coords, halo, settings.contours, settings, job);
         const image = ctx.createImageData(N, N),
             out = image.data;
         for (const key of job.active) {
             const p = settings[key];
-            const data = measure(key, p, grid, coords, halo, other);
+            const data = measure(key, p, grid, coords, halo, other, job);
             let ramp = p;
             if (key === 'shade')
                 ramp =
@@ -381,9 +516,10 @@
                               middle: p.accent,
                               high: p.highlight
                           };
-            if (key === 'phong' || key === 'matcap') ramp = { low: '#050509', middle: p.color, high: '#ffffff' };
+            if (key === 'phong' || key === 'matcap') ramp = { ramp: 'gray' };
             if (key === 'shadow') ramp = { low: p.color, middle: p.color, high: p.color };
-            const lut = palette(ramp);
+            if (data.alpha) ramp = { low: p.shadow, high: p.highlight, linear: true };
+            const lut = data.colors || palette(ramp);
             let lo = p.min ?? 0,
                 hi = p.max ?? 1;
             if (p.symmetric) {
@@ -392,9 +528,18 @@
             }
             for (let i = 0; i < data.length; i++) {
                 const value = data[i];
-                if (!Number.isFinite(value)) continue;
-                const offset = 3 * Math.round(255 * clamp((value - lo) / (hi - lo)));
-                const alpha = ((p.opacity ?? 100) / 100) * (key === 'shadow' ? value : 1);
+                if (
+                    !Number.isFinite(value) ||
+                    !Number.isFinite(grid[(Math.floor(i / N) + halo) * (N + 2 * halo) + (i % N) + halo])
+                )
+                    continue;
+                const raster = key === 'phong' && !p.live;
+                const offset = data.colors
+                    ? 4 * i
+                    : 4 * Math.round(1024 * (raster ? Number(value > 1) : clamp((value - lo) / (hi - lo))));
+                const alpha =
+                    ((((p.opacity ?? 100) / 100) * lut[offset + 3]) / 255) *
+                    (key === 'shadow' ? value : raster ? clamp(Math.abs(1 - value)) : (data.alpha?.[i] ?? 1));
                 const j = 4 * i,
                     previous = (out[j + 3] / 255) * (1 - alpha),
                     total = alpha + previous;
@@ -408,7 +553,7 @@
     if (typeof module !== 'undefined' && module.exports) module.exports = { measure, render };
     else if (typeof document !== 'undefined') {
         window.renderTerrainPixels = render;
-        window.terrainRampStops = stops;
+        window.terrainRampStops = preview;
     } else
         self.onmessage = ({ data }) => {
             try {
