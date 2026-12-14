@@ -37,12 +37,15 @@ window.initVisualizationModes = function (section, openLayers) {
     const layers = summary.querySelector('.vm-layers');
     const errors = new Map();
     const skySettings = new WeakMap();
+    const backgrounds = new WeakMap();
     const cameraMaps = new WeakSet();
+    const tints = ['hypsometry', 'relief', 'analysis'];
+    let automaticShade = false;
     let rotateTimer;
     let observed,
         was3D = false,
         backgroundChanged = false,
-        shadeChanged = false;
+        shadeChanged = !!dock?.hillshadeDisabled?.();
     function report(key, failed) {
         if (failed) errors.set(key, strings[failed] ? failed : 'error');
         else errors.delete(key);
@@ -83,7 +86,7 @@ window.initVisualizationModes = function (section, openLayers) {
         clearTimeout(rotateTimer);
         rotateTimer = setTimeout(() => commit('lighting', true), 150);
     }
-    function apply(key, rebuild = false, map = window._dlMap) {
+    function apply(key, rebuild = false, map = window._dlMap, automatic = false) {
         const row = rows[key];
         if (!map) return;
         const { settings, groups, files } = options;
@@ -95,9 +98,12 @@ window.initVisualizationModes = function (section, openLayers) {
             ? sub.filter((id) => settings[id].enabled)
             : [key === 'hypsometry' ? 'elevation' : key];
         if (key === 'shade') {
-            shadeChanged = true;
+            if (!automatic) {
+                shadeChanged = true;
+                automaticShade = false;
+            }
             if (row.box.checked !== dock.isHillshadeOn())
-                dock.toggleHillshade(row.box.checked, { fromSheet: true });
+                dock.toggleHillshade(row.box.checked, { fromSheet: true, persist: !automatic });
         } else if (key === 'base') {
             for (const name of ['pane_satellite', 'pane_sat_hist']) {
                 const pane = map.getPane(name);
@@ -105,9 +111,6 @@ window.initVisualizationModes = function (section, openLayers) {
             }
         } else if (key === 'background') {
             backgroundChanged = true;
-            const style = map.getContainer().style;
-            if (row.box.checked) style.setProperty('background-color', settings.background.color, 'important');
-            else style.removeProperty('background-color');
             return;
         }
         if (rebuild || !row.box.checked || (key === 'base' && !local && !osm)) {
@@ -147,10 +150,25 @@ window.initVisualizationModes = function (section, openLayers) {
             const create = (mode, keys, pass) =>
                 window.createTerrainOverlay(map, mode, snapshot, keys, row.name, files[key], pass);
             if (osm) layers.push(osmLayer(map));
-            else if (key === 'lighting' && active.includes('phong') && snapshot.phong.live && !viewer?.isOpen()) {
-                layers.push(create('lighting', ['phong'], 'multiply'), create('highlights', ['phong'], 'add'));
-                const rest = active.filter((id) => id !== 'phong');
-                if (rest.length) layers.push(create('materials', rest));
+            else if (key === 'analysis' || key === 'relief') {
+                // Apply master opacity to each effect, not a flattened bitmap.
+                // Independent slots also let LRM sit between TPI and roughness.
+                for (const effect of active) {
+                    const slot = effect === 'slope' || effect === 'lrm' ? key : effect;
+                    layers.push(create(slot, [effect]));
+                }
+            } else if (key === 'lighting') {
+                if (active.includes('matcap')) layers.push(create('matcap', ['matcap']));
+                if (active.includes('phong')) {
+                    if (snapshot.phong.live && !viewer?.isOpen())
+                        layers.push(
+                            create('lighting', ['phong'], 'multiply'),
+                            create('highlights', ['phong'], 'add')
+                        );
+                    else layers.push(create('lighting', ['phong']));
+                }
+                const shadows = active.filter((id) => id === 'shadow' || id === 'buildings');
+                if (shadows.length) layers.push(create('materials', shadows));
             } else layers.push(create(local ? 'local' : key, active));
             row.layer = layers[0];
             row.extra = layers.slice(1);
@@ -201,9 +219,42 @@ window.initVisualizationModes = function (section, openLayers) {
         row.range.style.setProperty('--vm-value', row.range.title);
         row.value.textContent = row.range.title;
     }
-    function commit(key, rebuild, map) {
+    // The viewer starts with Hillshade enabled. Keep DetectLab's normal
+    // basemap untouched until a tint needs relief. Never persist this temporary
+    // layer or override an explicit decision in the sheet or country dock.
+    function syncTintShade() {
+        if (shadeChanged || (!automaticShade && dock.isHillshadeOn())) return;
+        const wanted = tints.some((id) => rows[id].box.checked && rows[id].layer);
+        if (wanted === automaticShade) return;
+        automaticShade = wanted;
+        rows.shade.box.checked = wanted;
+        updateRow(rows.shade);
+        apply('shade', false, window._dlMap, true);
+    }
+    // The light terrain canvas is white, not DetectLab's navy loading screen.
+    // This matters at every partially transparent pixel when imagery is faded.
+    function canvasColor() {
+        if (backgroundChanged && rows.background.box.checked) return options.settings.background.color;
+        return rows.shade.layer || tints.some((id) => rows[id].layer) ? '#ffffff' : '';
+    }
+    function syncCanvas(map) {
+        if (!map) return;
+        const style = map.getContainer().style;
+        const color = canvasColor();
+        if (color) {
+            if (!backgrounds.has(map))
+                backgrounds.set(map, [style.backgroundColor, style.getPropertyPriority('background-color')]);
+            style.setProperty('background-color', color, 'important');
+        } else if (backgrounds.has(map)) {
+            style.setProperty('background-color', ...backgrounds.get(map));
+            backgrounds.delete(map);
+        }
+    }
+    function commit(key, rebuild, map = window._dlMap) {
         updateRow(rows[key]);
         apply(key, rebuild, map);
+        if (tints.includes(key)) syncTintShade();
+        syncCanvas(map);
         if (key === 'base') options.update();
         if (viewer?.isOpen()) viewer.syncLayers?.();
     }
@@ -352,14 +403,21 @@ window.initVisualizationModes = function (section, openLayers) {
             if (shadeChanged || dock?.isHillshadeOn())
                 map.setLayoutProperty('m3d-hillshade', 'visibility', 'none');
             else {
+                if (map.getLayoutProperty?.('m3d-hillshade', 'visibility') === 'none')
+                    map.setLayoutProperty('m3d-hillshade', 'visibility', 'visible');
                 rows.shade.box.checked = true;
                 updateRow(rows.shade);
             }
         }
+        const ground = canvasColor();
+        if (ground || backgrounds.has(map)) {
+            map.setPaintProperty('m3d-background', 'background-color', ground || '#0a1526');
+            if (ground) backgrounds.set(map, true);
+            else backgrounds.delete(map);
+        }
         if (!backgroundChanged) return;
         const color = rows.background.box.checked ? options.settings.background.color : '';
         if (skySettings.get(map) === color) return;
-        map.setPaintProperty('m3d-background', 'background-color', color || '#0a1526');
         map.setSky?.(color ? { ...config.sky?.paint, 'sky-color': color, 'fog-color': color } : undefined);
         skySettings.set(map, color);
     }

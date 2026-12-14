@@ -1065,7 +1065,7 @@
 // v454: remove Denmark-only blue left rails without changing LiDAR or switches.
 // v455: use the shared Heritage SVG expand chevron for Albanian sections.
 // v456: curated Romanian country-catalogue labels before the layer registry.
-const CACHE_NAME = 'detectlab-v460-terrain-sources';
+const CACHE_NAME = 'detectlab-v461-terrain-composite';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1436,7 +1436,7 @@ const PRECACHE_URLS = [
   'images/terrain/matcap-normal-sphere.png', 'images/terrain/matcap-duotone-sphere.png',
   'js/terrain-global.js?v=1', 'js/vendor/geotiff.browser.js',
   'js/vendor/lerc-3.min.js?v=1', 'js/terrain-reference.js?v=1',
-  'js/terrain-kernels.js?v=2', 'js/terrain-options.js?v=2', 'js/terrain-tiles.js?v=3', 'js/visualization-modes.js?v=3', 'js/terrain-sheet.js?v=3',
+  'js/terrain-kernels.js?v=3', 'js/terrain-options.js?v=3', 'js/terrain-tiles.js?v=4', 'js/visualization-modes.js?v=4', 'js/terrain-sheet.js?v=3',
   'js/map-window-dock.js?v=20261101-robust-train',
   'js/rvt-panel.js?v=20261101-settings-opacity',
   'js/rvt-panel.js?v=20261101-desktop-3d-hint',
@@ -2366,7 +2366,7 @@ const PRECACHE_URLS = [
   'js/layer-registry.js?v=20261118-asig-3d-wmts',
   'js/asig-albania-layers.js?v=20261213-albania-chevron',
   'js/layer-panel-rows.js?v=20261118-historical-row-tiles',
-  'js/map3d-mirror.js?v=20261118-asig-3d-wmts',
+  'js/map3d-mirror.js?v=20261214-terrain-stack',
   // v433: standalone catalogue LiDAR layers join the existing whole-layer /
   // 1 km focus picker, retaining their live per-sublayer settings.
   'js/lidar-3d-focus.js?v=20261118-all-lidar-sublayers'

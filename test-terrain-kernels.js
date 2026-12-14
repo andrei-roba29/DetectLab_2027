@@ -72,6 +72,24 @@ function pixelColor(key, p, pass) {
 surface(() => 100);
 assert.deepEqual(pixelColor('slope', { min: 0, max: 55, ramp: 'slope' }), [0, 0, 0, 0]);
 assert.deepEqual(pixelColor('tpi', { min: -20, max: 20, ramp: 'tpi' }), [0, 0, 0, 0]);
+// Halfway from transparent zero to +5 m: only the opacity fades.
+// Mixing straight RGB with transparent white used to turn this pale pink.
+surface((x, y) => (x === 0 && y === 0 ? 102.5 : 100));
+assert.deepEqual(pixelColor('tpi', { min: -20, max: 20, ramp: 'tpi' }), [253, 174, 97, 128]);
+const shade = { method: 'combined', azimuth: 315, altitude: 45, exaggeration: 1 };
+surface(() => 100);
+assert.deepEqual(pixelColor('shade', shade), [0, 0, 0, 0]);
+// Terrain Viewer prepare + combined passes, same eastward ramp at z14.
+// 512px input uses z13 for its zoom gain and retains the same ground scale.
+surface((x) => 100 + x);
+for (const [tileSize, expected] of [
+    [256, [153, 153, 153, 40]],
+    [512, [157, 157, 157, 49]]
+]) {
+    const rgba = measure('shade', shade, grid, coords, halo, null, { tileSize }).colors;
+    assert.deepEqual(Array.from(rgba.slice(4 * pixel, 4 * pixel + 4)), expected);
+}
+surface(() => 100);
 const phong = {
     ambient: 0.35,
     diffuse: 0.8,

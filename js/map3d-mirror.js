@@ -426,7 +426,9 @@
         try {
             var pane = map && map.getPane ? map.getPane(name) : null;
             var z = pane && pane.style ? parseInt(pane.style.zIndex, 10) : NaN;
-            if (!isNaN(z)) return z;
+            // Terrain overlays share a Leaflet pane z-index. Respect their
+            // DOM stacking order even if an effect was rebuilt more recently.
+            if (!isNaN(z)) return z + (layer.options?.terrainOrder || 0);
         } catch (e) { /* ignore */ }
         if (layer._pane) {
             /* A custom overlay that owns its pane: read that pane instead. */

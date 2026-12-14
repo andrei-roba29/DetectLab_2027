@@ -19,10 +19,7 @@
         diverge: ['#164a90', '#f7f7f7', '#ac262d'],
         compass: ['#e74d41', '#efd95c', '#5dd478', '#36bce2', '#5255c5', '#cc51ae', '#e74d41']
     };
-    const stops = (p) =>
-        ref.ramps[p.ramp]?.map((s) => s[1]) ||
-        ramps[p.ramp] ||
-        (p.linear ? [p.low, p.high] : [p.low, p.middle, p.high]);
+    const stops = (p) => ref.ramps[p.ramp]?.map((s) => s[1]) || ramps[p.ramp] || [p.low, p.middle, p.high];
     function preview(p) {
         const list = ref.ramps[p.ramp];
         if (!list) return stops(p);
@@ -42,7 +39,15 @@
             while (a < colors.length - 2 && positions[a + 1] <= v) a++;
             const t =
                 p.ramp === 'shape' ? Number(v === 1) : (v - positions[a]) / (positions[a + 1] - positions[a]);
-            for (let c = 0; c < 4; c++) lut[i * 4 + c] = colors[a][c] + (colors[a + 1][c] - colors[a][c]) * t;
+            // MapLibre interpolates premultiplied stops. Transparent white
+            // at zero LRM/TPI must not wash out the neighbouring tint.
+            const left = (1 - t) * colors[a][3],
+                right = t * colors[a + 1][3],
+                alpha = left + right;
+            lut[i * 4 + 3] = alpha;
+            if (alpha)
+                for (let c = 0; c < 3; c++)
+                    lut[i * 4 + c] = (colors[a][c] * left + colors[a + 1][c] * right) / alpha;
         }
         return lut;
     }
@@ -139,7 +144,128 @@
         }
         return { lights, vx: sb * st, vy: cb * st, vz: ct };
     }
+    // Terrain Viewer f687dc8, tile-server/direct.mjs and lib/layer-paints.ts
+    // (MIT; see vendor/terrain-viewer-LICENSE.txt). Shade the raw DEM, not
+    // the colour or the derived field. Keep the zoom gain out of analysis.
+    function hillshade(p, grid, coords, halo, tileSize = N) {
+        const stride = N + 2 * halo;
+        const z = Math.max(0, coords.z - (tileSize === 512 ? 1 : 0));
+        const gain = z < 2 ? 0.4 : z < 4.5 ? 0.35 : 0.3;
+        const scale = N * 2 ** (coords.z - 28.2562 + Math.max(0, 15 - z) * gain);
+        // The prepare texture stores each signed gradient in one byte.
+        const prepare = (sum) => ((Math.round(clamp((sum * scale) / 8 + 128 / 255) * 255) - 128) * 8) / 255;
+        const pixels = new Uint8ClampedArray(N * N * 4);
+        const values = new Float32Array(N * N);
+        values.colors = pixels;
+        const standard = p.method === 'standard';
+        const multi = p.method === 'aspect' || p.method === 'duotone';
+        const ex = multi ? 0.5 : (p.exaggeration ?? 1);
+        const factor = standard ? 1 : 2 * ex;
+        const base = 1.875 - 1.75 * Math.min(1, ex);
+        const power = base ** (Math.PI / 2) - 1;
+        const accent = rgb(p.accent || '#808080');
+        const basic = p.method === 'basic';
+        const presets = {
+            aspect: [
+                [270, 30, '#00bfff', '#ff4000'],
+                [315, 30, '#0000ff', '#ffff00'],
+                [0, 30, '#bf00ff', '#40ff00'],
+                [45, 30, '#ff0080', '#00ff80']
+            ],
+            duotone: [
+                [315, 35, '#000000', '#ffffff'],
+                [45, 35, '#b8692e', '#4a90d9']
+            ]
+        };
+        const lights = (
+            presets[p.method] || [
+                [
+                    p.azimuth,
+                    basic ? 90 - (90 - p.altitude) / 6.28 : p.altitude,
+                    p.shadow || '#000000',
+                    p.highlight || '#ffffff'
+                ]
+            ]
+        ).map(([a, h, dark, bright]) => ({
+            x: -Math.sin(a * rad) * Math.cos(h * rad),
+            y: Math.cos(a * rad) * Math.cos(h * rad),
+            z: Math.sin(h * rad),
+            dark: rgb(dark),
+            bright: rgb(bright)
+        }));
+        const sun = lights[0];
+        for (let row = 0; row < N; row++) {
+            const latitudeScale = Math.cosh(Math.PI * (1 - (2 * (coords.y + (row + 0.5) / N)) / 2 ** coords.z));
+            for (let col = 0; col < N; col++) {
+                const i = (row + halo) * stride + col + halo,
+                    j = row * N + col,
+                    k = j * 4;
+                const a = grid[i - stride - 1],
+                    c = grid[i - stride + 1],
+                    g = grid[i + stride - 1],
+                    q = grid[i + stride + 1];
+                const dx = prepare(c + 2 * grid[i + 1] + q - (a + 2 * grid[i - 1] + g)) * latitudeScale * factor;
+                const dy =
+                    prepare(g + 2 * grid[i + stride] + q - (a + 2 * grid[i - stride] + c)) *
+                    latitudeScale *
+                    factor;
+                if (!Number.isFinite(dx + dy + grid[i])) continue;
+                const len = Math.sqrt(dx * dx + dy * dy),
+                    normal = 1 / Math.sqrt(1 + len * len);
+                let alpha = 0,
+                    red = 0,
+                    green = 0,
+                    blue = 0;
+                if (multi || basic) {
+                    for (const light of lights) {
+                        const s = 2 * clamp((light.z + dx * light.x + dy * light.y) * normal) - 1;
+                        const color = s > 0 ? light.bright : light.dark,
+                            weight = Math.abs(s) / lights.length;
+                        red += weight * color[0];
+                        green += weight * color[1];
+                        blue += weight * color[2];
+                        alpha += weight;
+                    }
+                } else {
+                    let mix,
+                        weight,
+                        accentWeight = 0;
+                    if (standard || p.method === 'igor') {
+                        const aspect = dx !== 0 ? Math.atan2(dy, -dx) : (Math.PI / 2) * (dy > 0 ? 1 : -1);
+                        mix = Math.abs(((aspect / Math.PI + p.azimuth / 180 + 1.5) % 2) - 1);
+                        if (standard) {
+                            const slope = Math.atan(0.625 * len);
+                            const scaled = power ? (((base ** slope - 1) / power) * Math.PI) / 2 : slope;
+                            const intensity = clamp(2 * ex);
+                            weight = Math.sin(scaled) * intensity;
+                            accentWeight = (1 - Math.cos(scaled)) * intensity * (1 - weight);
+                        } else weight = (2 * Math.atan(len)) / Math.PI;
+                    } else {
+                        const dot = clamp((sun.z + dx * sun.x + dy * sun.y) * normal);
+                        mix = 1 - (2 * Math.acos(dot)) / Math.PI;
+                        weight = (2 * Math.atan(len)) / Math.PI;
+                    }
+                    const dark = weight * (1 - mix),
+                        bright = weight * mix;
+                    alpha = weight + accentWeight;
+                    red = sun.dark[0] * dark + sun.bright[0] * bright + accent[0] * accentWeight;
+                    green = sun.dark[1] * dark + sun.bright[1] * bright + accent[1] * accentWeight;
+                    blue = sun.dark[2] * dark + sun.bright[2] * bright + accent[2] * accentWeight;
+                }
+                // Canvas ImageData takes straight RGBA, unlike shader outputs.
+                if (alpha > 0) {
+                    pixels[k] = red / alpha;
+                    pixels[k + 1] = green / alpha;
+                    pixels[k + 2] = blue / alpha;
+                    pixels[k + 3] = 255 * alpha;
+                }
+                values[j] = (red + green + blue) / 765 + (1 - alpha) * 0.5;
+            }
+        }
+        return values;
+    }
     function measure(key, p, grid, coords, halo, other, job = {}) {
+        if (key === 'shade') return hillshade(p, grid, coords, halo, job.tileSize);
         const width = N + 2 * halo,
             world = N * 2 ** coords.z;
         const m =
@@ -149,9 +275,7 @@
         const az = p.azimuth * rad,
             alt = p.altitude * rad,
             lx = Math.sin(az),
-            ly = -Math.cos(az),
-            lz = Math.sin(alt),
-            horizontal = Math.cos(alt);
+            ly = -Math.cos(az);
         const exaggeration = p.exaggeration ?? 1;
         // Multiple effects can share a larger padded grid. Shift its origin,
         // retaining its row stride, so each kernel sees exactly its own halo.
@@ -227,7 +351,6 @@
         const lighting = key === 'phong' && lightVectors(p);
         const texture = job.texture;
         if (key === 'matcap' || (key === 'phong' && p.live)) values.colors = new Uint8ClampedArray(N * N * 4);
-        if (key === 'shade' && ['combined', 'igor'].includes(p.method)) values.alpha = new Float32Array(N * N);
         for (let y = 0; y < N; y++) {
             for (let x = 0; x < N; x++) {
                 const j = y * N + x,
@@ -368,24 +491,6 @@
                         } else v = clamp(p.ambient + p.diffuse * r) * factor + add;
                         break;
                     }
-                    case 'shade': {
-                        const nz = 1 / Math.sqrt(1 + g),
-                            cosine = -(dx * lx + dy * ly) * nz;
-                        const dot = cosine * horizontal + nz * lz;
-                        if (values.alpha) values.alpha[j] = (2 * Math.atan(Math.sqrt(g))) / Math.PI;
-                        if (p.method === 'igor') {
-                            v = g
-                                ? 1 -
-                                  Math.acos(Math.max(-1, Math.min(1, cosine / Math.sqrt(1 - nz * nz)))) / Math.PI
-                                : 0.5;
-                        } else if (p.method === 'aspect')
-                            v = g ? (Math.atan2(-dx, dy) / (2 * Math.PI) + 1 + p.azimuth / 360) % 1 : 0;
-                        else if (p.method === 'duotone') v = 0.5 + 0.5 * horizontal * cosine;
-                        else if (p.method === 'combined') v = 1 - (2 * Math.acos(clamp(dot))) / Math.PI;
-                        else if (p.method === 'basic') v = (dot + 1) / 2;
-                        else v = Math.max(0, dot);
-                        break;
-                    }
                     default:
                         throw Error('Unknown terrain measure: ' + key);
                 }
@@ -505,20 +610,14 @@
         for (const key of job.active) {
             const p = settings[key];
             const data = measure(key, p, grid, coords, halo, other, job);
+            if (key === 'shade') {
+                // Hillshade is a dedicated pane: no LUT or second alpha blend.
+                out.set(data.colors);
+                continue;
+            }
             let ramp = p;
-            if (key === 'shade')
-                ramp =
-                    p.method === 'duotone'
-                        ? { low: '#316ca7', middle: p.accent, high: '#f6ad73' }
-                        : {
-                              ramp: p.method === 'aspect' ? 'compass' : 'custom',
-                              low: p.shadow,
-                              middle: p.accent,
-                              high: p.highlight
-                          };
             if (key === 'phong' || key === 'matcap') ramp = { ramp: 'gray' };
             if (key === 'shadow') ramp = { low: p.color, middle: p.color, high: p.color };
-            if (data.alpha) ramp = { low: p.shadow, high: p.highlight, linear: true };
             const lut = data.colors || palette(ramp);
             let lo = p.min ?? 0,
                 hi = p.max ?? 1;
@@ -539,7 +638,7 @@
                     : 4 * Math.round(1024 * (raster ? Number(value > 1) : clamp((value - lo) / (hi - lo))));
                 const alpha =
                     ((((p.opacity ?? 100) / 100) * lut[offset + 3]) / 255) *
-                    (key === 'shadow' ? value : raster ? clamp(Math.abs(1 - value)) : (data.alpha?.[i] ?? 1));
+                    (key === 'shadow' ? value : raster ? clamp(Math.abs(1 - value)) : 1);
                 const j = 4 * i,
                     previous = (out[j + 3] / 255) * (1 - alpha),
                     total = alpha + previous;
