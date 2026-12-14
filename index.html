@@ -978,6 +978,7 @@
         }
 
     </style>
+    <link rel="stylesheet" href="css/terrain-sheet.css?v=1">
     <script>
         // Standalone (installed PWA) layout. `?pwa=1` forces the same layout in a
         // normal browser tab so the mobile UI can be previewed/tested on desktop.
@@ -4502,6 +4503,7 @@
                     <div id="archReportSummary" style="display:none;font-size:0.72rem;margin-top:4px;line-height:1.5"></div>
                 </section>
                 </div><!-- /arch-report-host -->
+                <aside id="terrainSheet" hidden></aside>
             </div><!-- /map-frame -->
             <div class="map-legend-bar" id="mapLegendBar">
                 <span style="font-size:0.78rem;color:rgba(245,240,235,0.4);margin-right:6px" class="t" data-key="apm_score">APM Score:</span>
@@ -5544,6 +5546,7 @@
          itself is downloaded only when 3D is opened (js/map3d-terrain.js). -->
     <script src="js/map3d-mirror.js?v=20261118-asig-3d-wmts"></script>
     <script src="js/map3d-terrain.js?v=20261213-heritage-terrain"></script>
+    <script src="js/terrain-sheet.js?v=1"></script>
     <!-- LiDAR in the 3D view (js/lidar-3d-focus.js): a national LiDAR pyramid
          cannot be draped the way a historical sheet is, so pressing 3D with a
          LiDAR layer switched on asks first — HOW MUCH (the chosen layers in

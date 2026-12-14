@@ -140,10 +140,13 @@ const premium = () => ({ plan: 'premium', premiumExpiresAt: new Date(Date.now() 
     const css = read('css/map3d-terrain.css');
     assert(/#map3d-toggle-group\[hidden\]\s*\{\s*display:\s*none !important/.test(css),
         'entitlement hiding overrides flex styles on web and PWA');
-    for (const file of ['index.html', 'sw.js']) {
-        const text = read(file);
-        assert(text.includes('js/map3d-terrain.js?v=20261106-hist-shift-3d'));
-        assert(text.includes('css/map3d-terrain.css?v=20261102-report-lidar-window'));
+    // The installed PWA must cache exactly the viewer assets loaded by the page.
+    const html = read('index.html');
+    const worker = read('sw.js');
+    for (const path of ['js/map3d-terrain.js', 'css/map3d-terrain.css']) {
+        const asset = html.match(/(?:src|href)="([^"]+\?v=[^"]+)"/g)
+            .map(tag => tag.split('"')[1]).find(url => url.startsWith(path + '?v='));
+        assert(asset && worker.includes("'" + asset + "'"), path + ' must match the offline cache');
     }
     console.log('PASS: 3D Premium-only UI/API, active/expired/free/guest access, async gates, SDK race, logout, expiry and resume.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

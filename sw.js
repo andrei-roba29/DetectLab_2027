@@ -1065,7 +1065,7 @@
 // v454: remove Denmark-only blue left rails without changing LiDAR or switches.
 // v455: use the shared Heritage SVG expand chevron for Albanian sections.
 // v456: curated Romanian country-catalogue labels before the layer registry.
-const CACHE_NAME = 'detectlab-v456-ro-country-titles';
+const CACHE_NAME = 'detectlab-v457-terrain-sheet';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1414,6 +1414,8 @@ const PRECACHE_URLS = [
   'js/lidar-photo-filter.js?v=20261030-no-photo-toast',
   'js/rvt-panel.js?v=2',
   'js/rvt-panel.js?v=20261030-area-first',
+  'css/terrain-sheet.css?v=1',
+  'js/terrain-sheet.js?v=1',
   'js/map-window-dock.js?v=20261101-robust-train',
   'js/rvt-panel.js?v=20261101-settings-opacity',
   'js/rvt-panel.js?v=20261101-desktop-3d-hint',
