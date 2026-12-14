@@ -1,0 +1,351 @@
+/* The same Leaflet layers feed the flat map and the 3D mirror. */
+window.initVisualizationModes = function (section, openLayers) {
+    'use strict';
+    const dock = window.DetectLabCountryDock;
+    const viewer = window.DetectLabMap3D;
+    const definitions = [
+        ['contours', 'Contours + GeoGrid', null],
+        ['shade', 'Hillshade', 50],
+        ['base', 'Raster Basemap', 100],
+        ['hypsometry', 'Elevation Hypso', 35],
+        ['relief', 'Relief Visualization', 100],
+        ['analysis', 'Terrain Analysis', 100],
+        ['lighting', 'Lighting Effects', 30],
+        ['background', 'Background + Fog/Sky', null]
+    ];
+    const strings = {
+        heading: ['Visualization Modes', 'Visualization Modes'],
+        pin: ['Pin section', 'Fixează secțiunea'],
+        layers: ['Map layers', 'Straturi hartă'],
+        opacity: ['Opacity', 'Opacitate'],
+        grid: ['Geographic grid', 'Grilă geografică'],
+        buildings: ['Choose a GeoJSON building file.', 'Selectează un fișier GeoJSON cu clădiri.'],
+        local: [
+            'Choose a local XYZ folder first (z/x/y.png).',
+            'Selectează mai întâi un director XYZ local (z/x/y.png).'
+        ],
+        error: [
+            'Elevation tiles unavailable. Toggle the layer to retry.',
+            'Date de elevație indisponibile. Reactivează stratul pentru a reîncerca.'
+        ],
+        settings: ['Options', 'Opțiuni']
+    };
+    const t = (pair) => pair[window._currentLang?.() === 'ro' ? 1 : 0];
+    const rows = {};
+    const summary = section.querySelector('summary');
+    const pin = summary.querySelector('.vm-pin');
+    const layers = summary.querySelector('.vm-layers');
+    const errors = new Map();
+    const skySettings = new WeakMap();
+    const cameraMaps = new WeakSet();
+    let rotateTimer;
+    let observed,
+        shadeLayer,
+        backgroundChanged = false,
+        shadeChanged = false;
+    function report(key, failed) {
+        if (failed) errors.set(key, strings[failed] ? failed : 'error');
+        else errors.delete(key);
+        for (const [id, row] of Object.entries(rows))
+            row.error.textContent = errors.has(id) ? t(strings[errors.get(id)]) : '';
+    }
+    function setPinned(value) {
+        pin.setAttribute('aria-pressed', String(value));
+        section.classList.toggle('vm-pinned', value);
+        if (value) section.open = true;
+    }
+    try {
+        setPinned(localStorage.getItem('dl.viz.pin') === '1');
+    } catch {
+        setPinned(false);
+    }
+    summary.onclick = (event) => {
+        const target = event.target.closest('button');
+        if (target || section.classList.contains('vm-pinned')) event.preventDefault();
+        if (target === layers) {
+            event.stopPropagation();
+            openLayers.click();
+        }
+        if (target === pin) {
+            setPinned(!section.classList.contains('vm-pinned'));
+            try {
+                localStorage.setItem('dl.viz.pin', section.classList.contains('vm-pinned') ? '1' : '0');
+            } catch {
+                /* session only */
+            }
+        }
+    };
+    const opacity = (row) => (!row.box.checked ? 0 : row.range ? Number(row.range.value) / 100 : 1);
+    function setShadeOpacity() {
+        shadeLayer?.setOpacity(Number(rows.shade.range.value) / 100);
+    }
+    function followCamera() {
+        const { phong, matcap } = options.settings;
+        if (!rows.lighting.box.checked || !((phong.enabled && phong.camera) || (matcap.enabled && matcap.camera)))
+            return;
+        clearTimeout(rotateTimer);
+        rotateTimer = setTimeout(() => commit('lighting', true), 150);
+    }
+    function apply(key, rebuild = false) {
+        const map = window._dlMap;
+        const row = rows[key];
+        if (!map) return;
+        const { settings, groups, files } = options;
+        const local = key === 'base' && settings.base.source === 'local';
+        const osm = key === 'base' && settings.base.source === 'osm';
+        const service = key === 'shade' && settings.shade.method === 'service';
+        const sub = groups[key];
+        const active = sub.length
+            ? sub.filter((id) => settings[id].enabled)
+            : [key === 'hypsometry' ? 'elevation' : key];
+        if (key === 'shade') {
+            shadeChanged = true;
+            const on = service && row.box.checked;
+            if (on !== dock.isHillshadeOn()) dock.toggleHillshade(on);
+            if (service) setShadeOpacity();
+        } else if (key === 'base') {
+            for (const name of ['pane_satellite', 'pane_sat_hist']) {
+                const pane = map.getPane(name);
+                if (pane) pane.style.opacity = baseOpacity();
+            }
+        } else if (key === 'background') {
+            backgroundChanged = true;
+            const style = map.getContainer().style;
+            if (row.box.checked) style.setProperty('background-color', settings.background.color, 'important');
+            else style.removeProperty('background-color');
+            return;
+        }
+        if (rebuild || !row.box.checked || service || (key === 'base' && !local && !osm)) {
+            row.layer?.remove();
+            row.layer = null;
+            report(key, false);
+        }
+        if (!row.box.checked || service || (key === 'base' && !local && !osm) || !active.length) return;
+        if ((local || active.includes('difference')) && !files[key]?.size) {
+            report(key, 'local');
+            if (local) return;
+            active.splice(active.indexOf('difference'), 1);
+            if (!active.length) return;
+        }
+        if (active.includes('buildings') && !files.lighting) {
+            report(key, 'buildings');
+            active.splice(active.indexOf('buildings'), 1);
+            if (!active.length) return;
+        }
+        if (row.layer) {
+            row.layer.setOpacity(opacity(row));
+            return;
+        }
+        try {
+            const snapshot = JSON.parse(JSON.stringify(settings));
+            const bearing = viewer?.isOpen() ? viewer.getMap?.()?.getBearing?.() : -map.getBearing?.();
+            for (const light of [snapshot.phong, snapshot.matcap]) if (light.camera) light.azimuth += bearing || 0;
+            const layer = osm
+                ? osmLayer(map)
+                : window.createTerrainOverlay(map, local ? 'local' : key, snapshot, active, row.name, files[key]);
+            layer.on('tileerror', () => {
+                if (layer === row.layer) report(key, true);
+            });
+            row.layer = layer;
+            layer.setOpacity(opacity(row)).addTo(map);
+        } catch {
+            row.layer?.remove();
+            row.layer = null;
+            row.box.checked = false;
+            updateRow(row);
+            report(key, true);
+        }
+    }
+    function osmLayer(map) {
+        // The existing catalogue uses global OSM XYZ tiles, not a new service.
+        const def = window.DANISH_LAYERS_CONFIG.byId('osm');
+        const pane = 'dl-viz-osm';
+        const host = map.getPane(pane) || map.createPane(pane);
+        host.style.zIndex = 399;
+        host.style.pointerEvents = 'none';
+        return L.tileLayer(def.url, {
+            pane,
+            attribution: def.attribution,
+            maxNativeZoom: def.maxNativeZoom,
+            maxZoom: 20,
+            updateWhenIdle: true,
+            keepBuffer: 1,
+            name: 'OpenStreetMap'
+        });
+    }
+    function baseOpacity() {
+        const source = options.settings.base.source;
+        if (source === 'local' && !options.files.base?.size) return opacity(rows.base);
+        return ['none', 'local', 'osm'].includes(source) ? 0 : opacity(rows.base);
+    }
+    function updateRow(row) {
+        if (!row.range) return;
+        row.range.disabled = !row.box.checked;
+        row.range.title = row.range.value + '%';
+        row.range.setAttribute('aria-valuetext', row.range.title);
+        row.range.style.setProperty('--vm-value', row.range.title);
+        row.value.textContent = row.range.title;
+    }
+    function commit(key, rebuild) {
+        updateRow(rows[key]);
+        apply(key, rebuild);
+        if (key === 'base') options.update();
+        if (viewer?.isOpen()) viewer.syncLayers?.();
+    }
+    for (const [key, name, alpha] of definitions) {
+        const el = document.createElement('div');
+        el.className = 'vm-mode';
+        el.dataset.mode = key;
+        el.innerHTML = `<div class="vm-line">
+            <label><input type="checkbox"><span></span></label>
+            <button class="vm-go" type="button" aria-expanded="false" aria-controls="vm-${key}">
+                <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h13m-5-5 5 5-5 5m9-14v18"/></svg>
+            </button>
+            ${alpha == null ? '' : `<input type="range" min="0" max="100" value="${alpha}">`}
+        </div><div role="status" class="vm-error"></div><div class="vm-options" id="vm-${key}" hidden>
+            ${alpha == null ? '' : '<output></output>'}
+        </div>`;
+        section.append(el);
+        const find = (selector) => el.querySelector(selector);
+        const row = (rows[key] = {
+            el,
+            name,
+            box: find('input'),
+            range: find('[type=range]'),
+            go: find('button'),
+            error: find('.vm-error'),
+            value: find('output')
+        });
+        row.box.checked = key === 'base';
+        row.box.onchange = () => commit(key);
+        if (row.range) {
+            row.range.oninput = () => {
+                updateRow(row);
+                apply(key);
+            };
+            row.range.onchange = () => commit(key);
+        }
+        row.go.onclick = () => {
+            const panel = find('.vm-options');
+            panel.hidden = !panel.hidden;
+            row.go.setAttribute('aria-expanded', String(!panel.hidden));
+            if (!panel.hidden) {
+                for (const other of Object.values(rows))
+                    if (other !== row) {
+                        other.el.querySelector('.vm-options').hidden = true;
+                        other.go.setAttribute('aria-expanded', 'false');
+                    }
+                const body = section.closest('.ts-body');
+                body.scrollTop += el.getBoundingClientRect().top - body.getBoundingClientRect().top - 6;
+            }
+        };
+        updateRow(row);
+    }
+    const options = window.buildTerrainOptions(
+        rows,
+        (key) => {
+            const row = rows[key];
+            row.box.checked = true;
+            commit(key, true);
+            const contours = options.settings.contours;
+            if (
+                key !== 'contours' &&
+                rows.contours.box.checked &&
+                ((contours.reference === 'lrm' && key === 'relief') || options.groups[key].includes(contours.metric))
+            ) {
+                commit('contours', true);
+            }
+        },
+        openLayers
+    );
+    function translate() {
+        options.translate();
+        summary.querySelector('span').textContent = t(strings.heading);
+        pin.title = t(strings.pin);
+        layers.title = t(strings.layers);
+        for (const row of Object.values(rows)) {
+            const name = row.name;
+            row.el.querySelector('.vm-line span').textContent = name;
+            row.go.title = t(strings.settings) + ' · ' + name;
+            row.go.setAttribute('aria-label', row.go.title);
+            row.range?.setAttribute('aria-label', t(strings.opacity) + ' · ' + name);
+        }
+        report('', false);
+    }
+    function sync() {
+        const map = window._dlMap;
+        for (const row of Object.values(rows)) {
+            row.box.disabled = !map;
+            row.el.querySelectorAll('.vm-options input, .vm-options select').forEach((el) => (el.disabled = !map));
+        }
+        const gl = viewer?.isOpen() && viewer.getMap?.();
+        if (options.settings.shade.method === 'service')
+            rows.shade.box.checked =
+                !!dock?.isHillshadeOn() || !!(!shadeChanged && gl && gl.getLayer('m3d-hillshade'));
+        if (!backgroundChanged) rows.background.box.checked = !!(gl && gl.getSky?.());
+        updateRow(rows.shade);
+        const base = options.settings.base;
+        if (!['local', 'none', 'osm'].includes(base.source)) {
+            base.source =
+                window._satPeriod && window._satPeriod !== 'prezent'
+                    ? window._satPeriod
+                    : window.getArcgisBasemap?.() || 'imagery';
+        }
+        options.update();
+        if (map && map !== observed) {
+            observed = map;
+            map.on('rotate', followCamera);
+            map.eachLayer((layer) => {
+                if (layer.options?.pane === 'pane_world_hillshade') shadeLayer = layer;
+            });
+            map.on?.('layeradd layerremove', (event) => {
+                const pane = event.layer.options?.pane;
+                if (pane === 'pane_world_hillshade') {
+                    if (event.type === 'layeradd' && options.settings.shade.method !== 'service') {
+                        options.settings.shade.method = 'service';
+                        rows.shade.layer?.remove();
+                        rows.shade.layer = null;
+                    }
+                    shadeChanged = true;
+                    shadeLayer = event.type === 'layeradd' ? event.layer : null;
+                    setShadeOpacity();
+                    sync();
+                } else if (pane === 'pane_satellite' || pane === 'pane_sat_hist') queueMicrotask(sync);
+            });
+        }
+    }
+    // Reapply after a deck refresh, including desktop registry basemaps.
+    function style3D(map, entries, config) {
+        if (!cameraMaps.has(map)) {
+            cameraMaps.add(map);
+            map.on?.('rotateend', followCamera);
+        }
+        const alpha = baseOpacity();
+        if (alpha !== 1 || rows.base.edited) {
+            rows.base.edited = true;
+            for (const entry of entries) {
+                if (
+                    ['pane_satellite', 'pane_sat_hist'].includes(entry.item?.pane) ||
+                    (entry.def?.base && entry.id !== 'base.hillshade')
+                ) {
+                    if (map.getLayer(entry.id)) map.setPaintProperty(entry.id, 'raster-opacity', alpha);
+                }
+            }
+        }
+        // Once the user controls the mirrored shade, avoid a second native hillshade.
+        if (map.getLayer('m3d-hillshade')) {
+            if (shadeChanged || dock?.isHillshadeOn()) map.setLayoutProperty('m3d-hillshade', 'visibility', 'none');
+            else {
+                if (options.settings.shade.method === 'service') rows.shade.box.checked = true;
+                updateRow(rows.shade);
+            }
+        }
+        if (!backgroundChanged) return;
+        const color = rows.background.box.checked ? options.settings.background.color : '';
+        if (skySettings.get(map) === color) return;
+        map.setPaintProperty('m3d-background', 'background-color', color || '#0a1526');
+        map.setSky?.(color ? { ...config.sky?.paint, 'sky-color': color, 'fog-color': color } : undefined);
+        skySettings.set(map, color);
+    }
+    return { sync, translate, style3D };
+};

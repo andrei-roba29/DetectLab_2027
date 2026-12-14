@@ -7,6 +7,7 @@
         switch: 'M3 7h18l-4-4M21 17H3l4 4',
         fold: 'M7 4l5 5 5-5M7 20l5-5 5 5',
         unfold: 'M7 9l5-5 5 5M7 15l5 5 5-5',
+        pin: 'M9 3h6l-1 7 4 4v2H6v-2l4-4zM12 16v6M7 3h10',
         layers: 'M12 2 2 7l10 5 10-5zM2 12l10 5 10-5M2 17l10 5 10-5',
         guide: 'M12 6Q8 3 2 5v15q6-2 10 1 4-3 10-1V5q-6-2-10 1v15',
         settings: 'M10 2h4l.7 2.5 2 .9 2.3-1.1 2.4 3.8-1.8 2 .1 3.5 1.7 2.2-2.4 3.8-2.4-1-2 .9L14 22h-4l-.7-2.5-2-.9-2.4 1-2.3-3.8 1.8-2.2v-3.3L2.6 8.1 5 4.3l2.3 1.1 2-.9zM15.4 12a3.4 3.4 0 1 1-6.8 0 3.4 3.4 0 1 1 6.8 0',
@@ -27,7 +28,7 @@
         expand: ['Expand panel', 'Extinde panoul'], collapse: ['Collapse panel', 'Restrânge panoul'],
         mode: ['View mode', 'Mod de vizualizare'], globe: ['Choose country on globe', 'Alege țara pe glob'],
         home: ['Reset view', 'Resetează vizualizarea'], reset: ['Reset to 1×', 'Resetează la 1×'],
-        terrain: ['Terrain exaggeration', 'Exagerare relief'], shade: ['World hillshade', 'Relief umbrit global'],
+        terrain: ['Terrain exaggeration', 'Exagerare relief'],
         view: ['2D map view', 'Vizualizare hartă 2D'], save: ['Export view', 'Exportă vizualizarea'],
         load: ['Import view', 'Importă vizualizarea'],
         bad: ['Choose a DetectLab view for the current country.', 'Alege o vizualizare DetectLab pentru țara curentă.'],
@@ -50,8 +51,13 @@
                     <input id="tsHeight" type="range" min="0.5" max="4" step="0.1">
                 </div>
             </details>
-            <details open class="ts-flat"><summary data-label="view"></summary>
-                <label class="ts-row"><span data-label="shade"></span><input type="checkbox"></label>
+            <details open class="vm-section">
+                <summary><span></span>
+                    <button type="button" class="vm-layers">${icon('layers')}</button>
+                    <button type="button" class="vm-pin">${icon('pin')}</button>
+                </summary>
+            </details>
+            <details class="ts-flat"><summary data-label="view"></summary>
                 <div class="ts-row ts-files">${button('load','')}${button('save','')}</div>
                 <input type="file" accept=".json,application/json" hidden>
                 <div role="status"></div>
@@ -60,11 +66,12 @@
     const find = selector => sheet.querySelector(selector);
     const action = name => find(`[data-action="${name}"]`);
     const body = find('.ts-body');
-    const sections = Array.from(sheet.querySelectorAll('details'));
-    const shade = find('[type=checkbox]');
+    const sections = Array.from(body.querySelectorAll(':scope > details'));
+    const modes = window.initVisualizationModes(find('.vm-section'), action('layers'));
+    window.DetectLabVisualization = modes;
     const height = find('#tsHeight');
-    const file = find('[type=file]');
-    const status = find('[role=status]');
+    const file = find('.ts-flat [type=file]');
+    const status = find('.ts-flat [role=status]');
     const viewer = window.DetectLabMap3D;
     const dock = window.DetectLabCountryDock;
     const in3D = () => !!viewer?.isOpen();
@@ -73,15 +80,16 @@
         btn.title = text(label);
         btn.setAttribute('aria-label', btn.title);
     };
+    const allFolded = () => sections.every(section => section.hidden || !section.open || section.classList.contains('vm-pinned'));
     function syncFold() {
-        const folded = sections.every(section => section.hidden || !section.open);
+        const folded = allFolded();
         nameButton('fold', folded ? 'unfold' : 'fold');
         action('fold').setAttribute('aria-expanded', String(!folded));
         action('fold').querySelector('path').setAttribute('d', paths[folded ? 'unfold' : 'fold']);
     }
     function showHeight(value) {
         height.value = value;
-        find('output').value = Number(value).toFixed(1) + '×';
+        find('.ts-height output').value = Number(value).toFixed(1) + '×';
     }
     function sync() {
         const three = in3D();
@@ -95,7 +103,7 @@
         find('.ts-height').hidden = !three;
         find('.ts-flat').hidden = three;
         if (three) showHeight(viewer.getExaggeration());
-        shade.checked = !!dock?.isHillshadeOn();
+        modes.sync();
         syncFold();
     }
     function expand(open) {
@@ -109,6 +117,7 @@
         sync();
     }
     function translate() {
+        modes.translate();
         sheet.setAttribute('aria-label', 'DetectLab · ' + text('settings'));
         sheet.querySelectorAll('[data-label]').forEach(el => el.textContent = text(el.dataset.label));
         ['switch','layers','guide','settings','globe','reset','home'].forEach(key => nameButton(key));
@@ -158,8 +167,7 @@
     action('home').onclick = home;
     action('save').onclick = saveView;
     action('load').onclick = () => file.click();
-    shade.onchange = () => dock.toggleHillshade(shade.checked);
-    height.oninput = () => find('output').value = Number(height.value).toFixed(1) + '×';
+    height.oninput = () => find('.ts-height output').value = Number(height.value).toFixed(1) + '×';
     // Commit once on release, not a terrain rebuild on every pointer movement.
     height.onchange = () => showHeight(viewer.setExaggeration(height.value));
     action('reset').onclick = () => showHeight(viewer.setExaggeration(1));
@@ -190,11 +198,13 @@
         try { localStorage.setItem('dl.sheet.seen','1'); } catch { /* private browsing */ }
     };
     action('fold').onclick = () => {
-        const open = body.hidden || sections.every(section => section.hidden || !section.open);
-        sections.forEach(section => section.open = open);
+        const open = body.hidden || allFolded();
+        if (!open) body.querySelectorAll('.vm-sub[open]').forEach(group => group.open = false);
+        sections.forEach(section => section.open = open || section.classList.contains('vm-pinned'));
         expand(true);
     };
     sections.forEach(section => section.ontoggle = syncFold);
+    find('.vm-pin').addEventListener('click', () => queueMicrotask(syncFold));
     const grip = action('grip');
     let startY, dragged = false;
     grip.onpointerdown = event => {

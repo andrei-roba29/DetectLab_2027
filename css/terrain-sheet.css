@@ -76,7 +76,7 @@ body:not(.is-pwa) .map-frame:has(#mapAuthGate:not(.hidden)) #terrainSheet,
 #terrainSheet summary { list-style: none; display: flex; align-items: center; gap: 10px; font-weight: 600; min-height: 46px; cursor: pointer; }
 #terrainSheet summary::-webkit-details-marker { display: none; }
 #terrainSheet summary::before { content:''; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); margin-left: 3px; }
-#terrainSheet details[open] summary::before { transform: rotate(45deg); }
+#terrainSheet details[open] > summary::before { transform: rotate(45deg); }
 #terrainSheet .ts-row { min-height: 44px; }
 #terrainSheet .ts-modes { display: flex; background: #f1f1f2; border-radius: 10px; padding: 3px; }
 #terrainSheet .ts-modes button { width: 46px; min-height: 30px; font-weight: 500; }
@@ -102,6 +102,74 @@ body:not(.is-pwa) .map-frame:has(#mapAuthGate:not(.hidden)) #terrainSheet,
     #terrainSheet .ts-body:not([hidden]) { animation: ts-reveal .2s ease-out; }
     @keyframes ts-reveal {
         from { max-height: 0; opacity: 0; }
-        to { max-height: 320px; opacity: 1; }
+        to { max-height: 670px; opacity: 1; }
     }
 }
+
+/* Visualization matrix: the arrow column stays aligned even for wrapped labels. */
+#terrainSheet .vm-section summary { gap: 4px; font-size: 16px; }
+#terrainSheet .vm-section summary::before { display: none; }
+#terrainSheet .vm-section summary span { margin-right: auto; }
+#terrainSheet .vm-pin[aria-pressed=true] { background: #181818; color: white; }
+#terrainSheet .vm-mode { margin: 0 6px; }
+#terrainSheet [data-mode=relief] { border-top: 1px solid #aaa; padding-top: 4px; margin-top: 4px; }
+#terrainSheet .vm-line { display: grid; grid-template-columns: minmax(0, 1.4fr) 30px minmax(0, 1fr); align-items: center; min-height: 36px; }
+#terrainSheet .vm-line label { display: flex; gap: 8px; align-items: center; cursor: pointer; min-height: 36px; font-weight: 500; }
+#terrainSheet .vm-section input[type=checkbox] {
+    appearance: none; margin: 0; border: 1px solid #dedede; border-radius: 4px;
+    width: 17px; height: 17px; flex: none; cursor: pointer; box-shadow: 0 1px 3px #0001;
+}
+#terrainSheet .vm-section input:checked { background: #181818; border-color: #181818; }
+#terrainSheet .vm-section input:checked::after {
+    content: ''; display: block; width: 5px; height: 10px; margin: 1px 5px;
+    transform: rotate(45deg); border: solid white; border-width: 0 1.5px 1.5px 0;
+}
+#terrainSheet .vm-line .vm-go { color: #a3a3a3; min-width: 28px; }
+#terrainSheet .vm-go[aria-expanded=true] { color: #191919; transform: rotate(90deg); }
+#terrainSheet .vm-line input[type=range] {
+    appearance: none; margin: 0; padding: 0; border: none; height: 32px; min-width: 0;
+    color: #181818; cursor: pointer; border-radius: 0; opacity: 1;
+    background: linear-gradient(to right,currentColor var(--vm-value), #f4f4f4 var(--vm-value)) center / 100% 6px no-repeat;
+}
+#terrainSheet .vm-line input:disabled { color: #888; cursor: default; }
+#terrainSheet .vm-line input::-webkit-slider-thumb {
+    appearance: none; width: 17px; height: 17px; border-radius: 50%; border: 2px solid currentColor; background: white; box-shadow: 0 1px 3px #0002;
+}
+#terrainSheet .vm-line input::-moz-range-thumb {
+    width: 13px; height: 13px; border-radius: 50%; border: 2px solid currentColor; background: white;
+}
+#terrainSheet .vm-options { padding: 8px 10px; background: #f4f4f5; border-radius: 8px; font-size: 13px; }
+#terrainSheet .vm-options label { display:flex; align-items:center; justify-content:space-between; min-height:34px; }
+#terrainSheet .vm-options select { background: white; color: #181818; padding: 5px; border: 1px solid #ddd; border-radius: 6px; }
+#terrainSheet .vm-options output { display:block; text-align:right; }
+@media (max-width:370px) {
+    #terrainSheet .vm-mode { margin-inline: 0; font-size: 13px; }
+    #terrainSheet .vm-line { grid-template-columns: minmax(0,1.65fr) 28px minmax(0,1fr); }
+}
+#terrainSheet .vm-options { padding: 6px 10px 10px; background: #f5f5f6; }
+#terrainSheet .vm-options > output { font-size: 12px; }
+#terrainSheet .vm-setting { gap: 8px; margin: 3px 0; }
+#terrainSheet .vm-setting span { flex: 1; }
+#terrainSheet .vm-setting output { min-width: 30px; }
+#terrainSheet .vm-setting input[type=range] { width: 36%; margin: 0; cursor: pointer; }
+#terrainSheet .vm-setting input[type=color] { width: 38px; border: 0; background: none; }
+#terrainSheet .vm-setting select, #terrainSheet .vm-setting input[type=number] {
+    max-width: 55%; border: 1px solid #ddd; border-radius: 6px; padding: 6px;
+    font: inherit; background: white; color: #181818;
+}
+#terrainSheet .vm-setting input[type=number] { width: 85px; text-align: right; }
+#terrainSheet .vm-heading { display: block; padding: 12px 0 5px; color: #515155; }
+#terrainSheet .vm-sub + .vm-sub { margin: 0; }
+#terrainSheet .vm-sub summary { font-size: 14px; min-height: 42px; gap: 10px; }
+#terrainSheet .vm-sub summary::before { display:block; order: 2; margin-right: 5px; }
+#terrainSheet .vm-sub summary label { min-width: 24px; cursor:pointer; }
+#terrainSheet .vm-sub summary span { flex:1; }
+#terrainSheet .vm-controls { padding: 4px 9px 8px; border-radius: 8px; background: white; margin-bottom: 7px; }
+#terrainSheet .vm-folder { display: grid; gap: 6px; padding: 8px 0; }
+#terrainSheet .vm-folder input { max-width: 100%; }
+#terrainSheet .vm-library { background:white; width:100%; }
+#terrainSheet .vm-error { font-size:13px; overflow-wrap:anywhere; }
+#terrainSheet .vm-options .vm-setting[hidden] { display: none; }
+#terrainSheet .vm-sub summary:has(input:checked) { font-weight: 650; }
+#terrainSheet .vm-folder { grid-template-columns: minmax(0,1fr); }
+#terrainSheet .vm-preview { height: 10px; border-radius: 4px; margin: 6px 0 8px; border: 1px solid #0001; }

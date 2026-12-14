@@ -4279,6 +4279,7 @@
             try { map.moveLayer(order[i], above || undefined); } catch (e) { /* ignore */ }
         }
         state.deckOrder = order;
+        if (root.DetectLabVisualization) root.DetectLabVisualization.style3D(map, entries, p.cfg);
         /* The focus outline is not a deck entry, so the re-stack above
          * leaves it wherever the layers it was once added over have since
          * been moved to — in practice underneath the opaque background,
