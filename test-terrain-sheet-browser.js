@@ -6,7 +6,7 @@ const path = require('path');
 const read = file => fs.readFileSync(path.join(__dirname, file), 'utf8');
 async function main() {
     const html = read('index.html');
-    for (const asset of ['js/terrain-tiles.js?v=1', 'js/visualization-modes.js?v=1', 'js/terrain-sheet.js?v=2', 'css/terrain-sheet.css?v=2']) {
+    for (const asset of ['js/terrain-kernels.js?v=1', 'js/terrain-options.js?v=1', 'js/terrain-tiles.js?v=2', 'js/visualization-modes.js?v=2', 'js/terrain-sheet.js?v=3', 'css/terrain-sheet.css?v=3']) {
         assert(html.includes(asset) && read('sw.js').includes(asset));
     }
     if (!process.env.PUPPETEER_MODULE_DIR) return console.log('Set PUPPETEER_MODULE_DIR for browser checks');
@@ -49,7 +49,25 @@ async function main() {
             window.openMapTutorial = () => window.guided = true;
             document.getElementById('transpTab').onclick = () => window.layerPanel = true;
         });
-        for (const script of ['terrain-tiles','visualization-modes','terrain-sheet']) await page.addScriptTag({content:read('js/'+script+'.js')});
+        for (const script of ['terrain-kernels','terrain-options','terrain-tiles','visualization-modes','terrain-sheet']) await page.addScriptTag({content:read('js/'+script+'.js')});
+        assert(await page.$eval('.ts-flat [type=file]', input=>typeof input.onchange==='function'), 'preset input must not use the basemap directory handler');
+        const workerPixel=await page.evaluate(async source=>{
+            const url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
+            const worker=new Worker(url);
+            try {
+                const bitmap=await new Promise((resolve,reject)=>{
+                    worker.onerror=reject;
+                    worker.onmessage=({data})=>data.error ? reject(Error(data.error)) : resolve(data.bitmap);
+                    worker.postMessage({mode:'analysis',active:['slope'],settings:{slope:{min:0,max:45,ramp:'gray'}},
+                        coords:{x:0,y:0,z:10},grid:new Float32Array(258*258),halo:1});
+                });
+                const ctx=document.createElement('canvas').getContext('2d');
+                ctx.drawImage(bitmap,0,0);
+                bitmap.close();
+                return [...ctx.getImageData(0,0,1,1).data];
+            } finally { worker.terminate();URL.revokeObjectURL(url); }
+        },read('js/terrain-kernels.js'));
+        assert.deepStrictEqual(workerPixel,[0,0,0,255]);
         const click = name => page.click(`[data-action="${name}"]`);
         const closed = () => page.$eval('#terrainSettings', el => el.hidden);
         for (const width of [320,390,768,1280]) {
@@ -90,7 +108,7 @@ async function main() {
             const result = await page.evaluate(async key => {
                 let layer;
                 _dlMap.eachLayer(item => { if (item.options.pane === 'dl-viz-' + key) layer = item; });
-                const slider = document.querySelector(`[data-mode=${key}] input[type=range]`);
+                const slider = document.querySelector(`[data-mode=${key}] .vm-line input[type=range]`);
                 if (slider) {
                     slider.value = '42';
                     slider.dispatchEvent(new Event('input'));
@@ -107,6 +125,33 @@ async function main() {
             if (mode === 'relief') assert.strictEqual(result.pixel[0],128,'linear slope has no relative height');
             if (mode === 'hypsometry') assert.strictEqual(result.pixel[0],70,'100 m on 2500 m ramp');
             await page.click(selector);
+        }
+        // Each arrow must open real controls, not a read-only caption.
+        for (const mode of ['contours','shade','base','hypsometry','relief','analysis','lighting']) {
+            const root=`[data-mode=${mode}]`;
+            await page.click(`${root} .vm-go`);
+            assert(await page.$eval(`${root} .vm-options`,el=>!el.hidden && el.querySelectorAll('[data-param]').length>0),mode);
+            if (mode==='analysis' || mode==='lighting' || mode==='relief') {
+                assert.strictEqual(await page.$$eval(`${root} .vm-sub`,els=>els.length),{analysis:10,lighting:4,relief:5}[mode]);
+                const effect={analysis:'aspect',lighting:'matcap',relief:'svf'}[mode];
+                await page.click(`[data-effect=${effect}] summary`);
+                assert(await page.$eval(`[data-effect=${effect}]`,el=>el.open),'expand '+effect);
+                await page.click(`[data-effect=${effect}] [data-param=enabled]`);
+                assert(await page.$eval(`${root} .vm-line input`,el=>el.checked),effect);
+                await page.click(`${root} .vm-line input`);
+            }
+            if (mode==='shade') {
+                await page.select('#vm-shade select','combined');
+                assert(await page.evaluate(()=>{
+                    let found=false;
+                    _dlMap.eachLayer(layer=>{ if(layer.options.pane==='dl-viz-shade') found=true; });
+                    return found;
+                }));
+                await page.select('#vm-shade select','service');
+                assert(await page.evaluate(()=>window.shaded));
+                await page.click('[data-mode=shade] .vm-line input');
+            }
+            await page.click(`${root} .vm-go`);
         }
         await page.click('[data-mode=shade] input[type=checkbox]');
         assert(await page.evaluate(() => window.shaded));

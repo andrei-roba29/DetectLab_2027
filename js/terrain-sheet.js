@@ -56,7 +56,6 @@
                     <button type="button" class="vm-layers">${icon('layers')}</button>
                     <button type="button" class="vm-pin">${icon('pin')}</button>
                 </summary>
-                <div class="vm-error" role="status"></div>
             </details>
             <details class="ts-flat"><summary data-label="view"></summary>
                 <div class="ts-row ts-files">${button('load','')}${button('save','')}</div>
@@ -67,11 +66,11 @@
     const find = selector => sheet.querySelector(selector);
     const action = name => find(`[data-action="${name}"]`);
     const body = find('.ts-body');
-    const sections = Array.from(sheet.querySelectorAll('details'));
+    const sections = Array.from(body.querySelectorAll(':scope > details'));
     const modes = window.initVisualizationModes(find('.vm-section'), action('layers'));
     window.DetectLabVisualization = modes;
     const height = find('#tsHeight');
-    const file = find('[type=file]');
+    const file = find('.ts-flat [type=file]');
     const status = find('.ts-flat [role=status]');
     const viewer = window.DetectLabMap3D;
     const dock = window.DetectLabCountryDock;
@@ -90,7 +89,7 @@
     }
     function showHeight(value) {
         height.value = value;
-        find('output').value = Number(value).toFixed(1) + '×';
+        find('.ts-height output').value = Number(value).toFixed(1) + '×';
     }
     function sync() {
         const three = in3D();
@@ -168,7 +167,7 @@
     action('home').onclick = home;
     action('save').onclick = saveView;
     action('load').onclick = () => file.click();
-    height.oninput = () => find('output').value = Number(height.value).toFixed(1) + '×';
+    height.oninput = () => find('.ts-height output').value = Number(height.value).toFixed(1) + '×';
     // Commit once on release, not a terrain rebuild on every pointer movement.
     height.onchange = () => showHeight(viewer.setExaggeration(height.value));
     action('reset').onclick = () => showHeight(viewer.setExaggeration(1));
@@ -200,6 +199,7 @@
     };
     action('fold').onclick = () => {
         const open = body.hidden || allFolded();
+        if (!open) body.querySelectorAll('.vm-sub[open]').forEach(group => group.open = false);
         sections.forEach(section => section.open = open || section.classList.contains('vm-pinned'));
         expand(true);
     };
