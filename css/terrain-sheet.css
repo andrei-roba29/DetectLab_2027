@@ -1,0 +1,107 @@
+/* Keep the map full size; only lift controls that share the sheet's edge. */
+.map-frame:has(#terrainSheet:not([hidden])) {
+    --sheet-bar: 72px;
+    --sheet-safe: 0px;
+}
+body.is-pwa .map-frame, .map-frame.is-fullscreen {
+    --sheet-safe: env(safe-area-inset-bottom, 0px) !important;
+}
+html.globe-gate-open #terrainSheet,
+.map-frame:has(#mapLock.show) #terrainSheet,
+body:not(.is-pwa) .map-frame:has(#mapAuthGate:not(.hidden)) #terrainSheet,
+#terrainSheet[hidden], #terrainSheet [hidden] { display: none; }
+
+#terrainSheet {
+    position: absolute;
+    bottom: var(--pwa-bleed, 0px);
+    inset-inline: 0;
+    margin: auto;
+    width: min(100%, 430px);
+    max-height: calc(100% - 48px - var(--pwa-bleed, 0px));
+    display: flex;
+    flex-direction: column;
+    z-index: 10100;
+    padding-bottom: var(--sheet-safe);
+    background: rgba(255,255,255,.98);
+    color: #131313;
+    color-scheme: light;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -2px 16px #0002, 0 0 0 1px #0000000b;
+    font: 14px/1.4 system-ui, sans-serif;
+    text-align: left;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+#terrainSheet button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    min-height: 36px;
+    min-width: 36px;
+    touch-action: manipulation;
+}
+#terrainSheet button:is(:active,:hover), #terrainSheet summary:hover { background: #f2f2f3; }
+#terrainSheet button:disabled { color: #999; cursor: default; }
+#terrainSheet svg { width: 17px; height: 17px; flex: none; }
+#terrainSheet .ts-grip {
+    min-height: 24px;
+    width: 100%;
+    cursor: grab;
+    touch-action: none;
+    background: none;
+}
+#terrainSheet .ts-grip::before { content: ''; width: 40px; height: 6px; background: #c5c5c5; border-radius: 6px; }
+#terrainSheet header, #terrainSheet .ts-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    justify-content: space-between;
+}
+#terrainSheet header { padding: 0 14px 12px 16px; flex: none; }
+#terrainSheet .ts-title { font-size: 20px; font-weight: 650; letter-spacing: -.6px; margin-right: auto; }
+#terrainSheet .ts-title svg { opacity: .6; }
+#terrainSheet [data-action=settings] { position: relative; }
+#terrainSheet .ts-new::after { content: ''; position: absolute; right: 2px; top: 2px; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+#terrainSheet [data-action=toggle][aria-expanded=true] svg { transform: rotate(180deg); }
+#terrainSheet .ts-body { overflow: auto; overscroll-behavior: contain; padding: 0 16px 14px; border-top: 1px solid #e5e5e5; }
+#terrainSheet details + details { border-top: 1px solid #e5e5e5; margin-top: 8px; }
+#terrainSheet summary { list-style: none; display: flex; align-items: center; gap: 10px; font-weight: 600; min-height: 46px; cursor: pointer; }
+#terrainSheet summary::-webkit-details-marker { display: none; }
+#terrainSheet summary::before { content:''; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); margin-left: 3px; }
+#terrainSheet details[open] summary::before { transform: rotate(45deg); }
+#terrainSheet .ts-row { min-height: 44px; }
+#terrainSheet .ts-modes { display: flex; background: #f1f1f2; border-radius: 10px; padding: 3px; }
+#terrainSheet .ts-modes button { width: 46px; min-height: 30px; font-weight: 500; }
+#terrainSheet button[aria-pressed=true] { background: white; box-shadow: 0 1px 4px #0002; }
+#terrainSheet .ts-files button { border: 1px solid #ddd; flex: 1; font-size: 13px; }
+#terrainSheet input { accent-color: #202020; }
+#terrainSheet input[type=range] { width: 100%; }
+#terrainSheet input[type=checkbox] { width: 19px; height: 19px; }
+#terrainSheet output { margin-left: auto; color: #606060; }
+#terrainSheet [role=status] { color: #a32b18; }
+@media (max-width: 720px) {
+    #terrainSheet { width: 100%; }
+    .map-frame :is(.leaflet-bottom,.maplibregl-ctrl-bottom-left,.maplibregl-ctrl-bottom-right,#pwa-br-stack),
+    .map-frame #detectlab-map::after { margin-bottom: var(--sheet-bar, 0px); }
+}
+.map-frame :is(.country-exit-view,.apm-dock), body:not(.is-3d) .map-frame .layer-action-dock { margin-bottom: var(--sheet-bar, 0px); }
+@media (max-width: 370px) {
+    #terrainSheet header { padding-inline: 9px; gap: 0; }
+    #terrainSheet .ts-title { font-size: 18px; gap: 3px; }
+    #terrainSheet header button { min-width: 32px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+    #terrainSheet .ts-body:not([hidden]) { animation: ts-reveal .2s ease-out; }
+    @keyframes ts-reveal {
+        from { max-height: 0; opacity: 0; }
+        to { max-height: 320px; opacity: 1; }
+    }
+}
