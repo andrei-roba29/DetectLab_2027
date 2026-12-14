@@ -546,6 +546,7 @@
         selectCountry: pick,
         toggleHillshade: setHillshade,
         isHillshadeOn: function () { return !!state.hillshadeOn; },
+        hillshadeDisabled: function () { return safeGet(HS_STORAGE_KEY) === '0'; },
         exitView: exitView,
         refresh: function () { buildGrid(); sync(); evaluateExitButton(); },
         // Internal hooks for the node test-suite (test-country-dock.js).

@@ -4,12 +4,28 @@
     'use strict';
     const size = 256;
     const cache = new Map();
+    // Terrain Viewer's LayerOrderSlots, bottom to top. The first analysis
+    // and relief effects (slope and LRM) keep the original pane names.
     const order = [
         'local',
-        'shade',
         'hypsometry',
-        'relief',
         'analysis',
+        'aspect',
+        'tri',
+        'curvature',
+        'tpi',
+        'relief',
+        'difference',
+        'roughness',
+        'shape',
+        'blobness',
+        'ratio',
+        'orientation',
+        'svf',
+        'openness',
+        'dominance',
+        'shade',
+        'matcap',
         'lighting',
         'highlights',
         'materials',
@@ -427,7 +443,7 @@
     async function draw(slot, ctx, job) {
         if (!fallback) {
             try {
-                const worker = (slot.worker ||= new Worker('js/terrain-kernels.js?v=2'));
+                const worker = (slot.worker ||= new Worker('js/terrain-kernels.js?v=3'));
                 const bitmap = await new Promise((resolve, reject) => {
                     worker.onmessage = ({ data }) =>
                         data.error ? reject(Error(data.error)) : resolve(data.bitmap);
@@ -470,6 +486,8 @@
             name,
             pane,
             tileSize: size,
+            // CSS uses DOM order within z=400; the 3D mirror needs an explicit tie-breaker.
+            terrainOrder: (order.indexOf(mode) + 1) / (order.length + 1),
             maxNativeZoom: maxZoom(source),
             minZoom: Math.max(source.minzoom || 0, secondary?.minzoom || 0),
             maxZoom: 20,
@@ -548,6 +566,7 @@
                                 grid,
                                 coords: { x: coords.x, y: coords.y, z: coords.z },
                                 halo,
+                                tileSize: source.tileSize || size,
                                 mode,
                                 pass,
                                 settings,

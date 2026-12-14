@@ -164,7 +164,8 @@ window.buildTerrainOptions = function (rows, refresh, openLayers) {
     function sun() {
         range('azimuth', 'Light direction °|Azimut lumină °', 315, 0, 360);
         range('altitude', 'Light altitude °|Altitudine lumină °', 45, 1, 90);
-        range('exaggeration', 'Exaggeration ×|Exagerare ×', 1, 0.1, 10, 0.1);
+        const limits = key === 'shade' ? [0, 1, 0.01] : [0.1, 10, 0.1];
+        range('exaggeration', 'Exaggeration ×|Exagerare ×', 1, ...limits);
     }
     function folder(id, label) {
         const wrap = node(parent, 'div', null, 'vm-folder');
@@ -485,10 +486,10 @@ window.buildTerrainOptions = function (rows, refresh, openLayers) {
                 (data === settings.phong &&
                     ((/^[a-z]+[23]$/.test(id) && (!data.live || Number(id.slice(-1)) > data.count)) ||
                         (!data.live && ['count', 'color'].includes(id)))) ||
-                (['combined', 'igor'].includes(data.method) && id === 'accent') ||
-                (data.method === 'aspect' &&
-                    ['shadow', 'highlight', 'accent', 'altitude', 'exaggeration'].includes(id)) ||
-                (data.method === 'duotone' && ['shadow', 'highlight'].includes(id)) ||
+                (data === settings.shade &&
+                    ((id === 'accent' && data.method !== 'standard') ||
+                        (id === 'altitude' && !['basic', 'combined'].includes(data.method)) ||
+                        (['aspect', 'duotone'].includes(data.method) && !['method', 'source'].includes(id)))) ||
                 (['low', 'middle', 'high'].includes(id) && data.ramp !== 'custom') ||
                 (id === 'interval' && !data.repeat) ||
                 (id === 'value' && data.repeat) ||

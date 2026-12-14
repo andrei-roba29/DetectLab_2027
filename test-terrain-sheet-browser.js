@@ -6,7 +6,7 @@ const path = require('path');
 const read = file => fs.readFileSync(path.join(__dirname, file), 'utf8');
 async function main() {
     const html = read('index.html');
-    for (const asset of ['js/terrain-global.js?v=1','js/terrain-reference.js?v=1','js/vendor/lerc-3.min.js?v=1','js/terrain-kernels.js?v=2', 'js/terrain-options.js?v=2', 'js/terrain-tiles.js?v=3', 'js/visualization-modes.js?v=3', 'js/terrain-sheet.js?v=3', 'css/terrain-sheet.css?v=3']) {
+    for (const asset of ['js/terrain-global.js?v=1','js/terrain-reference.js?v=1','js/vendor/lerc-3.min.js?v=1','js/terrain-kernels.js?v=3', 'js/terrain-options.js?v=3', 'js/terrain-tiles.js?v=4', 'js/visualization-modes.js?v=4', 'js/terrain-sheet.js?v=3', 'css/terrain-sheet.css?v=3']) {
         assert(html.includes(asset) && read('sw.js').includes(asset));
     }
     if (!process.env.PUPPETEER_MODULE_DIR) return console.log('Set PUPPETEER_MODULE_DIR for browser checks');
@@ -18,7 +18,7 @@ async function main() {
         const errors = [];
         page.on('pageerror', e => errors.push(e.message));
         await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);
-        await page.setContent(`<style>${read('css/styles.css')}\n${read('css/terrain-sheet.css')}
+        await page.setContent(`<style>${read('css/leaflet.css')}\n${read('css/styles.css')}\n${read('css/terrain-sheet.css')}
             body {margin:0} .map-frame {height:100vh}</style><body class="is-pwa">
             <div class="map-frame"><button id="transpTab"></button>${html.match(/<aside id="terrainSheet"[^>]*><\/aside>/)[0]}</div>`);
         for (const script of ['leaflet','map3d-mirror']) await page.addScriptTag({content:read('js/'+script+'.js')});
@@ -105,6 +105,78 @@ async function main() {
         assert.strictEqual(await page.$eval('#vm-shade [data-param=source]',s=>s.value),'mapterhorn');
         assert.strictEqual(await page.$eval('#vm-shade [data-param=method]',s=>s.value),'combined');
         assert.strictEqual(await page.$$eval('[data-target=matcap][data-param=material] option',items=>items.length),20);
+        // At 100% tint opacity the two faces of a symmetric ridge should
+        // still differ in the *composited* map, not just on the shade tile.
+        await page.evaluate(()=>{
+            const host=_dlMap.getContainer();
+            host.style.zIndex='999999';
+            host.style.left='0';
+            host.style.background='#060e1e';
+            const tile=document.createElement('canvas');
+            tile.width=tile.height=512;
+            const ctx=tile.getContext('2d');
+            for(let x=0;x<512;x++){
+                const height=2000-32*Math.min(x%64,64-x%64);
+                ctx.fillStyle=`rgb(${128+(height>>8)},${height%256},0)`;
+                ctx.fillRect(x,0,1,512);
+            }
+            const fine=tile.toDataURL();
+            ctx.fillStyle='rgb(128,0,0)';ctx.fillRect(0,0,512,512);
+            const coarse=tile.toDataURL(),template=L.Util.template;
+            L.Util.template=(url,coords)=>url.includes('mapterhorn')?(coords.z===11?fine:coarse):template(url,coords);
+        });
+        const tint=async mode=>page.evaluate(id=>{
+            const line=document.querySelector(`[data-mode=${id}] .vm-line`);
+            line.querySelector('[type=checkbox]').click();
+            const slider=line.querySelector('[type=range]');
+            slider.value=100;slider.dispatchEvent(new Event('input'));
+            const live=[];
+            _dlMap.eachLayer(layer=>{if(layer.options.pane.startsWith('dl-viz-'))live.push(layer);});
+            return Promise.all(live.map(layer=>layer.isLoading()?new Promise(resolve=>layer.once('load',()=>resolve())):null));
+        },mode);
+        for(const mode of ['hypsometry','relief','analysis']){
+            await tint(mode);
+            assert(await page.evaluate(()=>window.shaded),'automatic hillshade for '+mode);
+            assert.strictEqual(await page.evaluate(()=>getComputedStyle(_dlMap.getContainer()).backgroundColor),'rgb(255, 255, 255)');
+            const order=await page.evaluate(()=>{
+                const stack=[];
+                _dlMap.eachLayer(layer=>stack.push(DetectLabMirror.describe(layer,_dlMap)));
+                return stack.sort((a,b)=>a.z-b.z).map(d=>d.pane);
+            });
+            assert.deepStrictEqual(order,['dl-viz-'+mode,'dl-viz-shade']);
+            await page.waitForFunction(()=>[..._dlMap.getContainer().querySelectorAll('canvas')].every(el=>getComputedStyle(el).opacity==='1'));
+            const png=await page.screenshot({encoding:'base64',clip:{x:0,y:0,width:256,height:256}});
+            const contrast=await page.evaluate(async data=>{
+                const img=new Image();img.src='data:image/png;base64,'+data;await img.decode();
+                const ctx=document.createElement('canvas').getContext('2d');ctx.drawImage(img,0,0);
+                const light=x=>ctx.getImageData(x,100,1,1).data[1];
+                return light(112)-light(144);
+            },png);
+            assert(contrast>55,`${mode}: expected NW-lit ridge at full opacity, got ${contrast}`);
+            await tint(mode);
+            assert(!await page.evaluate(()=>window.shaded),'temporary hillshade removed');
+            assert.strictEqual(await page.evaluate(()=>getComputedStyle(_dlMap.getContainer()).backgroundColor),'rgb(6, 14, 30)');
+        }
+        // Independently transparent effects must remain interleaved when the
+        // last group edited was analysis (slope < LRM < roughness < shade).
+        await tint('relief');
+        await tint('analysis');
+        assert.deepStrictEqual(await page.evaluate(()=>{
+            const roughness=document.querySelector('[data-effect=roughness] [data-param=enabled]');
+            roughness.click();
+            const slider=document.querySelector('[data-mode=analysis] .vm-line input[type=range]');
+            slider.value=45;slider.dispatchEvent(new Event('input'));
+            const layers=[];
+            _dlMap.eachLayer(layer=>layers.push(layer));
+            const stack=layers.sort((a,b)=>DetectLabMirror.paneZIndex(_dlMap,a)-DetectLabMirror.paneZIndex(_dlMap,b))
+                .map(l=>[l.options.pane,l.options.opacity]);
+            roughness.click();
+            return stack;
+        }),[['dl-viz-analysis',.45],['dl-viz-relief',1],['dl-viz-roughness',.45],['dl-viz-shade',1]]);
+        await tint('relief');
+        assert(await page.evaluate(()=>window.shaded),'analysis still needs the shade');
+        await tint('analysis');
+        await page.evaluate(()=>_dlMap.getContainer().style.zIndex='-1');
         await page.select('#vm-shade [data-param=source]','aws');
         assert(await page.evaluate(()=>window.shaded));
         await page.click('[data-mode=shade] .vm-line input');
@@ -123,6 +195,7 @@ async function main() {
         for (const mode of ['contours','hypsometry','relief','analysis','lighting']) {
             const selector = `[data-mode=${mode}] .vm-line input[type=checkbox]`;
             await page.click(selector);
+            assert(!await page.evaluate(()=>window.shaded),'manual shade opt-out is respected');
             const result = await page.evaluate(async key => {
                 let layer;
                 _dlMap.eachLayer(item => { if (item.options.pane === 'dl-viz-' + key) layer = item; });
