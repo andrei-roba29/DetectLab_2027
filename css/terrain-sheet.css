@@ -102,6 +102,47 @@ body:not(.is-pwa) .map-frame:has(#mapAuthGate:not(.hidden)) #terrainSheet,
     #terrainSheet .ts-body:not([hidden]) { animation: ts-reveal .2s ease-out; }
     @keyframes ts-reveal {
         from { max-height: 0; opacity: 0; }
-        to { max-height: 320px; opacity: 1; }
+        to { max-height: 670px; opacity: 1; }
     }
+}
+
+/* Visualization matrix: the arrow column stays aligned even for wrapped labels. */
+#terrainSheet .vm-section summary { gap: 4px; font-size: 16px; }
+#terrainSheet .vm-section summary::before { display: none; }
+#terrainSheet .vm-section summary span { margin-right: auto; }
+#terrainSheet .vm-pin[aria-pressed=true] { background: #181818; color: white; }
+#terrainSheet .vm-mode { margin: 0 6px; }
+#terrainSheet [data-mode=relief] { border-top: 1px solid #aaa; padding-top: 4px; margin-top: 4px; }
+#terrainSheet .vm-line { display: grid; grid-template-columns: minmax(0, 1.4fr) 30px minmax(0, 1fr); align-items: center; min-height: 36px; }
+#terrainSheet .vm-line label { display: flex; gap: 8px; align-items: center; cursor: pointer; min-height: 36px; font-weight: 500; }
+#terrainSheet .vm-section input[type=checkbox] {
+    appearance: none; margin: 0; border: 1px solid #dedede; border-radius: 4px;
+    width: 17px; height: 17px; flex: none; cursor: pointer; box-shadow: 0 1px 3px #0001;
+}
+#terrainSheet .vm-section input:checked { background: #181818; border-color: #181818; }
+#terrainSheet .vm-section input:checked::after {
+    content: ''; display: block; width: 5px; height: 10px; margin: 1px 5px;
+    transform: rotate(45deg); border: solid white; border-width: 0 1.5px 1.5px 0;
+}
+#terrainSheet .vm-line .vm-go { color: #a3a3a3; min-width: 28px; }
+#terrainSheet .vm-go[aria-expanded=true] { color: #191919; transform: rotate(90deg); }
+#terrainSheet .vm-line input[type=range] {
+    appearance: none; margin: 0; padding: 0; border: none; height: 32px; min-width: 0;
+    color: #181818; cursor: pointer; border-radius: 0; opacity: 1;
+    background: linear-gradient(to right,currentColor var(--vm-value), #f4f4f4 var(--vm-value)) center / 100% 6px no-repeat;
+}
+#terrainSheet .vm-line input:disabled { color: #888; cursor: default; }
+#terrainSheet .vm-line input::-webkit-slider-thumb {
+    appearance: none; width: 17px; height: 17px; border-radius: 50%; border: 2px solid currentColor; background: white; box-shadow: 0 1px 3px #0002;
+}
+#terrainSheet .vm-line input::-moz-range-thumb {
+    width: 13px; height: 13px; border-radius: 50%; border: 2px solid currentColor; background: white;
+}
+#terrainSheet .vm-options { padding: 8px 10px; background: #f4f4f5; border-radius: 8px; font-size: 13px; }
+#terrainSheet .vm-options label { display:flex; align-items:center; justify-content:space-between; min-height:34px; }
+#terrainSheet .vm-options select { background: white; color: #181818; padding: 5px; border: 1px solid #ddd; border-radius: 6px; }
+#terrainSheet .vm-options output { display:block; text-align:right; }
+@media (max-width:370px) {
+    #terrainSheet .vm-mode { margin-inline: 0; font-size: 13px; }
+    #terrainSheet .vm-line { grid-template-columns: minmax(0,1.65fr) 28px minmax(0,1fr); }
 }

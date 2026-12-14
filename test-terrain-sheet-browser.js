@@ -6,7 +6,7 @@ const path = require('path');
 const read = file => fs.readFileSync(path.join(__dirname, file), 'utf8');
 async function main() {
     const html = read('index.html');
-    for (const asset of ['js/terrain-sheet.js?v=1', 'css/terrain-sheet.css?v=1']) {
+    for (const asset of ['js/terrain-tiles.js?v=1', 'js/visualization-modes.js?v=1', 'js/terrain-sheet.js?v=2', 'css/terrain-sheet.css?v=2']) {
         assert(html.includes(asset) && read('sw.js').includes(asset));
     }
     if (!process.env.PUPPETEER_MODULE_DIR) return console.log('Set PUPPETEER_MODULE_DIR for browser checks');
@@ -21,8 +21,23 @@ async function main() {
         await page.setContent(`<style>${read('css/styles.css')}\n${read('css/terrain-sheet.css')}
             body {margin:0} .map-frame {height:100vh}</style><body class="is-pwa">
             <div class="map-frame"><button id="transpTab"></button>${html.match(/<aside id="terrainSheet"[^>]*><\/aside>/)[0]}</div>`);
+        for (const script of ['leaflet','map3d-mirror']) await page.addScriptTag({content:read('js/'+script+'.js')});
         await page.evaluate(() => {
-            window._dlMap = {setView() {}, setBearing() {}};
+            const host = document.createElement('div');
+            host.style.cssText = 'width:256px;height:256px;position:absolute;top:0;z-index:-1';
+            document.body.append(host);
+            window._dlMap = L.map(host, {zoomControl:false,attributionControl:false}).setView([0,0],12);
+            _dlMap.createPane('pane_satellite');
+            // 0..255 m eastward ramp encoded as RGB elevation. No external requests.
+            const tile = document.createElement('canvas');
+            tile.width = tile.height = 256;
+            const ctx = tile.getContext('2d');
+            for (let x=0; x<256; x++) {
+                ctx.fillStyle = `rgb(128,${x},0)`;
+                ctx.fillRect(x,0,1,256);
+            }
+            const url = tile.toDataURL();
+            window.DetectLabLayers = {terrainSource: () => ({tiles:[url], minzoom:0, maxzoom:15})};
             window._dlIsPremium = () => false;
             window.DetectLabCountryDock = {isHillshadeOn: () => !!window.shaded, toggleHillshade: value => window.shaded = value};
             window.DetectLabMap3D = {
@@ -34,7 +49,7 @@ async function main() {
             window.openMapTutorial = () => window.guided = true;
             document.getElementById('transpTab').onclick = () => window.layerPanel = true;
         });
-        await page.addScriptTag({content:read('js/terrain-sheet.js')});
+        for (const script of ['terrain-tiles','visualization-modes','terrain-sheet']) await page.addScriptTag({content:read('js/'+script+'.js')});
         const click = name => page.click(`[data-action="${name}"]`);
         const closed = () => page.$eval('#terrainSettings', el => el.hidden);
         for (const width of [320,390,768,1280]) {
@@ -49,7 +64,51 @@ async function main() {
         await page.mouse.up();
         assert(!await closed());
         assert(await page.$eval('[data-action=three]', el => el.disabled));
-        await page.click('#terrainSheet input[type=checkbox]');
+        assert.strictEqual(await page.$$eval('.vm-mode', els => els.length),8);
+        assert.strictEqual(await page.$$eval('.vm-line input[type=range]', els => els.length),6);
+        await page.click('.vm-pin');
+        await click('fold');
+        assert(await page.$eval('.vm-section', el => el.open));
+        await page.click('.vm-pin');
+        await page.click('[data-mode=base] input[type=checkbox]');
+        assert.strictEqual(await page.evaluate(() => _dlMap.getPane('pane_satellite').style.opacity),'0');
+        await page.click('[data-mode=base] input[type=checkbox]');
+        await page.click('[data-mode=background] input[type=checkbox]');
+        await page.click('[data-mode=background] .vm-go');
+        await page.select('#vm-background select','#fafafa');
+        assert.strictEqual(await page.evaluate(() => {
+            const map = {getLayer:()=>false, setPaintProperty() {}, setSky: sky => window.sky=sky};
+            DetectLabVisualization.style3D(map, [], {sky:{paint:{}}});
+            return window.sky['fog-color'];
+        }), '#fafafa');
+        await page.click('[data-mode=background] .vm-go');
+        assert(await page.evaluate(() => !!_dlMap.getContainer().style.backgroundColor));
+        await page.click('[data-mode=background] input[type=checkbox]');
+        for (const mode of ['contours','hypsometry','relief','analysis','lighting']) {
+            const selector = `[data-mode=${mode}] .vm-line input[type=checkbox]`;
+            await page.click(selector);
+            const result = await page.evaluate(async key => {
+                let layer;
+                _dlMap.eachLayer(item => { if (item.options.pane === 'dl-viz-' + key) layer = item; });
+                const slider = document.querySelector(`[data-mode=${key}] input[type=range]`);
+                if (slider) {
+                    slider.value = '42';
+                    slider.dispatchEvent(new Event('input'));
+                    if (layer.options.opacity !== .42) throw Error('opacity not applied');
+                }
+                const canvas = await new Promise((resolve,reject) => layer.createTile({x:2048,y:2048,z:12},
+                    (error,tile) => error ? reject(error) : resolve(tile)));
+                const pixel = Array.from(canvas.getContext('2d').getImageData(100,100,1,1).data);
+                const desc = DetectLabMirror.describe(layer, _dlMap);
+                const bytes = await DetectLabMirror.renderTile(layer,12,2048,2048,3000);
+                return {pixel, render:desc.render, length:bytes.byteLength};
+            },mode);
+            assert(result.pixel[3] > 0 && result.render === 'canvas' && result.length > 0, mode);
+            if (mode === 'relief') assert.strictEqual(result.pixel[0],128,'linear slope has no relative height');
+            if (mode === 'hypsometry') assert.strictEqual(result.pixel[0],70,'100 m on 2500 m ramp');
+            await page.click(selector);
+        }
+        await page.click('[data-mode=shade] input[type=checkbox]');
         assert(await page.evaluate(() => window.shaded));
         await click('fold');
         assert.strictEqual(await page.$$eval('details[open]', els => els.length),0);
@@ -72,7 +131,7 @@ async function main() {
         await click('globe');
         assert(await page.$eval('#terrainSheet', el => !el.offsetHeight));
         assert.deepStrictEqual(errors,[]);
-        console.log('PASS: terrain sheet layout, drag, folding, controls, Premium gating and globe handoff');
+        console.log('PASS: sheet layout, controls, pin, DEM pixels, 3D canvas mirror, opacity, sky, Premium gating and globe handoff');
     } finally { await browser.close(); }
 }
 main().catch(e => { console.error(e); process.exitCode = 1; });
