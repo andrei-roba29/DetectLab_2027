@@ -1,6 +1,8 @@
 /* Audit Romanian-visible names in country-owned dynamic panel catalogues. */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const locale = require('./js/country-layer-ro.js');
 const configs = {
     AL:require('./js/asig-albania-layers.config.js'),
@@ -67,4 +69,36 @@ assert(danishConfig,'index.html loads the Danish config with a cache-busting tag
 assert(html.indexOf(asset)<html.indexOf(danishConfig));
 assert(html.indexOf(asset)<html.indexOf('js/finland-layers.config.js?v=20261213-ro-country-titles'));
 assert(html.indexOf(asset)<html.indexOf('js/asig-albania-layers.config.js?v=20261213-ro-country-titles'));
+/* The Netlify functions bundle netlify/functions → netlify/lib → backend/src/lib,
+ * and the bundler resolves every literal relative import/require statically. A
+ * config that require()s a js/ sibling therefore resolves to nothing in the
+ * generated backend mirror: the deploy fails with "Could not resolve
+ * ./country-layer-ro.js" and the proxies throw MODULE_NOT_FOUND at runtime.
+ * Guard the whole bundled tree — every relative specifier must exist next to
+ * its file — and make sure both mirrors still load in a clean Node process. */
+const bundledFiles=['netlify/functions','netlify/lib','backend/src/lib']
+    .flatMap(dir=>fs.readdirSync(dir)
+        .filter(name=>/\.(?:mjs|cjs|js)$/.test(name))
+        .map(name=>dir+'/'+name));
+let specifiers=0;
+for (const file of bundledFiles) {
+    const source=fs.readFileSync(file,'utf8');
+    const specs=[
+        ...source.matchAll(/\bfrom\s*(['"])(\.\.?\/[^'"]+)\1/g),
+        ...source.matchAll(/\bimport\s*(['"])(\.\.?\/[^'"]+)\1/g),
+        ...source.matchAll(/\brequire\(\s*(['"])(\.\.?\/[^'"]+)\1\s*\)/g)
+    ].map(match=>match[2]);
+    for (const spec of new Set(specs)) {
+        specifiers++;
+        const base=path.resolve(path.dirname(file),spec);
+        const found=['','.js','.cjs','.mjs','.json','/index.js','/index.cjs','/index.mjs']
+            .some(suffix=>fs.existsSync(base+suffix));
+        assert(found,file+' imports '+spec+', which does not exist next to it');
+    }
+}
+assert(specifiers>0,'the bundled function tree has relative imports to check');
+for (const mirror of ['backend/src/lib/danish-layers.config.cjs','backend/src/lib/finland-layers.config.cjs']) {
+    execFileSync(process.execPath,['-e','require("./'+mirror+'")'],{cwd:__dirname,stdio:'pipe'});
+}
 console.log('Romanian country catalogue labels audited:',audited,'layers (enabled and disabled), AL/DK/FI.');
+console.log('Bundled function tree:',bundledFiles.length,'files,',specifiers,'relative imports, all resolvable.');

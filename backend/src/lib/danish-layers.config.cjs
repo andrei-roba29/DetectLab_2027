@@ -2794,8 +2794,14 @@
         return t[key] || t.en || t.da || layer.id;
     };
 
+    /* js/country-layer-ro.js must already have run — index.html loads it before
+     * this file and Node consumers require it first (test-country-layer-ro.js).
+     * This config must never require() it: backend/src/lib/danish-layers.config.cjs
+     * is a generated mirror of this file and the backend deploys without js/, so
+     * a sibling require resolves to nothing there. The Netlify functions bundler
+     * then fails the whole deploy ("Could not resolve ./country-layer-ro.js")
+     * and the Danish proxies throw MODULE_NOT_FOUND at runtime. */
     var roLabels = root && root.DetectLabCountryLayerRo;
-    if (!roLabels && typeof require === 'function') roLabels = require('./country-layer-ro.js');
     if (roLabels) roLabels.apply('DK', CONFIG);
     return CONFIG;
 }));

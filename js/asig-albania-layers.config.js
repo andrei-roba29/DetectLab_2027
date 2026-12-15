@@ -359,8 +359,11 @@
             '&TileCol=' + col + '&TileRow=' + row;
     };
 
+    /* js/country-layer-ro.js must already have run — index.html loads it before
+     * this file and Node consumers require it first. Never require() it from a
+     * config: the country configs are mirrored into backend/src/lib, which has
+     * no js/ sibling, and a relative require would break there. */
     var roLabels = root && root.DetectLabCountryLayerRo;
-    if (!roLabels && typeof require === 'function') roLabels = require('./country-layer-ro.js');
     if (roLabels) roLabels.apply('AL', CONFIG);
     return CONFIG;
 }));

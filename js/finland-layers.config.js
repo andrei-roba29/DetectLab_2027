@@ -3127,8 +3127,12 @@
         licence: CONFIG.licence
     };
 
+    /* js/country-layer-ro.js must already have run — index.html loads it before
+     * this file and Node consumers require it first. This config must never
+     * require() it: backend/src/lib/finland-layers.config.cjs is a generated
+     * mirror of this file and the backend deploys without js/, so a sibling
+     * require resolves to nothing there (see the Danish config). */
     var roLabels = root && root.DetectLabCountryLayerRo;
-    if (!roLabels && typeof require === 'function') roLabels = require('./country-layer-ro.js');
     if (roLabels) roLabels.apply('FI', api);
     return api;
 }));
