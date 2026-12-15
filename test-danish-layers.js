@@ -77,8 +77,7 @@ const TOKEN = 'test-token-not-a-credential';
             'fortidsminder_areal_beskyttelse', 'fortidsminder_areal_marin',
             'fortidsminder_linie_alle', 'fortidsminder_linje_fredet', 'fortidsminder_linie_marin',
             'fortidsminder_punkt_fredet', 'fortidsminder_punkt_ikkefredet']],
-        ['historical', 'Historical maps', ['topo4cm_1980_2001', 'topo4cm_1953_1976', 'dtk25']],
-        ['other-maps', 'Other maps', ['hist_lave', 'hist_hoeje', 'hist_preussen']],
+        ['historical', 'Historical maps', ['topo4cm_1980_2001', 'topo4cm_1953_1976', 'hist_lave', 'hist_hoeje', 'hist_preussen', 'dtk25']],
         ['orthophoto', 'Ortophoto', ['orto_sommer_2008', 'orto_sommer_2005', 'orto_sommer_2002', 'orto_sommer_1999']]
     ], 'the requested free Denmark groups and sublayer order are explicit in the catalogue');
     assert.strictEqual(CONFIG.panelGroups.filter((group) => group.id === 'lidar')[0].mount, 'danishLidarLayers',
@@ -785,8 +784,8 @@ async function testMapModule() {
        tiles and paints it under the shared violet wash. The LiDAR hillshades,
        the heritage registers and the orthophoto years are not sheets and keep
        the plain glass row. */
-    const sheetRows = CONFIG.panelGroups.find((group) => group.id === 'other-maps').layers;
-    assert.ok(sheetRows.length === 3, 'the Other maps section contains Denmark’s historical map sheets');
+    const sheetRows = CONFIG.panelGroups.find((group) => group.id === 'historical').layers;
+    assert.ok(sheetRows.length === 6, 'the Historical maps section contains Denmark’s six map sheets');
     RENDERED.forEach((id) => {
         const preview = dom.byId['danishRow_' + id].getAttribute('data-preview-layer');
         if (sheetRows.indexOf(id) !== -1) {
@@ -798,7 +797,7 @@ async function testMapModule() {
     });
     assert.strictEqual(sheetRows.filter((id) => RENDERED.indexOf(id) !== -1).length, sheetRows.length,
         'every configured Historical maps sheet really is rendered');
-    ok('the Other maps historical rows opt into the tile-photo background, and only they do');
+    ok('the Historical maps rows opt into the tile-photo background, and only they do');
 
     /* The removed panel furniture stays removed: no Base map rows, no
        spring-orthophoto dropdown, no Danish OSM row. The catalogue entries
@@ -1450,9 +1449,13 @@ function testWiring() {
         css.indexOf('#danishExpandIcon') !== -1,
         'the stylesheet covers dynamic and legacy Danish chevrons');
     assert.ok(css.indexOf('rgba(79,195,247,0.8)') !== -1 &&
-        css.indexOf('#4fc3f7') !== -1 &&
-        css.indexOf('rgba(79,195,247,0.3)') !== -1,
-        'the stylesheet uses the LiDAR blue palette and rail');
+        css.indexOf('#4fc3f7') !== -1,
+        'the stylesheet keeps the LiDAR blue palette');
+    /* The decorative blue left rail on the Danish sublayer groups was removed
+       on purpose (it is not part of the LiDAR rows or of the switches); its
+       translucent colour must not come back with the palette. */
+    assert.ok(css.indexOf('rgba(79,195,247,0.3)') === -1,
+        'the stylesheet no longer paints the removed blue rail');
     const reducedBlocks = css.match(/@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*?\n\}/g) || [];
     const reduced = reducedBlocks.find((block) => block.indexOf('.danish-group-chevron') !== -1) || '';
     assert.ok(reduced.indexOf('.danish-group-chevron') !== -1 &&

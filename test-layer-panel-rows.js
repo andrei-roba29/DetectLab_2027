@@ -267,13 +267,13 @@ const danishConfig = sandboxWindow.DANISH_LAYERS_CONFIG;
 assert(danishConfig && typeof danishConfig.byId === 'function',
     'the Danish config (loaded before the registry) describes the sheets');
 const danishSheets = danishConfig.panelGroups
-    .find(group => group.id === 'other-maps').layers
+    .find(group => group.id === 'historical').layers
     .map(id => 'danish.' + id);
-assert.strictEqual(danishSheets.length, 3, 'Denmark historical sources are filed once under Other maps');
+assert.strictEqual(danishSheets.length, 6, 'Denmark’s six historical sources are filed once under Historical maps');
 danishSheets.forEach(id => {
     const def = sandboxWindow.DetectLabLayers.get(id);
     assert(def, 'the registry mirrors the Danish sheet ' + id);
-    assert.strictEqual(def.panelGroup, 'other-maps', id + ' is filed under Other maps');
+    assert.strictEqual(def.panelGroup, 'historical', id + ' is filed under Historical maps');
     assert(api.isHistoricalSheet(def), id + ' is a map sheet, so its row gets a photo');
     /* The mirror carries no bounding box, and the country-wide one would
      * centre in the Kattegat: the anchor table names a town of the series. */
@@ -422,7 +422,10 @@ console.log('  ✓ previews load only for visible rows, once, and fail soft');
 
 /* ── 6. Wiring: cache-busting, precache, shell version ─────────────────── */
 const TAG = '20261118-historical-row-tiles';
-const STYLES_TAG = '20261118-leaf-switch-only';
+/* css/styles.css is re-tagged by every release that touches it, so pin the
+ * live tag instead of a copy: the copy went stale twice while this suite was
+ * red for an unrelated reason, and a stale copy says nothing about the page. */
+const STYLES_TAG = (html.match(/href="css\/styles\.css\?v=([^"]+)"/) || [])[1];
 assert(html.includes('js/layer-panel-rows.js?v=' + TAG), 'index.html loads the row chrome, versioned');
 assert(sw.includes("'js/layer-panel-rows.js?v=" + TAG + "'"), 'sw.js precaches the row chrome');
 const stylesUrl = (html.match(/href="(css\/styles\.css\?v=[^"]+)"/) || [])[1];

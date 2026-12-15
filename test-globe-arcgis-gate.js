@@ -21,7 +21,9 @@ console.log('[Test] Lazy ArcGIS country gate...');
 
 // Page and service-worker wiring: adapter before the public gate, no eager CDN.
 const adapterUrl = 'js/globe-arcgis-gate.js?v=20261013-handoff-zoom';
-const pickerUrl = 'js/globe-country-picker.js?v=20261017-outline-zoom-settle';
+// The gate is re-tagged by every release that touches it: take the live URL.
+const pickerUrl = (html.match(/src="(js\/globe-country-picker\.js\?v=[^"]+)"/) || [])[1];
+assert(pickerUrl, 'index.html references the country gate');
 const cssUrl = 'css/globe-country-picker.css?v=20261021-gate-safe-area';
 const translationsMatch = html.match(/src="(js\/translations\.js\?v=[^"]+)"/);
 assert(translationsMatch, 'index.html references the translations script');

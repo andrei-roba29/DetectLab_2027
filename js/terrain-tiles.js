@@ -98,9 +98,13 @@
             protocol: 'gem15',
             load: (coords) => window.terrainGlobal.gemTile(coords)
         };
+        // The 3D view's own provider, when it is not one of the entries above
+        // already (Mapterhorn is the default there and here) or when its tiles
+        // were overridden.
         if (
             !configured.missingKey &&
-            (!['aws-terrarium', 'maptiler'].includes(configured.provider) || cfg.tiles?.length)
+            (cfg.tiles?.length ||
+                (!result[configured.provider] && !['aws-terrarium', 'maptiler'].includes(configured.provider)))
         )
             result.configured = configured;
         return result;

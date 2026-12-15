@@ -153,7 +153,9 @@
         contextLost: false,              /* GPU context reclaimed by the system  */
         resumeWatched: false,            /* visibilitychange/pageshow wired once */
         lastError: '',                   /* exact message, for the user to quote */
-        probe: null                      /* memoised webglProbe() result         */
+        probe: null,                     /* memoised webglProbe() result         */
+        dem: null,                       /* the DEM provider this session uses   */
+        deckMoves: 0                     /* moveLayer calls of the last sync     */
     };
 
     function isMobile() {
@@ -2210,7 +2212,82 @@
      *  A registry base layer is only added when the mirror saw no basemap at
      *  all (e.g. the 2D map is still booting).
      * ═══════════════════════════════════════════════════════════════════════ */
-    function terrainSource() { return REGISTRY.terrainSource(); }
+    /* The DEM this session draws with: the configured provider, or the
+     * fallback when that one cannot be reached (resolveTerrain, on open). */
+    function terrainSource() { return state.dem || REGISTRY.terrainSource(); }
+
+    /**
+     * Which DEM provider to open with.
+     *
+     * Mapterhorn (the default) is a SPARSE pyramid: tiles it does not have
+     * answer 404, which is normal — MapLibre stands in with the parent tile.
+     * A host that cannot be reached at all is different: every request fails,
+     * the DEM never loads and the map stays flat for good. One probe of the
+     * provider's z0 tile tells the two apart before the style is built; a
+     * network failure (or a 5xx / 401 / 403) switches the session to
+     * config.terrain.fallback. The probe runs while the SDK downloads.
+     */
+    function resolveTerrain() {
+        var ts = REGISTRY.terrainSource();
+        state.dem = ts;
+        var cfg = REGISTRY.config().terrain || {};
+        var name = cfg.fallback;
+        var providers = REGISTRY.TERRAIN_PROVIDERS || {};
+        var preset = name && name !== ts.provider ? providers[name] : null;
+        if (!ts.tiles.length || ts.missingKey || !preset || preset.requiresKey) return Promise.resolve(ts);
+        return probeDem(ts.tiles[0]).then(function (reachable) {
+            if (reachable) return ts;
+            var key = cfg.key || cfg.maptilerKey || '';
+            var tiles = (preset.tiles || []).map(function (template) {
+                return String(template).replace(/\{key\}/g, encodeURIComponent(key));
+            });
+            if (!tiles.length) return ts;
+            state.dem = {
+                id: ts.id,
+                provider: name,
+                label: preset.label,
+                tiles: tiles,
+                encoding: preset.encoding,
+                tileSize: preset.tileSize,
+                minzoom: preset.minzoom,
+                maxzoom: preset.maxzoom,
+                attribution: preset.attribution || '',
+                requiresKey: null,
+                missingKey: false
+            };
+            pushError('terrain provider ' + ts.provider + ' is unreachable — using ' + name);
+            return state.dem;
+        });
+    }
+
+    /** Can the DEM host be reached at all? (404 is an answer: see resolveTerrain.) */
+    function probeDem(template) {
+        var doFetch = (root && typeof root.fetch === 'function' ? root.fetch : null) ||
+            (typeof fetch === 'function' ? fetch : null);
+        var url = String(template || '').replace(/\{z\}/g, '0').replace(/\{x\}/g, '0').replace(/\{y\}/g, '0');
+        if (!doFetch || !/^https?:\/\//.test(url)) return Promise.resolve(true);
+        var controller = typeof AbortController === 'function' ? new AbortController() : null;
+        var timer = root.setTimeout(function () { if (controller) controller.abort(); }, 6000);
+        var done = function (ok) { root.clearTimeout(timer); return ok; };
+        try {
+            return doFetch.call(root, url, {
+                signal: controller ? controller.signal : undefined,
+                credentials: 'omit'
+            }).then(function (response) {
+                /* Only the status is wanted: do not pull the tile's body. */
+                try { if (response.body && typeof response.body.cancel === 'function') response.body.cancel(); } catch (e) { /* ignore */ }
+                var status = Number(response.status) || 0;
+                return done(status < 500 && status !== 401 && status !== 403);
+            }, function () { return done(false); });
+        } catch (e) {
+            return Promise.resolve(done(false));
+        }
+    }
+
+    /* The hillshade layer's own DEM source (see buildStyle): same tiles as the
+     * terrain's, a separate id so MapLibre does not have to serve one pyramid
+     * to two consumers with different tile sizes. */
+    var HILLSHADE_DEM_ID = 'detectlab-dem-shade';
 
     /** A #rrggbb colour with an alpha channel, as an rgba() string MapLibre
      * parses identically everywhere (8-digit hex is not accepted by every
@@ -2239,9 +2316,15 @@
             layers: [{ id: 'm3d-background', type: 'background', paint: { 'background-color': '#0a1526' } }]
         };
 
-        /* DEM — one source, used by the terrain AND the hillshade */
+        /* DEM — the terrain and the hillshade read the same tiles from TWO
+         * sources. MapLibre 6.22 warns when one raster-dem source feeds both
+         * ("Please consider using two separate sources to improve rendering
+         * quality"): the terrain takes the source over (it resizes it for its
+         * own render targets), which is not the pyramid the hillshade layer
+         * wants to shade. The URLs are identical, so the second source is
+         * served from the browser's HTTP cache. */
         if (ts.tiles.length && !ts.missingKey) {
-            style.sources[ts.id] = {
+            var demSource = {
                 type: 'raster-dem',
                 tiles: ts.tiles,
                 tileSize: ts.tileSize || 256,
@@ -2250,6 +2333,8 @@
                 maxzoom: isMobile() ? Math.min(ts.maxzoom, cfg.perf.mobileMaxTerrainZoom) : ts.maxzoom,
                 attribution: ts.attribution || ''
             };
+            style.sources[ts.id] = demSource;
+            style.sources[HILLSHADE_DEM_ID] = Object.assign({}, demSource);
             style.terrain = { source: ts.id, exaggeration: state.exaggeration };
         }
 
@@ -2280,7 +2365,7 @@
             style.layers.push({
                 id: 'm3d-hillshade',
                 type: 'hillshade',
-                source: ts.id,
+                source: HILLSHADE_DEM_ID,
                 paint: {
                     'hillshade-exaggeration': cfg.hillshade.exaggeration || 1,
                     'hillshade-shadow-color': hillshadeColor('#2b2b33', hsOpacity),
@@ -4039,6 +4124,7 @@
         Object.keys(style.sources || {}).filter(function (id) {
             return id.indexOf('m3d-heritage-source-') === 0 && !sources[id];
         }).forEach(function (id) { map.removeSource(id); });
+        var order = [];
         groups.forEach(function (group) {
             group.layers.forEach(function (layer) {
                 if (!map.getSource(layer.source)) map.addSource(layer.source, layer.sourceSpec);
@@ -4050,14 +4136,21 @@
                     if (layer.maxzoom != null) spec.maxzoom = layer.maxzoom;
                     map.addLayer(spec);
                 } else {
+                    /* Both setters are no-ops in MapLibre when the value is
+                     * unchanged; the visibility is only written when it has to
+                     * change, so a steady-state sync touches nothing. */
                     map.setFilter(layer.id, layer.filter);
-                    map.setLayoutProperty(layer.id, 'visibility', 'visible');
+                    var visible = typeof map.getLayoutProperty !== 'function' ||
+                        map.getLayoutProperty(layer.id, 'visibility') === 'visible';
+                    if (!visible) map.setLayoutProperty(layer.id, 'visibility', 'visible');
                 }
-                // applyDeck orders the normal 2D mirror first. Heritage sits
-                // above it, but inside the SAME pitched MapLibre terrain canvas.
-                map.moveLayer(layer.id);
+                order.push(layer.id);
             });
         });
+        // applyDeck orders the normal 2D mirror first. Heritage sits above it,
+        // but inside the SAME pitched MapLibre terrain canvas — and only the
+        // layers that are not already there are moved (see restack).
+        restack(order, true);
         return groups;
     }
 
@@ -4199,7 +4292,7 @@
         });
     }
 
-    /** Deterministic stacking: bottom → top, re-asserted with beforeId. */
+    /** Deterministic stacking: bottom → top, asserted with the fewest moves. */
     /* ═══════════════════════════════════════════════════════════════════════
      *  THE DISC, DRAWN — so “where does the LiDAR end, and why?” is answerable
      * -----------------------------------------------------------------------
@@ -4248,6 +4341,60 @@
         } catch (e) { /* a broken outline never blocks the deck */ }
     }
 
+    /* ═══════════════════════════════════════════════════════════════════════
+     *  RESTACKING — moveLayer only when the order really differs
+     * -----------------------------------------------------------------------
+     *  MapLibre's moveLayer() marks the style changed even when the layer is
+     *  already where it is asked to go, and EVERY style change makes the
+     *  terrain handler drop all draped tiles (Map._handleTerrainDataEvent →
+     *  releaseAllRTT). Re-asserting the whole order on every sync therefore
+     *  released the relief textures on every pan, rotate and panel click: the
+     *  flicker.
+     *
+     *  restack() compares the wanted order (bottom → top) with the style's own
+     *  (map.getLayersOrder()) and moves only the layers that are out of place
+     *  — none at all in the steady state. Returns the number of moves.
+     *
+     *  toTop: the group must also sit above every other layer in the style
+     *  (Global Heritage). Otherwise only the relative order of `order` is
+     *  constrained, and layers that are not in it keep their place.
+     * ═══════════════════════════════════════════════════════════════════════ */
+    function restack(order, toTop) {
+        if (!map || !order || !order.length) return 0;
+        var live = order.filter(function (id) { return !!map.getLayer(id); });
+        if (!live.length) return 0;
+        var current = typeof map.getLayersOrder === 'function' ? map.getLayersOrder() : null;
+        if (!current) {
+            /* An SDK without getLayersOrder (or a test double): the old way. */
+            for (var i = live.length - 1; i >= 0; i -= 1) {
+                var above = i === live.length - 1 ? null : live[i + 1];
+                try { map.moveLayer(live[i], above || undefined); } catch (e) { /* ignore */ }
+            }
+            return live.length;
+        }
+        var inOrder = {};
+        live.forEach(function (id) { inOrder[id] = true; });
+        /* What the order is now: every layer for a toTop group, else only the
+         * wanted ones. Kept in step with each move, so a layer that an earlier
+         * move already put in place is not moved again. */
+        var sim = toTop ? current.slice() : current.filter(function (id) { return inOrder[id]; });
+        var moves = 0;
+        for (var j = live.length - 1; j >= 0; j -= 1) {
+            var id = live[j];
+            var at = sim.indexOf(id);
+            var inPlace = j === live.length - 1
+                ? at === sim.length - 1
+                : (at >= 0 && at < sim.length - 1 && sim[at + 1] === live[j + 1]);
+            if (inPlace) continue;
+            var before = j === live.length - 1 ? undefined : live[j + 1];
+            try { map.moveLayer(id, before); } catch (e) { continue; }
+            moves += 1;
+            if (at >= 0) sim.splice(at, 1);
+            sim.splice(before ? sim.indexOf(before) : sim.length, 0, id);
+        }
+        return moves;
+    }
+
     function applyDeck(p) {
         if (!map) return;
         refreshFocusOutline();
@@ -4274,10 +4421,27 @@
             p.baseEntryId
         );
 
-        for (var i = order.length - 1; i >= 0; i -= 1) {
-            var above = i === order.length - 1 ? null : order[i + 1];
-            try { map.moveLayer(order[i], above || undefined); } catch (e) { /* ignore */ }
+        /* The live lighting layers (js/map3d-live-lighting.js) take the slot
+         * the 2D lighting overlays have there: above everything the terrain
+         * tools draw (pane z ≤ 400), below historical sheets, markers and
+         * labels. They are added once, so from then on this is a fixed part
+         * of the wanted order. */
+        if (liveLighting) {
+            var lighting = liveLighting.ids().filter(function (id) { return !!map.getLayer(id); });
+            if (lighting.length) {
+                var slot = order.length;
+                for (var e = 0; e < entries.length; e += 1) {
+                    if (entries[e].z > 400) {
+                        var first = (entries[e].layerIds || [entries[e].id])[0];
+                        var found = order.indexOf(first);
+                        if (found >= 0) { slot = found; break; }
+                    }
+                }
+                order.splice.apply(order, [slot, 0].concat(lighting));
+            }
         }
+
+        state.deckMoves = restack(order);
         state.deckOrder = order;
         if (root.DetectLabVisualization) root.DetectLabVisualization.style3D(map, entries, p.cfg);
         /* The focus outline is not a deck entry, so the re-stack above
@@ -4286,7 +4450,12 @@
          * where the dashed ring that says “your LiDAR disc is here” could
          * never be seen. An annotation belongs on top of the map it
          * annotates. */
-        try { if (map.getLayer(FOCUS_LINE)) map.moveLayer(FOCUS_LINE); } catch (e) { /* ignore */ }
+        try {
+            if (map.getLayer(FOCUS_LINE)) {
+                var now = typeof map.getLayersOrder === 'function' ? map.getLayersOrder() : null;
+                if (!now || now[now.length - 1] !== FOCUS_LINE) map.moveLayer(FOCUS_LINE);
+            }
+        } catch (e) { /* ignore */ }
     }
 
     /* Layers that never load a single tile almost always mean “no CORS”. */
@@ -4507,7 +4676,8 @@
             return Promise.resolve(reportNoWebgl(probe));
         }
 
-        return loadMapLibre().then(function (maplibre) {
+        return Promise.all([loadMapLibre(), resolveTerrain()]).then(function (loaded) {
+            var maplibre = loaded[0];
             // Entitlement may change while the SDK or LiDAR gate is pending.
             if (!hasPremiumAccess()) {
                 syncPremiumAccess();
@@ -4633,13 +4803,15 @@
                 }
                 runSync('initial');
                 startPanelWatcher();
+                announce3dReady();
             }
             map.on('styledata', function () { if (!state.firstSyncDone) { state.firstSyncDone = true; firstSync(); } });
             map.on('load', firstSync);
             map.on('idle', function () { if (generation === openGeneration) hideVeil(); });
-            map.on('moveend', function () {
-                scheduleSync();
-            });
+            /* No sync on moveend. The deck mirrors the 2D map, not the 3D
+             * camera, so a camera move changes nothing in it — and a sync pass
+             * used to re-assert the whole layer order, which made MapLibre drop
+             * every draped tile (see restack). */
             map.on('sourcedata', function (event) {
                 if (event.sourceId && event.isSourceLoaded) state.loadedSources[event.sourceId] = true;
             });
@@ -4761,9 +4933,11 @@
         state.failed = false;
         state.safeMode = false;
         state.contextLost = false;
+        state.dem = null;
         stopPanelWatcher();
         state.healthTimers.forEach(function (timer) { root.clearTimeout(timer); });
         state.healthTimers = [];
+        clearLighting();
         if (map) {
             cameraTo2D();
             try { map.remove(); } catch (e) { /* ignore */ }
@@ -4799,10 +4973,19 @@
 
     /** Best-effort notice that the 3D view closed (see close()). */
     function announce3dClosed() {
+        announce('detectlab:3d-closed');
+    }
+
+    /** Best-effort notice that the deck is up and can take live layers. */
+    function announce3dReady() {
+        announce('detectlab:3d-ready');
+    }
+
+    function announce(name) {
         try {
             var Ctor = root.CustomEvent || (typeof CustomEvent === 'function' ? CustomEvent : null);
             if (!Ctor || typeof root.dispatchEvent !== 'function') return;
-            root.dispatchEvent(new Ctor('detectlab:3d-closed', { detail: {} }));
+            root.dispatchEvent(new Ctor(name, { detail: {} }));
         } catch (e) { /* a missing CustomEvent never blocks the 2D map */ }
     }
 
@@ -4923,7 +5106,15 @@
             present = typeof map.getSource === 'function' ? !!map.getSource(ts.id) : false;
         } catch (e) { present = false; }
         if (!present) return;                     /* no DEM in this style: nothing to exaggerate */
-        try { map.setTerrain({ source: ts.id, exaggeration: state.exaggeration }); } catch (e) { /* style not loaded yet */ }
+        try {
+            /* Already that terrain: setTerrain() is skipped. MapLibre builds a
+             * NEW Terrain and a NEW render-to-texture on every call (and drops
+             * every draped tile), so it is only called when the source or the
+             * exaggeration really differs from what the map already has. */
+            var current = typeof map.getTerrain === 'function' ? map.getTerrain() : null;
+            if (current && current.source === ts.id && current.exaggeration === state.exaggeration) return;
+            map.setTerrain({ source: ts.id, exaggeration: state.exaggeration });
+        } catch (e) { /* style not loaded yet */ }
     }
 
     function scheduleExaggeration() {
@@ -4947,10 +5138,94 @@
         return v;
     }
 
+    /* ═══════════════════════════════════════════════════════════════════════
+     *  LIVE LIGHTING — Matcap / Phong / terrain shadows as GL layers
+     * -----------------------------------------------------------------------
+     *  js/visualization-modes.js asks for a lighting snapshot; the three
+     *  effects are custom layers on the terrain map (js/map3d-live-lighting.js)
+     *  that read the DEM tiles themselves and shade per fragment. A parameter
+     *  change is a uniform write and a repaint; a camera move changes nothing
+     *  in the layer list. That is what replaced the canvas overlays mirrored
+     *  into 3D, which were rebuilt on every rotate / pitch and re-stacked the
+     *  whole deck with them.
+     * ═══════════════════════════════════════════════════════════════════════ */
+    var liveLighting = null;
+    var liveLightingFailed = false;
+
+    /** The DEM the live layers read: the provider the terrain itself uses. */
+    function liveDem() {
+        var ts = terrainSource();
+        if (!ts || !ts.tiles || !ts.tiles.length || ts.missingKey) return null;
+        /* The layers decode Terrarium / Mapbox Terrain-RGB images; a LERC or
+         * protocol-backed DEM has no image tiles for them to read. */
+        if (ts.encoding !== 'terrarium' && ts.encoding !== 'mapbox') return null;
+        return {
+            template: ts.tiles[0],
+            encoding: ts.encoding,
+            tileSize: ts.tileSize || 256,
+            minzoom: ts.minzoom || 0,
+            maxzoom: ts.maxzoom
+        };
+    }
+
+    /**
+     * Apply a lighting snapshot (js/visualization-modes.js → lighting3D()).
+     * Returns false only when the layers should exist and could not be drawn;
+     * a view that is still opening is not a failure.
+     */
+    function applyLighting(snapshot) {
+        if (!map || !state.open) return true;
+        var api = root.DetectLabLiveLighting;
+        if (!api || typeof api.create !== 'function') return false;
+        if (liveLightingFailed) return false;
+        var fresh = false;
+        if (!liveLighting) {
+            var dem = liveDem();
+            if (!dem) {
+                liveLightingFailed = true;
+                return false;
+            }
+            try {
+                liveLighting = api.create(MAPLIBRE || root.maplibregl, map, {
+                    dem: dem,
+                    imagesBase: 'images/terrain/',
+                    maxTextures: isMobile() ? 32 : 96,
+                    maxTiles: isMobile() ? 24 : 48,
+                    farField: !isMobile()
+                });
+                fresh = true;
+            } catch (e) {
+                liveLightingFailed = true;
+                pushError('live lighting: ' + String((e && e.message) || e));
+                return false;
+            }
+        }
+        try {
+            liveLighting.apply(snapshot);
+        } catch (e) {
+            pushError('live lighting: ' + String((e && e.message) || e));
+            return false;
+        }
+        /* The layers are added on top of the style; one pass puts them in
+         * their slot of the deck, and nothing else moves (see restack). */
+        if (fresh) runSync('lighting');
+        return true;
+    }
+
+    function clearLighting() {
+        if (liveLighting) {
+            try { liveLighting.dispose(); } catch (e) { /* the map is going away */ }
+            liveLighting = null;
+        }
+        liveLightingFailed = false;
+    }
+
     function status() {
         return {
             open: state.open,
             exaggeration: state.exaggeration,
+            lighting: liveLighting ? liveLighting.stats() : null,
+            deckMoves: state.deckMoves || 0,
             /* Mobile diagnostics — what the device was asked for and whether
              * it had to fall back. Surfaced by /api/map3d/status and quoted by
              * the support report. */
@@ -5114,6 +5389,9 @@
         getMap: function () { return map; },
         getEngine: function () { return state.engine; },
         syncLayers: syncLayers,
+        /* Live GL lighting (js/map3d-live-lighting.js), driven by
+         * js/visualization-modes.js. */
+        applyLighting: applyLighting,
         refreshTiles: refreshTiles,
         setExaggeration: setExaggeration,
         getExaggeration: function () { return state.exaggeration; },
@@ -5134,6 +5412,7 @@
         _deviceProfile: deviceProfile,
         getLastError: function () { return state.lastError || ''; },
         _deckOrder: computeDeckOrder,
+        _restack: function (order, toTop) { return restack(order, toTop); },
         _mirror: function () { collectMirror(); return state.mirror; },
         _planTileRefresh: planTileRefresh,
         _fetchTile: fetchTile,

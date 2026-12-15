@@ -6,13 +6,15 @@
  *   MapLibre's `coveringTiles()` returns the tiles of the current view sorted
  *   by `distanceSq`, and `TileManager._updateRetainedTiles()` calls `_addTile`
  *   for each of them in that exact order — so that sort IS the network order.
- *   In the vendored 5.24.0 build the key compared the map centre in
- *   *nominal-zoom* tile units with a tile's own x/y at *its* zoom. Flat maps
- *   use one zoom level, so the comparison was harmless; a pitched or terrain
- *   view mixes zoom levels (z12 at the horizon, z18 under the camera), so every
- *   coarser tile got a meaningless distance and the load order depended on the
- *   location on Earth. That is the "the tiles that load first are in the
- *   distance / not in the point of view" report.
+ *   The key compares the map centre in *nominal-zoom* tile units with a
+ *   tile's own x/y at *its* zoom. Flat maps use one zoom level, so the
+ *   comparison is harmless; a pitched or terrain view mixes zoom levels (z12
+ *   at the horizon, z18 under the camera), so every coarser tile gets a
+ *   meaningless distance and the load order depends on the location on Earth.
+ *   That is the "the tiles that load first are in the distance / not in the
+ *   point of view" report. DetectLab has patched the vendored SDK since
+ *   5.24.0; the patch is re-applied on every rebuild by
+ *   tools/build-maplibre.mjs, and 6.22.0 still needs it (#8494 is open).
  *
  * What is checked
  *   1. The vendored bundle carries the fix (upstream maplibre/maplibre-gl-js
@@ -20,37 +22,63 @@
  *      of two before the distance is taken.
  *   2. The *shipped minified expression* — extracted from js/maplibre-gl.js,
  *      not a copy — ranks a near z17 tile before a far z13 one, while the old
- *      expression ranked them the other way round.
+ *      expression ranked them the other way round. The minifier renames its
+ *      locals on every release, so the names are read from the bundle.
  *   3. On a deterministic mixed-zoom set the shipped expression is monotonic
  *      in the true distance from the map centre (measured in one grid).
  *   4. The cache-busting tag and the shell cache point at the patched file, so
  *      an installed PWA picks it up instead of the bundle it cached before.
+ *   5. tools/build-maplibre.mjs re-applies the patch, so re-vendoring a newer
+ *      SDK cannot silently drop it.
  * ========================================================================== */
 const assert = require('assert');
 const fs = require('fs');
+const vm = require('vm');
 
 const sdk = fs.readFileSync('js/maplibre-gl.js', 'utf8');
 const registry = fs.readFileSync('js/layer-registry.js', 'utf8');
 const sw = fs.readFileSync('sw.js', 'utf8');
+const buildScript = fs.readFileSync('tools/build-maplibre.mjs', 'utf8');
 
-const TAG = '20261019-tile-order';
+const TAG = '20261215-live-lighting';
+
+/* The shipped key, with the minifier's own names captured:
+ *   distanceSq: sqrLen([centre[0] - (x + .5) * 2^(nominalZ - tile.zoom),
+ *                        centre[1] - (y + .5) * 2^(nominalZ - tile.zoom)])  */
+const SHIPPED = /distanceSq:([$\w]+)\(\[([$\w]+)\[0\]-\(([$\w]+)\+\.5\)\*Math\.pow\(2,([$\w]+)-([$\w]+)\.zoom\),([$\w]+)\[1\]-\(([$\w]+)\+\.5\)\*Math\.pow\(2,\4-\5\.zoom\)\]\)/;
 
 /* ── 1. the patch is present, and the old key is gone ─────────────────────── */
 {
     assert(sdk.includes('DetectLab: coveringTiles nearest-first (upstream #8494)'),
         'the vendored SDK carries the documented coveringTiles patch');
-    assert(sdk.includes('distanceSq:t.as([m[0]-(f+.5)*Math.pow(2,d-_.zoom),m[1]-(x+.5)*Math.pow(2,d-_.zoom)])'),
-        'the distance is taken between scaled tile centres');
-    assert(!sdk.includes('distanceSq:t.as([m[0]-.5-f,m[1]-.5-x])'),
+    assert(SHIPPED.test(sdk), 'the distance is taken between scaled tile centres');
+    assert(!/\[[$\w]+\[0\]-\.5-[$\w]+,[$\w]+\[1\]-\.5-[$\w]+\]/.test(sdk),
         'the mixed-zoom distance (a tile\'s own x/y against a nominal-zoom centre) is gone');
     assert.strictEqual((sdk.match(/distanceSq:/g) || []).length, 1,
         'there is exactly one coveringTiles sort key in the bundle');
     /* The bundle must still load after the edit (and stay the version the
-     * registry/notes were written against). */
-    const sdkModule = require('./js/maplibre-gl.js');
-    assert.strictEqual(sdkModule.getVersion(), '5.24.0',
+     * registry/notes were written against). 6.x is an ES module bundled into
+     * a classic script that defines `maplibregl`, and its footer reads
+     * `document`, so it is evaluated in a sandbox with the few DOM globals the
+     * SDK touches while loading. */
+    const element = () => ({ style: {}, setAttribute() {}, appendChild() {},
+        getContext: () => null, classList: { add() {}, remove() {}, contains: () => false } });
+    const sandbox = { console, setTimeout, clearTimeout, setInterval, clearInterval, queueMicrotask,
+        TextDecoder, TextEncoder, URL, Blob, performance, navigator: { userAgent: 'node' },
+        location: { href: 'http://localhost/' },
+        document: { currentScript: null, documentElement: element(), head: element(), body: element(),
+            createElement: element, addEventListener() {}, removeEventListener() {},
+            querySelector: () => null, getElementsByTagName: () => [] } };
+    sandbox.window = sandbox; sandbox.self = sandbox; sandbox.globalThis = sandbox;
+    vm.createContext(sandbox);
+    vm.runInContext(sdk, sandbox, { filename: 'js/maplibre-gl.js' });
+    const sdkModule = sandbox.maplibregl;
+    assert(sdkModule, 'the patched bundle evaluates and defines maplibregl');
+    assert.strictEqual(sdkModule.getVersion(), '6.22.0',
         'the patched bundle loads and reports the vendored version');
-    console.log('  ✓ the vendored MapLibre carries the coveringTiles ordering fix');
+    assert.strictEqual(typeof sdkModule.createTileMesh, 'function',
+        'the SDK exports createTileMesh, which the live lighting layers build their meshes with');
+    console.log('  ✓ the vendored MapLibre 6.22.0 carries the coveringTiles ordering fix');
 }
 
 /* ── 2. execute the shipped expression, not a re-implementation ───────────── */
@@ -59,15 +87,20 @@ const start = sdk.indexOf(marker);
 const end = sdk.indexOf(',tileDistanceToCamera', start);
 assert(start !== -1 && end > start, 'the coveringTiles sort key is extractable');
 const expression = sdk.slice(start + marker.length, end);
+const shipped = SHIPPED.exec(sdk);
+assert(shipped && shipped[0] === marker + expression,
+    'the extracted key is exactly the scaled-centre expression the patch wrote');
 /* The bundle's locals, named as they are in the minified function:
- *   m = centre point in NOMINAL-zoom tile units
- *   f = tile x, x = tile y (both at the tile's own zoom)
- *   d = nominal zoom, _ = the stack entry ({zoom})
- *   t.as = vec2.sqrLen                                                  */
-const distanceSq = new Function('m', 'f', 'x', 'd', '_', 't', 'return ' + expression);
+ *   centre   = centre point in NOMINAL-zoom tile units
+ *   tileX/Y  = the tile's x/y at its own zoom
+ *   nominal  = nominal zoom, stack = the stack entry ({zoom})
+ *   sqrLen   = vec2.sqrLen                                              */
+const [, sqrLen, centre, tileX, nominal, stack, , tileY] = shipped;
+const distanceSq = new Function(centre, stack, nominal, sqrLen,
+    'const ' + tileX + ' = ' + stack + '.x, ' + tileY + ' = ' + stack + '.y; return ' + expression + ';');
 const t = { as: (pair) => pair[0] * pair[0] + pair[1] * pair[1] };
 const key = (tile, nominalZ, centre) =>
-    distanceSq(centre, tile.x, tile.y, nominalZ, { zoom: tile.z }, t);
+    distanceSq(centre, { x: tile.x, y: tile.y, zoom: tile.z }, nominalZ, t.as);
 
 /* The old key, for the comparison: centre in nominal units against the tile's
  * raw x/y at its own zoom. */
@@ -131,9 +164,20 @@ console.log('  ✓ near z17 is requested before far z13 (the old key did the opp
     assert(sw.includes("'js/maplibre-gl.js?v=" + TAG + "'"),
         'the service worker pre-caches the patched SDK under the new tag');
     const cacheVersion = Number((sw.match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1] || 0);
-    assert(cacheVersion >= 228,
+    assert(sw.includes("'js/maplibre-gl-worker.js'"),
+        'the service worker pre-caches the worker module the SDK now ships separately');
+    assert(cacheVersion >= 463,
         'the app-shell cache is bumped so an installed PWA replaces the old bundle (found v' + cacheVersion + ')');
     console.log('  ✓ the SDK is cache-busted for the web and for installed PWAs');
+}
+
+/* ── 5. a rebuild cannot drop the patch ───────────────────────────────────── */
+{
+    assert(/function patchCoveringTiles\(/.test(buildScript) && buildScript.includes('#8494'),
+        'tools/build-maplibre.mjs re-applies the coveringTiles patch on every rebuild');
+    assert(/patchCoveringTiles\(join\(root, 'js', 'maplibre-gl\.js'\)\)/.test(buildScript),
+        'the build patches the SDK bundle it has just written');
+    console.log('  ✓ re-vendoring the SDK re-applies the patch (and fails loudly if upstream changes the key)');
 }
 
 console.log('\n✅ test-map3d-tile-order.js passed: MapLibre requests the tiles under the camera first.');

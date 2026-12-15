@@ -46,6 +46,7 @@ async function testCountryRace() {
         document: { body: { classList: { add: noop } }, addEventListener: noop },
         refreshToggle: noop, queueAnchorSync: noop, showVeil: noop, t: x => x,
         webglProbe: () => ({ webgl2: true }), loadMapLibre: () => sdk,
+        resolveTerrain: () => Promise.resolve({}),
         registerProtocols: noop, REGISTRY: { config: () => ({}) },
         focusCamera: x => x, cameraFrom2D: noop, deviceProfile: () => ({}),
         buildMapOptions: noop, watchContextLoss: noop, watchResume: noop, settleOpeningView: noop, refreshBarCopy: noop, root: { setTimeout: () => 1 },
@@ -95,8 +96,8 @@ function testOpeningSettle() {
     frames[0]();
     assert.strictEqual(calls.length, 6, 'replacement map is not touched');
     assert(source.includes('settleOpeningView(map, generation);'));
-    assert(fs.readFileSync('index.html', 'utf8').includes('js/map3d-terrain.js?v=20261106-hist-shift-3d'));
-    assert(fs.readFileSync('sw.js', 'utf8').includes('js/map3d-terrain.js?v=20261106-hist-shift-3d'));
+    assert(fs.readFileSync('index.html', 'utf8').includes('js/map3d-terrain.js?v=20261215-live-lighting'));
+    assert(fs.readFileSync('sw.js', 'utf8').includes('js/map3d-terrain.js?v=20261215-live-lighting'));
 }
 (async () => {
     await testLoader(0);

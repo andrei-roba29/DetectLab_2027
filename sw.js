@@ -1065,7 +1065,14 @@
 // v454: remove Denmark-only blue left rails without changing LiDAR or switches.
 // v455: use the shared Heritage SVG expand chevron for Albanian sections.
 // v456: curated Romanian country-catalogue labels before the layer registry.
-const CACHE_NAME = 'detectlab-v461-terrain-composite';
+// v462: Denmark's three measuring-table sheets (Low 1901-1971, High 1842-1899,
+//   Prussian 1877-1920) are listed under Historical maps
+//   (js/danish-layers.config.js); installed PWAs must refetch that file.
+// v463: MapLibre GL JS 6.22 (js/maplibre-gl.js + js/maplibre-gl-worker.js),
+//   Mapterhorn as the default DEM, and live GL lighting on the 3D terrain
+//   (js/map3d-live-lighting.js). Re-tags the SDK, the registry, the viewer,
+//   the visualization modes and Global Heritage.
+const CACHE_NAME = 'detectlab-v463-live-lighting';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1145,14 +1152,14 @@ const PRECACHE_URLS = [
   'js/country-layer-ro.js?v=20261213-ro-country-titles',
   'css/heritage-popup.css?v=20261213-no-place-links',
   'js/heritage-popup.js?v=20261213-no-place-links',
-  'js/heritage-global.js?v=20261213-terrain-points',
+  'js/heritage-global.js?v=20261215-live-lighting',
   'js/heritage-legacy-hover.js?v=20261213-legacy-hover',
   'js/map-app.js?v=20261213-corona-availability',
   'js/vendor/pmtiles.js?v=4.4.0',
   'css/heritage-global.css?v=20261213-zoom-aligned',
   'js/globe-country-picker.js?v=20261213-heritage-geometry',
   'js/apm-next/apm-providers.js?v=20261123-dem-timeout',
-  'js/layer-registry.js?v=20261124-nl-ahn-3d',
+  'js/layer-registry.js?v=20261215-live-lighting',
   'js/apm-next/apm-pipeline.js?v=20261124-non-ro-no-uat',
   'js/archeo-potential.js?v=20261124-non-ro-no-uat',
   'js/apm-next/apm-i18n.js?v=20261123-dem-timeout',
@@ -1436,7 +1443,7 @@ const PRECACHE_URLS = [
   'images/terrain/matcap-normal-sphere.png', 'images/terrain/matcap-duotone-sphere.png',
   'js/terrain-global.js?v=1', 'js/vendor/geotiff.browser.js',
   'js/vendor/lerc-3.min.js?v=1', 'js/terrain-reference.js?v=1',
-  'js/terrain-kernels.js?v=3', 'js/terrain-options.js?v=3', 'js/terrain-tiles.js?v=4', 'js/visualization-modes.js?v=4', 'js/terrain-sheet.js?v=3',
+  'js/terrain-kernels.js?v=3', 'js/terrain-options.js?v=3', 'js/terrain-tiles.js?v=5', 'js/visualization-modes.js?v=5', 'js/terrain-sheet.js?v=3',
   'js/map-window-dock.js?v=20261101-robust-train',
   'js/rvt-panel.js?v=20261101-settings-opacity',
   'js/rvt-panel.js?v=20261101-desktop-3d-hint',
@@ -1505,9 +1512,10 @@ const PRECACHE_URLS = [
   'js/map3d-terrain.js?v=20261013-3d-mobile',
   'js/map3d-terrain.js?v=20261013-3d-mirror',
   'js/map3d-terrain.js',
-  'js/maplibre-gl.js?v=20261019-tile-order',
+  'js/maplibre-gl.js?v=20261215-live-lighting',
   'js/maplibre-gl.js',
-  'css/maplibre-gl.css?v=20261013-3d-terrain',
+  'js/maplibre-gl-worker.js',
+  'css/maplibre-gl.css?v=20261215-live-lighting',
   /* v248: the 2D/3D switch and the country “Exit view” pill stopped sharing
    * the same bottom-centre slot in the installed PWA (see the CACHE_NAME note
    * below). Re-tags the 3D skin, the country dock and its module. */
@@ -2325,7 +2333,8 @@ const PRECACHE_URLS = [
   // offset covers). See HISTORICAL_MAP_SHIFT.md §5.
   'js/hist-shift.js?v=20261106-hist-shift-3d',
   'js/map3d-mirror.js?v=20261106-hist-shift-3d',
-  'js/map3d-terrain.js?v=20261214-viz',
+  'js/map3d-live-lighting.js?v=1',
+  'js/map3d-terrain.js?v=20261215-live-lighting',
   // v422: Denmark's Heritage / Historical maps / Ortophoto sections start
   // open (three collapsed headers made the whole Dataforsyningen catalogue
   // look absent), the group ⓘ no longer throws on a strict `dataset`
@@ -2369,7 +2378,9 @@ const PRECACHE_URLS = [
   'js/map3d-mirror.js?v=20261214-terrain-stack',
   // v433: standalone catalogue LiDAR layers join the existing whole-layer /
   // 1 km focus picker, retaining their live per-sublayer settings.
-  'js/lidar-3d-focus.js?v=20261118-all-lidar-sublayers'
+  'js/lidar-3d-focus.js?v=20261118-all-lidar-sublayers',
+  // v462: the three measuring-table sheets are Historical maps.
+  'js/danish-layers.config.js?v=20261215-historical-sheets'
 ];
 
 // ── Domains that normally bypass the app-shell strategy ──
