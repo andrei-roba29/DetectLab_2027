@@ -422,7 +422,10 @@ console.log('  ✓ previews load only for visible rows, once, and fail soft');
 
 /* ── 6. Wiring: cache-busting, precache, shell version ─────────────────── */
 const TAG = '20261118-historical-row-tiles';
-const STYLES_TAG = '20261118-leaf-switch-only';
+/* css/styles.css is re-tagged by every release that touches it, so pin the
+ * live tag instead of a copy: the copy went stale twice while this suite was
+ * red for an unrelated reason, and a stale copy says nothing about the page. */
+const STYLES_TAG = (html.match(/href="css\/styles\.css\?v=([^"]+)"/) || [])[1];
 assert(html.includes('js/layer-panel-rows.js?v=' + TAG), 'index.html loads the row chrome, versioned');
 assert(sw.includes("'js/layer-panel-rows.js?v=" + TAG + "'"), 'sw.js precaches the row chrome');
 const stylesUrl = (html.match(/href="(css\/styles\.css\?v=[^"]+)"/) || [])[1];

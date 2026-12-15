@@ -3127,5 +3127,8 @@
         licence: CONFIG.licence
     };
 
+    var roLabels = root && root.DetectLabCountryLayerRo;
+    if (!roLabels && typeof require === 'function') roLabels = require('./country-layer-ro.js');
+    if (roLabels) roLabels.apply('FI', api);
     return api;
 }));

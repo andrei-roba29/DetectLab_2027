@@ -1588,6 +1588,13 @@
             seen[text] = true;
             list.push(text);
         });
+        var heritage = root.DetectLabHeritage;
+        if (heritage && heritage.snapshot3D) heritage.snapshot3D().forEach(function (group) {
+            if (group.layers.length && group.credit && !seen[group.credit]) {
+                seen[group.credit] = true;
+                list.push(group.credit);
+            }
+        });
         var terrain = terrainSource();
         if (terrain.attribution && !seen[terrain.attribution]) list.push(terrain.attribution);
         if (!list.length) { attribution.innerHTML = ''; return; }
@@ -4011,6 +4018,49 @@
         }
     }
 
+    // Global Heritage is a sibling MapLibre canvas, not a Leaflet layer: the
+    // Leaflet mirror cannot discover it. Re-create its *vector-tile layers* in
+    // this terrain map (not a flat image overlay) so the DEM molds their points
+    // and shapes exactly like every other terrain-draped MapLibre layer.
+    function syncGlobalHeritage() {
+        var heritage = root.DetectLabHeritage;
+        var groups = heritage && heritage.snapshot3D ? heritage.snapshot3D() : [];
+        var wanted = {}, sources = {};
+        groups.forEach(function (group) {
+            group.layers.forEach(function (layer) {
+                wanted[layer.id] = layer;
+                sources[layer.source] = layer.sourceSpec;
+            });
+        });
+        var style = map.getStyle();
+        (style.layers || []).filter(function (layer) {
+            return layer.id.indexOf('m3d-heritage-') === 0 && !wanted[layer.id];
+        }).forEach(function (layer) { map.removeLayer(layer.id); });
+        Object.keys(style.sources || {}).filter(function (id) {
+            return id.indexOf('m3d-heritage-source-') === 0 && !sources[id];
+        }).forEach(function (id) { map.removeSource(id); });
+        groups.forEach(function (group) {
+            group.layers.forEach(function (layer) {
+                if (!map.getSource(layer.source)) map.addSource(layer.source, layer.sourceSpec);
+                if (!map.getLayer(layer.id)) {
+                    var spec = {id:layer.id, source:layer.source, type:layer.type,
+                        'source-layer':layer['source-layer'], paint:layer.paint,
+                        layout:layer.layout, filter:layer.filter};
+                    if (layer.minzoom != null) spec.minzoom = layer.minzoom;
+                    if (layer.maxzoom != null) spec.maxzoom = layer.maxzoom;
+                    map.addLayer(spec);
+                } else {
+                    map.setFilter(layer.id, layer.filter);
+                    map.setLayoutProperty(layer.id, 'visibility', 'visible');
+                }
+                // applyDeck orders the normal 2D mirror first. Heritage sits
+                // above it, but inside the SAME pitched MapLibre terrain canvas.
+                map.moveLayer(layer.id);
+            });
+        });
+        return groups;
+    }
+
     function syncLayers() {
         if (!map || !state.open) return false;
         var ok = true;
@@ -4093,6 +4143,7 @@
         }
 
         try { applyDeck(p); } catch (e) { ok = false; pushError('deck order: ' + String((e && e.message) || e)); }
+        try { syncGlobalHeritage(); } catch (e) { ok = false; pushError('Heritage 3D: ' + String((e && e.message) || e)); }
         try {
             watchSourceHealth();
             syncAttribution();
@@ -4228,6 +4279,7 @@
             try { map.moveLayer(order[i], above || undefined); } catch (e) { /* ignore */ }
         }
         state.deckOrder = order;
+        if (root.DetectLabVisualization) root.DetectLabVisualization.style3D(map, entries, p.cfg);
         /* The focus outline is not a deck entry, so the re-stack above
          * leaves it wherever the layers it was once added over have since
          * been moved to — in practice underneath the opaque background,

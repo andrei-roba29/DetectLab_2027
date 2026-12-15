@@ -2791,9 +2791,11 @@
     CONFIG.title = function (layer, lang) {
         var t = (layer && layer.title) || {};
         var key = String(lang || '').toLowerCase().slice(0, 2);
-        if (key === 'da' && t.da) return t.da;
-        return t.en || t.da || layer.id;
+        return t[key] || t.en || t.da || layer.id;
     };
 
+    var roLabels = root && root.DetectLabCountryLayerRo;
+    if (!roLabels && typeof require === 'function') roLabels = require('./country-layer-ro.js');
+    if (roLabels) roLabels.apply('DK', CONFIG);
     return CONFIG;
 }));

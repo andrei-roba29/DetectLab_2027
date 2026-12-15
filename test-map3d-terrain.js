@@ -79,8 +79,8 @@ const mirrorSource = read('js/map3d-mirror.js');
 const skin = read('css/map3d-terrain.css');
 
 const TAG = '20261019-tile-order';              /* MapLibre itself (coveringTiles patch) */
-const TAG_3D = '20261118-asig-3d-wmts';       /* mirror (canvas tiles)          */
-const TAG_VIEWER = '20261106-hist-shift-3d'; /* viewer (js)                     */
+const TAG_3D = '20261214-terrain-stack';       /* mirror (canvas tiles)          */
+const TAG_VIEWER = '20261214-viz'; /* viewer (js)                     */
 const TAG_CSS = '20261102-report-lidar-window';  /* viewer skin (css)              */
 const TAG_FOCUS = '20261118-all-lidar-sublayers'; /* LiDAR focus (3D, one disc)   */
 const TAG_REGISTRY = '20261124-nl-ahn-3d';   /* shared registry (historical maps + AHN 3D) */

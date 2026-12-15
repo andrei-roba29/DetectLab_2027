@@ -10,6 +10,12 @@
 > rows. Service worker shell v426, config tag `20261115-heritage-trim` — see
 > “Retired rows” below.
 
+> UI update (2026-12-13): the Danish thematic sections no longer display a
+> decorative blue vertical bar to the left of their sublayers. The outer
+> Denmark mount and the Heritage, Historical maps and Ortophoto bodies use the
+> same unbordered glass-row layout as the shared Heritage sources; the existing
+> LiDAR accordion is unaffected.
+
 > UI update (2026-11-15): the three generated Denmark sections — **Patrimoniu**
 > (Heritage), **Hărți istorice** (Historical maps) and **Ortophoto** — no
 > longer carry an icon in front of the title. They used to copy the LiDAR

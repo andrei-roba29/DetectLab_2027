@@ -209,6 +209,11 @@ const document = {
     documentElement: { getAttribute: () => 'en' },
     listeners: {},
     createElement: (tag) => new Element(tag),
+    createElementNS: (namespace, tag) => {
+        const node = new Element(tag);
+        node.namespaceURI = namespace;
+        return node;
+    },
     createTextNode: (text) => new TextNode(text),
     getElementById: (id) => elements[id] || registryById[id] || null,
     addEventListener(type, handler) { (this.listeners[type] || (this.listeners[type] = [])).push(handler); }
@@ -408,6 +413,11 @@ sections.forEach((section) => {
     check(body.children.length === Number(head.children[0].children[1].textContent.replace(/[()]/g, '')),
         sectionId + ' body holds exactly its rows');
     const node = API.state.sectionNodes[sectionId];
+    check(node.icon.tagName === 'SVG' && node.icon.namespaceURI === 'http://www.w3.org/2000/svg' &&
+        node.icon.children[0].tagName === 'POLYLINE' &&
+        node.icon.children[0].attributes.points === '2,4 6,8 10,4' &&
+        node.button.className === 'albania-section-expand',
+        sectionId + ' uses the same stroked SVG expand chevron as global Heritage');
     check(!!node && !!node.master && node.master.id === 'albaniaSectionToggle_' + sectionId &&
         !!node.button && node.button.id === 'albaniaSectionHead_' + sectionId &&
         read('css/styles.css').includes('#transpPanel .albania-section > .transp-layer-label .apm-toggle-switch'),

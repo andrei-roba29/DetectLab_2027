@@ -9,6 +9,23 @@ European window** `[-25, 34] → [60, 72]` (Iceland/Azores edge to the Urals,
 Crete to Svalbard). A second overlay draws the **coverage outlines** from the
 supplied KML so users can see where 1960s imagery actually exists.
 
+**Panel availability (2026-12-13):** The CORONA row is initially hidden and is
+shown only after the existing coverage catalogue (or its KML fallback) has
+loaded, a country has been selected with its actual polygon available, and a
+real pass outline intersects **both that country and the current viewport**.
+The geometry test clips each pass to the viewport, then intersects it with the
+selected country's polygon/multipolygon (including holes). If all catalogue
+sources fail, the built-in emergency raster list is only rectangular guesses:
+for availability we use the real KML contours instead, or hide the row if those
+cannot be loaded. The former broad
+Europe rectangle is never used for row availability. The row refreshes on
+pan/zoom, country switches, restored atlas geometry and asynchronous catalogue
+load. An unavailable catalogue or unselected country hides it instead of
+advertising imagery without verified coverage. The raster/catalogue and outline
+switches retain their existing behavior; this only gates the panel row.
+`node test-corona-availability.js` checks the polygon test and
+`node test-country-layer-filter.js` checks the panel lifecycle.
+
 Previous notes about the Romania-only list are kept in §7 (history) because
 they document a real trap: CORONA layer names cannot be guessed.
 
@@ -362,20 +379,3 @@ the animating Sat60/WMS panes was the Android GPU spike; (6) `checkLayerVisibili
 fails open on an unusable (NaN / method-less) viewport instead of hiding every
 row, which is what left the layer panel "transparent with no layers inside".
 Shell `detectlab-v295-android-zoom-glass`.
-
-**2026-12-08 follow-up — the layer row was listed where no pass exists.**
-`#satellite60sRow` has no country attribution and its published rectangle is
-the whole European window, so the country filter and the viewport filter listed
-it for every European country and every European view — Denmark included,
-where no 1960s pass exists. The row is now gated on the **real footprints** of
-the catalogue in use: `CoronaAtlas` gained `footprintRings()`, `outerRings()`,
-`ringIntersectsRing()`, `coversBbox()` and `coversPolygon()` (the view-rectangle
-test generalised to any polygon), and `js/map-app.js` asks them through the
-tri-state `sat60CoverageFor` hook (`false` hides the row, `undefined` = unknown
-keeps it) from both `filterLayersForCountry` and `checkLayerVisibility`. The
-country test uses the country's real outline
-(`DetectLabGlobeGate.featureOf(iso)`), so a strip over the Baltic that only
-crosses Denmark's bounding box no longer counts. A failed catalogue load is
-not "unknown": the raster manager and the outlines draw from `FALLBACK_BLOCKS`,
-so the row is offered exactly where that list reaches. Shell
-`detectlab-v437-sat60-coverage-gate`; see `COUNTRY_LAYER_FILTER.md`.

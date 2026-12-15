@@ -1057,13 +1057,18 @@
 //   isolation from main with the latest LiDAR, layer-lock and map-catalogue work.
 //   The new shell version ensures installed PWAs fetch the merged shell assets.
 // v435: bound DEM requests/probes so unavailable sources cannot stall APM.
-// v437: "Satellite imagery 1960's" is listed only where a CORONA pass really
-//   covers the selected country or the current view (js/corona-wms-layer.js
-//   grows the footprint tests, js/map-app.js the panel gate and
-//   js/globe-country-picker.js hands over the country outline), and Denmark's
-//   three measuring-table sheets move into the Historical maps section
-//   (js/danish-layers.config.js). Installed PWAs must refetch all four.
-const CACHE_NAME = 'detectlab-v437-sat60-coverage-gate';
+// v451: draw global Heritage points individually at every zoom and align the
+// MapLibre canvas with Leaflet's animated zoom; refresh popup/global assets.
+// v452: mirror the active Heritage PMTiles directly onto the 3D terrain canvas.
+// v453: remove external historical-imagery and terrain-viewer links from every
+// global Heritage popup, including Wikidata, OSM and damage.
+// v454: remove Denmark-only blue left rails without changing LiDAR or switches.
+// v455: use the shared Heritage SVG expand chevron for Albanian sections.
+// v456: curated Romanian country-catalogue labels before the layer registry.
+// v462: Denmark's three measuring-table sheets (Low 1901-1971, High 1842-1899,
+//   Prussian 1877-1920) are listed under Historical maps
+//   (js/danish-layers.config.js); installed PWAs must refetch that file.
+const CACHE_NAME = 'detectlab-v462-historical-sheets';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1138,6 +1143,17 @@ const PROTECTED_SITES_CACHE_KEY = 'protected-sites';
 //   archeo-report-pdf.js and translations.js.
 // ── Static assets to pre-cache on install ──
 const PRECACHE_URLS = [
+  'js/asig-albania-layers.config.js?v=20261213-ro-country-titles',
+  'js/heritage-i18n.js?v=20261213-panel-locale',
+  'js/country-layer-ro.js?v=20261213-ro-country-titles',
+  'css/heritage-popup.css?v=20261213-no-place-links',
+  'js/heritage-popup.js?v=20261213-no-place-links',
+  'js/heritage-global.js?v=20261213-terrain-points',
+  'js/heritage-legacy-hover.js?v=20261213-legacy-hover',
+  'js/map-app.js?v=20261213-corona-availability',
+  'js/vendor/pmtiles.js?v=4.4.0',
+  'css/heritage-global.css?v=20261213-zoom-aligned',
+  'js/globe-country-picker.js?v=20261213-heritage-geometry',
   'js/apm-next/apm-providers.js?v=20261123-dem-timeout',
   'js/layer-registry.js?v=20261124-nl-ahn-3d',
   'js/apm-next/apm-pipeline.js?v=20261124-non-ro-no-uat',
@@ -1177,7 +1193,7 @@ const PRECACHE_URLS = [
   // v399: Romanian Heritage sublayers (reader dependencies are local).
   'js/map-app.js?v=20261102-ro-heritage',
   'css/romania-heritage.css?v=20261102-ro-heritage',
-  'js/romania-heritage.js?v=20261102-ro-heritage',
+  'js/romania-heritage.js?v=20261213-legacy-hover',
   'js/geopackage-reader.js?v=20261102-ro-heritage',
   'js/geopackage-worker.js?v=20261102-ro-heritage',
   'js/vendor/geopackage/comlink.js',
@@ -1278,7 +1294,6 @@ const PRECACHE_URLS = [
   'js/danish-layers.config.js?v=20261024-danish-heritage-proxy',
   'js/asig-albania-layers.config.js',
   'js/asig-albania-layers.config.js?v=20261017-albania-asig',
-  'js/asig-heritage.js?v=20261026-viewport-heritage',
   'js/asig-albania-layers.js?v=20261026-viewport-heritage',
   'js/asig-albania-layers.js?v=20261118-raster-click-silent',
   'js/asig-albania-layers.js',
@@ -1299,7 +1314,7 @@ const PRECACHE_URLS = [
   'js/map-app.js?v=20261024-uk-historical-maps',
   'js/map-app.js?v=20261025-lidar-3d-tile-heal',
   // v275: one Hillshade LiDAR derivate row + maxNativeZoom 12.
-  'css/styles.css?v=20261118-leaf-switch-only',
+  'css/styles.css?v=20261213-albania-chevron',
   'css/styles.css?v=20261026-viewport-heritage',
   'js/map-app.js?v=20261026-lidar-hillshade-zoom',
   'js/translations.js?v=20261024-uk-historical-maps',
@@ -1402,6 +1417,29 @@ const PRECACHE_URLS = [
   'js/lidar-photo-filter.js?v=20261030-no-photo-toast',
   'js/rvt-panel.js?v=2',
   'js/rvt-panel.js?v=20261030-area-first',
+  'css/terrain-sheet.css?v=3',
+  'images/terrain/basic_1.jpg',
+  'images/terrain/basic_2.jpg',
+  'images/terrain/basic_dark.jpg',
+  'images/terrain/basic_side.jpg',
+  'images/terrain/ceramic_dark.jpg',
+  'images/terrain/ceramic_lightbulb.jpg',
+  'images/terrain/clay_brown.jpg',
+  'images/terrain/clay_muddy.jpg',
+  'images/terrain/clay_studio.jpg',
+  'images/terrain/jade.jpg',
+  'images/terrain/metal_anisotropic.jpg',
+  'images/terrain/metal_carpaint.jpg',
+  'images/terrain/metal_lead.jpg',
+  'images/terrain/metal_shiny.jpg',
+  'images/terrain/pearl.jpg',
+  'images/terrain/resin.jpg',
+  'images/terrain/skin.jpg',
+  'images/terrain/toon.jpg',
+  'images/terrain/matcap-normal-sphere.png', 'images/terrain/matcap-duotone-sphere.png',
+  'js/terrain-global.js?v=1', 'js/vendor/geotiff.browser.js',
+  'js/vendor/lerc-3.min.js?v=1', 'js/terrain-reference.js?v=1',
+  'js/terrain-kernels.js?v=3', 'js/terrain-options.js?v=3', 'js/terrain-tiles.js?v=4', 'js/visualization-modes.js?v=4', 'js/terrain-sheet.js?v=3',
   'js/map-window-dock.js?v=20261101-robust-train',
   'js/rvt-panel.js?v=20261101-settings-opacity',
   'js/rvt-panel.js?v=20261101-desktop-3d-hint',
@@ -1571,7 +1609,7 @@ const PRECACHE_URLS = [
   'js/corona-wms-layer.js?v=20261006-europe',
   'js/corona-coverage-layer.js',
   'js/corona-coverage-layer.js?v=20261006-europe',
-  'js/corona-coverage-layer.js?v=20261008-corona-coverage',
+  'js/corona-coverage-layer.js?v=20261213-availability',
   'js/hoydedata-layer.js',
   'js/hoydedata-layer.js?v=20261006-norway',
   'js/hoydedata-layer.js?v=20261014-tile-failure-hook',
@@ -2207,8 +2245,6 @@ const PRECACHE_URLS = [
   // v293: the UK heritage registers are a free country group whose rows each
   //   carry their own switch/slider/ⓘ; the live group markup lives in
   //   index.html and the live module + stylesheet URLs are below.
-  'css/styles.css?v=20261028-uk-heritage-free-sublayers',
-  'js/uk-heritage-layers.js?v=20261028-uk-heritage-free-sublayers',
   // v289: Albania's (free) Heritage block no longer leaks into the Premium
   //   tab — it is a data-category="free" transp-layer-row, the whole free
   //   country catalogue is tab-gated in CSS, and the module re-applies the
@@ -2270,11 +2306,10 @@ const PRECACHE_URLS = [
   'js/layer-registry.js?v=20261103-layer-i18n',
   'js/danish-layers.config.js?v=20261103-layer-i18n',
   'js/danish-layers.js?v=20261103-layer-i18n',
-  'js/finland-layers.config.js?v=20261103-layer-i18n',
+  'js/finland-layers.config.js?v=20261213-ro-country-titles',
   'js/finland-layers.js?v=20261103-layer-i18n',
   'js/asig-albania-layers.config.js?v=20261103-layer-i18n',
   'js/asig-albania-layers.js?v=20261103-layer-i18n',
-  'js/uk-heritage-layers.js?v=20261103-layer-i18n',
   // v403: Heritage, Historical maps and Ortophoto now use the LiDAR
   // accordion's blue SVG expand chevron, hover/focus and reduced-motion CSS.
   'css/styles.css?v=20261103-danish-lidar-chevron',
@@ -2293,7 +2328,7 @@ const PRECACHE_URLS = [
   // offset covers). See HISTORICAL_MAP_SHIFT.md §5.
   'js/hist-shift.js?v=20261106-hist-shift-3d',
   'js/map3d-mirror.js?v=20261106-hist-shift-3d',
-  'js/map3d-terrain.js?v=20261106-hist-shift-3d',
+  'js/map3d-terrain.js?v=20261214-viz',
   // v422: Denmark's Heritage / Historical maps / Ortophoto sections start
   // open (three collapsed headers made the whole Dataforsyningen catalogue
   // look absent), the group ⓘ no longer throws on a strict `dataset`
@@ -2322,29 +2357,24 @@ const PRECACHE_URLS = [
   // js/danish-layers.js tags the rows it builds with
   // `data-preview-layer="danish.<id>"`, and js/layer-panel-rows.js asks
   // each sheet for a small GetMap over a town its own series covers.
-  'js/danish-layers.js?v=20261115-danish-panel-rows',
+  'js/danish-layers.js?v=20261213-danish-no-rail',
   'js/layer-panel-rows.js?v=20261115-danish-panel-rows',
   'js/layer-registry.js?v=20261115-danish-panel-rows',
   'css/styles.css?v=20261115-danish-panel-rows',
-  'js/danish-layers.config.js?v=20261115-heritage-trim',
+  'js/danish-layers.config.js?v=20261213-ro-country-titles',
   // v432: historical sublayers, including Albania's tile-only Italian 100k
   // map, get a photo of one of their own tiles behind each row. The Albania
   // WMTS preview is built from the shared catalogue request rule; the 3D
   // relay change from v431 keeps those reprojected canvases exportable.
   'js/layer-registry.js?v=20261118-asig-3d-wmts',
-  'js/asig-albania-layers.js?v=20261118-historical-row-tiles',
+  'js/asig-albania-layers.js?v=20261213-albania-chevron',
   'js/layer-panel-rows.js?v=20261118-historical-row-tiles',
-  'js/map3d-mirror.js?v=20261118-asig-3d-wmts',
+  'js/map3d-mirror.js?v=20261214-terrain-stack',
   // v433: standalone catalogue LiDAR layers join the existing whole-layer /
   // 1 km focus picker, retaining their live per-sublayer settings.
   'js/lidar-3d-focus.js?v=20261118-all-lidar-sublayers',
-  // v437: the 1960s satellite rows follow the real CORONA footprints
-  // (catalogue geometry helpers, the panel gate and the country outline from
-  // the globe gate), and the three measuring-table sheets are Historical maps.
-  'js/corona-wms-layer.js?v=20261208-sat60-coverage-gate',
-  'js/globe-country-picker.js?v=20261208-sat60-coverage-gate',
-  'js/map-app.js?v=20261208-sat60-coverage-gate',
-  'js/danish-layers.config.js?v=20261208-historical-sheets'
+  // v462: the three measuring-table sheets are Historical maps.
+  'js/danish-layers.config.js?v=20261215-historical-sheets'
 ];
 
 // ── Domains that normally bypass the app-shell strategy ──

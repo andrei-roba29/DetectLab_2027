@@ -745,15 +745,25 @@
         var collapsed = !!runtime.collapsed[sectionId];
         var sectionTitle = text(section.label || section.title);
 
-        var icon = el('span', {
-            style: 'display:inline-block;transition:transform 0.25s ease;font-size:12px;opacity:0.75;line-height:1;',
-            text: '▾'
-        });
+        // The same 12×12 stroked chevron as the shared Heritage accordion;
+        // use SVG namespace so it renders reliably in every browser/PWA.
+        var icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        icon.setAttribute('width', '12'); icon.setAttribute('height', '12');
+        icon.setAttribute('viewBox', '0 0 12 12');
+        icon.setAttribute('fill', 'none'); icon.setAttribute('aria-hidden', 'true');
+        icon.setAttribute('focusable', 'false');
+        var stroke = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+        stroke.setAttribute('points', '2,4 6,8 10,4');
+        stroke.setAttribute('stroke', 'currentColor');
+        stroke.setAttribute('stroke-width', '1.8');
+        stroke.setAttribute('stroke-linecap', 'round');
+        stroke.setAttribute('stroke-linejoin', 'round');
+        icon.appendChild(stroke);
         if (icon.style) icon.style.transform = collapsed ? 'rotate(-90deg)' : '';
         var expandButton = el('button', {
             type: 'button',
             id: 'albaniaSectionHead_' + sectionId,
-            style: 'background:none;border:none;color:inherit;font:inherit;cursor:pointer;padding:2px 4px;line-height:1;display:inline-flex;align-items:center;flex-shrink:0;',
+            className: 'albania-section-expand',
             'aria-expanded': collapsed ? 'false' : 'true',
             'aria-label': sectionTitle + ' — ' + words().expand,
             title: words().expand

@@ -248,8 +248,8 @@
     };
 
     function title(title) {
-        /* The catalogue titles are the portal's own English display names and
-         * are kept verbatim in both languages (as the owner asked). */
+        // English stays the upstream display name; a separate curated UI
+        // catalogue supplies Romanian without changing WMS resolution names.
         return { ro: title, en: title };
     }
 
@@ -310,7 +310,7 @@
         return def;
     }
 
-    /* Flatten the catalogue: sections bottom → top, Heritage on top. `order`
+    /* Flatten the remaining catalogue sections bottom → top. `order`
      * is the default draw order of the active-layer list (bottom → top). */
     var bottomToTop = CONFIG.catalogue.sections.slice();
     bottomToTop.forEach(function (section, index) {
@@ -322,52 +322,10 @@
         });
     });
 
-    var heritageParts = ((CATALOGUE.heritage && CATALOGUE.heritage.parts) || []).map(function (part) {
-        return partDef(part, 'heritage');
-    });
-    CONFIG.heritage = {
-        id: (CATALOGUE.heritage && CATALOGUE.heritage.id) || 'heritage',
-        title: (CATALOGUE.heritage && CATALOGUE.heritage.title) || 'Heritage',
-        keyword: (CATALOGUE.heritage && CATALOGUE.heritage.keyword) || 'archaeolog|archeolog|arkeolog',
-        opacity: (CATALOGUE.heritage && CATALOGUE.heritage.opacity) || 0.85,
-        parts: heritageParts
-    };
-    CONFIG.sections.unshift({ id: 'heritage', title: CONFIG.heritage.title, label: title(CONFIG.heritage.title) });
-    var heritageDef = {
-        id: CONFIG.heritage.id,
-        section: 'heritage',
-        sectionTitle: CONFIG.heritage.title,
-        registryGroup: SECTION_META.heritage.registryGroup,
-        registryZ: SECTION_META.heritage.registryZ,
-        kind: 'group',
-        title: title(CONFIG.heritage.title),
-        name: '',
-        /* One registry row with every currently baked WMS part as its LAYERS
-         * value (WMS accepts a comma list). Parts discovered later join the
-         * map, not this string. */
-        layers: heritageParts.filter(function (part) {
-            return part.kind === 'wms' && part.layers;
-        }).map(function (part) { return part.layers; }).join(','),
-        url: CATALOGUE.service.wms,
-        fallbackUrl: CATALOGUE.service.wms,
-        format: 'image/png',
-        transparent: true,
-        opacity: CONFIG.heritage.opacity,
-        minZoom: 7,
-        maxNativeZoom: 19,
-        parts: heritageParts,
-        keyword: CONFIG.heritage.keyword,
-        order: 100 + bottomToTop.length * 100,
-        notes: 'One toggle for every Heritage part (' +
-            heritageParts.filter(function (part) { return !part.dynamic; }).length +
-            ' baked + every archaeological layer found by ' + CONFIG.heritage.keyword + ').',
-        description: SECTION_NOTES.heritage
-    };
-    CONFIG.layers.push(heritageDef);
-
+    // The ASIG Heritage WMS group is retired in favour of the shared,
+    // country-filtered PMTiles Heritage rows. Other ASIG layers are untouched.
     var BY_ID = {};
     CONFIG.layers.forEach(function (layer) { BY_ID[layer.id] = layer; });
-    heritageParts.forEach(function (part) { if (!BY_ID[part.id]) BY_ID[part.id] = part; });
 
     CONFIG.byId = function (id) { return BY_ID[id] || null; };
 
@@ -380,7 +338,6 @@
         return CONFIG.enabledLayers().slice().sort(function (a, b) { return a.order - b.order; });
     };
 
-    CONFIG.heritageDef = heritageDef;
 
     /** Per-workspace WMS route for a `workspace:name` value. */
     CONFIG.workspaceUrl = function (name) {
@@ -402,5 +359,8 @@
             '&TileCol=' + col + '&TileRow=' + row;
     };
 
+    var roLabels = root && root.DetectLabCountryLayerRo;
+    if (!roLabels && typeof require === 'function') roLabels = require('./country-layer-ro.js');
+    if (roLabels) roLabels.apply('AL', CONFIG);
     return CONFIG;
 }));

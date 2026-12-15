@@ -1,0 +1,276 @@
+'use strict';
+// PUPPETEER_MODULE_DIR=/path/to/node_modules node test-terrain-sheet-browser.js
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const read = file => fs.readFileSync(path.join(__dirname, file), 'utf8');
+async function main() {
+    const html = read('index.html');
+    for (const asset of ['js/terrain-global.js?v=1','js/terrain-reference.js?v=1','js/vendor/lerc-3.min.js?v=1','js/terrain-kernels.js?v=3', 'js/terrain-options.js?v=3', 'js/terrain-tiles.js?v=4', 'js/visualization-modes.js?v=4', 'js/terrain-sheet.js?v=3', 'css/terrain-sheet.css?v=3']) {
+        assert(html.includes(asset) && read('sw.js').includes(asset));
+    }
+    if (!process.env.PUPPETEER_MODULE_DIR) return console.log('Set PUPPETEER_MODULE_DIR for browser checks');
+    const req = require('module').createRequire(path.join(process.env.PUPPETEER_MODULE_DIR, '..', 'package.json'));
+    const chromium = req('@sparticuz/chromium');
+    const browser = await req('puppeteer-core').launch({executablePath: await chromium.executablePath(), args: chromium.args, headless:true});
+    try {
+        const page = await browser.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);
+        await page.setContent(`<style>${read('css/leaflet.css')}\n${read('css/styles.css')}\n${read('css/terrain-sheet.css')}
+            body {margin:0} .map-frame {height:100vh}</style><body class="is-pwa">
+            <div class="map-frame"><button id="transpTab"></button>${html.match(/<aside id="terrainSheet"[^>]*><\/aside>/)[0]}</div>`);
+        for (const script of ['leaflet','map3d-mirror']) await page.addScriptTag({content:read('js/'+script+'.js')});
+        await page.evaluate(() => {
+            const host = document.createElement('div');
+            host.style.cssText = 'width:256px;height:256px;position:absolute;top:0;z-index:-1';
+            document.body.append(host);
+            window._dlMap = L.map(host, {zoomControl:false,attributionControl:false}).setView([0,0],12);
+            _dlMap.createPane('pane_satellite');
+            // 0..255 m eastward ramp encoded as RGB elevation. No external requests.
+            const tile = document.createElement('canvas');
+            tile.width = tile.height = 256;
+            const ctx = tile.getContext('2d');
+            for (let x=0; x<256; x++) {
+                ctx.fillStyle = `rgb(128,${x},0)`;
+                ctx.fillRect(x,0,1,256);
+            }
+            const url = tile.toDataURL();
+            window.DetectLabLayers = {TERRAIN_PROVIDERS:{'aws-terrarium':{tiles:[url], minzoom:0,maxzoom:15}},terrainSource: () => ({provider:'aws-terrarium',tiles:[url], minzoom:0,maxzoom:15})};
+            window._dlIsPremium = () => false;
+            window.DetectLabCountryDock = {isHillshadeOn: () => !!window.shaded, toggleHillshade: value => window.shaded = value};
+            window.DetectLabMap3D = {
+                isOpen: () => document.body.classList.contains('is-3d'),
+                open: () => document.body.classList.add('is-3d'), close: () => document.body.classList.remove('is-3d'),
+                getExaggeration: () => 2, setExaggeration: value => window.amount = Number(value)
+            };
+            window.DetectLabGlobeGate = {open: () => document.documentElement.classList.add('globe-gate-open')};
+            window.openMapTutorial = () => window.guided = true;
+            document.getElementById('transpTab').onclick = () => window.layerPanel = true;
+        });
+        for (const script of ['vendor/lerc-3.min','terrain-global','terrain-reference','terrain-kernels','terrain-options','terrain-tiles','visualization-modes','terrain-sheet']) await page.addScriptTag({content:read('js/'+script+'.js')});
+        assert(await page.$eval('.ts-flat [type=file]', input=>typeof input.onchange==='function'), 'preset input must not use the basemap directory handler');
+        const workerPixel=await page.evaluate(async source=>{
+            const url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
+            const worker=new Worker(url);
+            try {
+                const bitmap=await new Promise((resolve,reject)=>{
+                    worker.onerror=reject;
+                    worker.onmessage=({data})=>data.error ? reject(Error(data.error)) : resolve(data.bitmap);
+                    worker.postMessage({mode:'analysis',active:['slope'],settings:{slope:{min:0,max:45,ramp:'gray'}},
+                        coords:{x:0,y:0,z:10},grid:new Float32Array(258*258),halo:1});
+                });
+                const ctx=document.createElement('canvas').getContext('2d');
+                ctx.drawImage(bitmap,0,0);
+                bitmap.close();
+                return [...ctx.getImageData(0,0,1,1).data];
+            } finally { worker.terminate();URL.revokeObjectURL(url); }
+        },read('js/terrain-reference.js')+'\n'+read('js/terrain-kernels.js'));
+        assert.deepStrictEqual(workerPixel,[0,0,0,255]);
+        const click = name => page.click(`[data-action="${name}"]`);
+        const closed = () => page.$eval('#terrainSettings', el => el.hidden);
+        for (const width of [320,390,768,1280]) {
+            await page.setViewport({width,height:800});
+            assert(await page.$eval('#terrainSheet', el => el.scrollWidth<=el.clientWidth && el.getBoundingClientRect().bottom===800));
+        }
+        await page.setViewport({width:390,height:800});
+        assert(await closed());
+        await page.mouse.move(195,740);
+        await page.mouse.down();
+        await page.mouse.move(195,520,{steps:6});
+        await page.mouse.up();
+        assert(!await closed());
+        assert(await page.$eval('[data-action=three]', el => el.disabled));
+        assert.strictEqual(await page.$$eval('.vm-mode', els => els.length),8);
+        assert.strictEqual(await page.$$eval('.vm-line input[type=range]', els => els.length),6);
+        await page.click('.vm-pin');
+        await click('fold');
+        assert(await page.$eval('.vm-section', el => el.open));
+        await page.click('.vm-pin');
+        await page.click('[data-mode=base] input[type=checkbox]');
+        assert.strictEqual(await page.evaluate(() => _dlMap.getPane('pane_satellite').style.opacity),'0');
+        await page.click('[data-mode=base] input[type=checkbox]');
+        await page.click('[data-mode=background] input[type=checkbox]');
+        await page.click('[data-mode=background] .vm-go');
+        await page.select('#vm-background select','#fafafa');
+        assert.strictEqual(await page.evaluate(() => {
+            const map = {getLayer:()=>false, setPaintProperty() {}, setSky: sky => window.sky=sky};
+            DetectLabVisualization.style3D(map, [], {sky:{paint:{}}});
+            return window.sky['fog-color'];
+        }), '#fafafa');
+        await page.click('[data-mode=background] .vm-go');
+        assert(await page.evaluate(() => !!_dlMap.getContainer().style.backgroundColor));
+        await page.click('[data-mode=background] input[type=checkbox]');
+        assert.strictEqual(await page.$eval('#vm-shade [data-param=source]',s=>s.value),'mapterhorn');
+        assert.strictEqual(await page.$eval('#vm-shade [data-param=method]',s=>s.value),'combined');
+        assert.strictEqual(await page.$$eval('[data-target=matcap][data-param=material] option',items=>items.length),20);
+        // At 100% tint opacity the two faces of a symmetric ridge should
+        // still differ in the *composited* map, not just on the shade tile.
+        await page.evaluate(()=>{
+            const host=_dlMap.getContainer();
+            host.style.zIndex='999999';
+            host.style.left='0';
+            host.style.background='#060e1e';
+            const tile=document.createElement('canvas');
+            tile.width=tile.height=512;
+            const ctx=tile.getContext('2d');
+            for(let x=0;x<512;x++){
+                const height=2000-32*Math.min(x%64,64-x%64);
+                ctx.fillStyle=`rgb(${128+(height>>8)},${height%256},0)`;
+                ctx.fillRect(x,0,1,512);
+            }
+            const fine=tile.toDataURL();
+            ctx.fillStyle='rgb(128,0,0)';ctx.fillRect(0,0,512,512);
+            const coarse=tile.toDataURL(),template=L.Util.template;
+            L.Util.template=(url,coords)=>url.includes('mapterhorn')?(coords.z===11?fine:coarse):template(url,coords);
+        });
+        const tint=async mode=>page.evaluate(id=>{
+            const line=document.querySelector(`[data-mode=${id}] .vm-line`);
+            line.querySelector('[type=checkbox]').click();
+            const slider=line.querySelector('[type=range]');
+            slider.value=100;slider.dispatchEvent(new Event('input'));
+            const live=[];
+            _dlMap.eachLayer(layer=>{if(layer.options.pane.startsWith('dl-viz-'))live.push(layer);});
+            return Promise.all(live.map(layer=>layer.isLoading()?new Promise(resolve=>layer.once('load',()=>resolve())):null));
+        },mode);
+        for(const mode of ['hypsometry','relief','analysis']){
+            await tint(mode);
+            assert(await page.evaluate(()=>window.shaded),'automatic hillshade for '+mode);
+            assert.strictEqual(await page.evaluate(()=>getComputedStyle(_dlMap.getContainer()).backgroundColor),'rgb(255, 255, 255)');
+            const order=await page.evaluate(()=>{
+                const stack=[];
+                _dlMap.eachLayer(layer=>stack.push(DetectLabMirror.describe(layer,_dlMap)));
+                return stack.sort((a,b)=>a.z-b.z).map(d=>d.pane);
+            });
+            assert.deepStrictEqual(order,['dl-viz-'+mode,'dl-viz-shade']);
+            await page.waitForFunction(()=>[..._dlMap.getContainer().querySelectorAll('canvas')].every(el=>getComputedStyle(el).opacity==='1'));
+            const png=await page.screenshot({encoding:'base64',clip:{x:0,y:0,width:256,height:256}});
+            const contrast=await page.evaluate(async data=>{
+                const img=new Image();img.src='data:image/png;base64,'+data;await img.decode();
+                const ctx=document.createElement('canvas').getContext('2d');ctx.drawImage(img,0,0);
+                const light=x=>ctx.getImageData(x,100,1,1).data[1];
+                return light(112)-light(144);
+            },png);
+            assert(contrast>55,`${mode}: expected NW-lit ridge at full opacity, got ${contrast}`);
+            await tint(mode);
+            assert(!await page.evaluate(()=>window.shaded),'temporary hillshade removed');
+            assert.strictEqual(await page.evaluate(()=>getComputedStyle(_dlMap.getContainer()).backgroundColor),'rgb(6, 14, 30)');
+        }
+        // Independently transparent effects must remain interleaved when the
+        // last group edited was analysis (slope < LRM < roughness < shade).
+        await tint('relief');
+        await tint('analysis');
+        assert.deepStrictEqual(await page.evaluate(()=>{
+            const roughness=document.querySelector('[data-effect=roughness] [data-param=enabled]');
+            roughness.click();
+            const slider=document.querySelector('[data-mode=analysis] .vm-line input[type=range]');
+            slider.value=45;slider.dispatchEvent(new Event('input'));
+            const layers=[];
+            _dlMap.eachLayer(layer=>layers.push(layer));
+            const stack=layers.sort((a,b)=>DetectLabMirror.paneZIndex(_dlMap,a)-DetectLabMirror.paneZIndex(_dlMap,b))
+                .map(l=>[l.options.pane,l.options.opacity]);
+            roughness.click();
+            return stack;
+        }),[['dl-viz-analysis',.45],['dl-viz-relief',1],['dl-viz-roughness',.45],['dl-viz-shade',1]]);
+        await tint('relief');
+        assert(await page.evaluate(()=>window.shaded),'analysis still needs the shade');
+        await tint('analysis');
+        await page.evaluate(()=>_dlMap.getContainer().style.zIndex='-1');
+        await page.select('#vm-shade [data-param=source]','aws');
+        assert(await page.evaluate(()=>window.shaded));
+        await page.click('[data-mode=shade] .vm-line input');
+        await page.evaluate(()=>{
+            // The country dock restores the saved flag before _dlMap is assigned.
+            const map=window._dlMap;
+            delete window._dlMap;
+            DetectLabVisualization.toggleHillshade(true,map);
+            window._dlMap=map;
+            let layer;
+            map.eachLayer(item=>{if(item.options.pane==='dl-viz-shade')layer=item;});
+            if(!layer)throw Error('persisted hillshade not restored');
+            DetectLabVisualization.toggleHillshade(false,map);
+            if(map.hasLayer(layer))throw Error('country dock failed to remove shade');
+        });
+        for (const mode of ['contours','hypsometry','relief','analysis','lighting']) {
+            const selector = `[data-mode=${mode}] .vm-line input[type=checkbox]`;
+            await page.click(selector);
+            assert(!await page.evaluate(()=>window.shaded),'manual shade opt-out is respected');
+            const result = await page.evaluate(async key => {
+                let layer;
+                _dlMap.eachLayer(item => { if (item.options.pane === 'dl-viz-' + key) layer = item; });
+                const slider = document.querySelector(`[data-mode=${key}] .vm-line input[type=range]`);
+                if (slider) {
+                    slider.value = '42';
+                    slider.dispatchEvent(new Event('input'));
+                    if (layer.options.opacity !== .42) throw Error('opacity not applied');
+                }
+                const canvas = await new Promise((resolve,reject) => layer.createTile({x:2048,y:2048,z:12},
+                    (error,tile) => error ? reject(error) : resolve(tile)));
+                const pixel = Array.from(canvas.getContext('2d').getImageData(100,100,1,1).data);
+                const desc = DetectLabMirror.describe(layer, _dlMap);
+                const bytes = await DetectLabMirror.renderTile(layer,12,2048,2048,3000);
+                return {pixel, render:desc.render, length:bytes.byteLength};
+            },mode);
+            assert((mode==='analysis' ? result.pixel[3]===0 : result.pixel[3]>0) && result.render === 'canvas' && result.length > 0, mode);
+            if (mode === 'relief') assert.deepStrictEqual(result.pixel,[178,24,43,255],'fine minus coarser XYZ tile exceeds the LRM range');
+            if(mode==='lighting')assert.deepStrictEqual(await page.evaluate(()=>['lighting','highlights'].map(k=>_dlMap.getPane('dl-viz-'+k).style.mixBlendMode)),['multiply','plus-lighter']);
+            if (mode === 'hypsometry') assert.strictEqual(result.pixel[0],70,'100 m on 2500 m ramp');
+            await page.click(selector);
+        }
+        // Each arrow must open real controls, not a read-only caption.
+        for (const mode of ['contours','shade','base','hypsometry','relief','analysis','lighting']) {
+            const root=`[data-mode=${mode}]`;
+            await page.click(`${root} .vm-go`);
+            assert(await page.$eval(`${root} .vm-options`,el=>!el.hidden && el.querySelectorAll('[data-param]').length>0),mode);
+            if (mode==='analysis' || mode==='lighting' || mode==='relief') {
+                assert.strictEqual(await page.$$eval(`${root} .vm-sub`,els=>els.length),{analysis:10,lighting:4,relief:5}[mode]);
+                const effect={analysis:'aspect',lighting:'matcap',relief:'svf'}[mode];
+                await page.click(`[data-effect=${effect}] summary`);
+                assert(await page.$eval(`[data-effect=${effect}]`,el=>el.open),'expand '+effect);
+                await page.click(`[data-effect=${effect}] [data-param=enabled]`);
+                assert(await page.$eval(`${root} .vm-line input`,el=>el.checked),effect);
+                await page.click(`${root} .vm-line input`);
+            }
+            if (mode==='shade') {
+                await page.$eval('#vm-shade [data-param=azimuth]',el=>{el.value='95';el.dispatchEvent(new Event('change'));});
+                for(const effect of ['phong','shadow','buildings'])assert.strictEqual(await page.$eval(`[data-target=${effect}][data-param=azimuth]`,el=>el.value),'95');
+                await page.select('#vm-shade [data-param=method]','standard');
+                assert(await page.evaluate(()=>{
+                    let found=false;
+                    _dlMap.eachLayer(layer=>{ if(layer.options.pane==='dl-viz-shade') found=true; });
+                    return found;
+                }));
+                await page.select('#vm-shade [data-param=method]','combined');
+                assert(await page.evaluate(()=>window.shaded));
+                await page.click('[data-mode=shade] .vm-line input');
+            }
+            await page.click(`${root} .vm-go`);
+        }
+        await page.click('[data-mode=shade] input[type=checkbox]');
+        assert(await page.evaluate(() => window.shaded));
+        await click('fold');
+        assert.strictEqual(await page.$$eval('details[open]', els => els.length),0);
+        await click('fold');
+        await click('layers');
+        assert(await closed() && await page.evaluate(() => window.layerPanel));
+        await click('guide');
+        assert(await page.evaluate(() => window.guided));
+        await page.evaluate(() => window._dlIsPremium = () => true);
+        await click('switch');
+        await click('three');
+        await click('settings');
+        await click('reset');
+        assert.strictEqual(await page.evaluate(() => window.amount),1);
+        await click('flat');
+        await click('toggle');
+        await page.keyboard.press('Escape');
+        assert(await closed());
+        await click('grip');
+        await click('globe');
+        assert(await page.$eval('#terrainSheet', el => !el.offsetHeight));
+        assert.deepStrictEqual(errors,[]);
+        console.log('PASS: sheet layout, controls, pin, DEM pixels, 3D canvas mirror, opacity, sky, Premium gating and globe handoff');
+    } finally { await browser.close(); }
+}
+main().catch(e => { console.error(e); process.exitCode = 1; });

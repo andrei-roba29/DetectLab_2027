@@ -37,8 +37,11 @@ Only `CONFIG.panelGroups` (`js/danish-layers.config.js`) is rendered:
 
 Heritage / Historical maps / Ortophoto are Romania-style sections: a
 `.transp-layer-row` header (`danishGroup_<id>`) with title and expand chevron
-(`danishGroupExpandBtn_<id>`) over a bordered `danish<Group>SubLayers` column.
-There is no visible group switch; each actual sublayer keeps its own switch.
+(`danishGroupExpandBtn_<id>`) over a plain `danish<Group>SubLayers` column.
+The former blue left rails on both the Denmark mount and the nested section bodies
+are removed; the rows align with the shared Heritage sublayers. The separate
+LiDAR accordion keeps its own styling. There is no visible group switch;
+each actual sublayer keeps its own switch.
 
 **The three headers carry no icon** (2026-11-15). They used to copy the LiDAR
 accordion's leading blue target glyph (`danishGroupMarker_<id>`, the

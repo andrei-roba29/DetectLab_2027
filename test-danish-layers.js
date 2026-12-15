@@ -731,8 +731,8 @@ async function testMapModule() {
         assert.strictEqual(body.getAttribute('aria-hidden'), 'false',
             group.id + ': an open body is exposed to assistive tech');
         assert.strictEqual(body.getAttribute('role'), 'region', group.id + ': accessible body region');
-        assert.strictEqual(body.style.borderLeftColor, 'rgba(79,195,247,0.3)',
-            group.id + ': LiDAR blue section rail');
+        assert.ok(!body.style.borderLeft && !body.style.borderLeftColor && !body.style.paddingLeft,
+            group.id + ': plain glass rows without a decorative left rail or extra indent');
         assert.strictEqual(body.style.maxHeight, '6000px',
             group.id + ' starts expanded — its rows are the point of the section');
     }
@@ -1449,9 +1449,13 @@ function testWiring() {
         css.indexOf('#danishExpandIcon') !== -1,
         'the stylesheet covers dynamic and legacy Danish chevrons');
     assert.ok(css.indexOf('rgba(79,195,247,0.8)') !== -1 &&
-        css.indexOf('#4fc3f7') !== -1 &&
-        css.indexOf('rgba(79,195,247,0.3)') !== -1,
-        'the stylesheet uses the LiDAR blue palette and rail');
+        css.indexOf('#4fc3f7') !== -1,
+        'the stylesheet keeps the LiDAR blue palette');
+    /* The decorative blue left rail on the Danish sublayer groups was removed
+       on purpose (it is not part of the LiDAR rows or of the switches); its
+       translucent colour must not come back with the palette. */
+    assert.ok(css.indexOf('rgba(79,195,247,0.3)') === -1,
+        'the stylesheet no longer paints the removed blue rail');
     const reducedBlocks = css.match(/@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*?\n\}/g) || [];
     const reduced = reducedBlocks.find((block) => block.indexOf('.danish-group-chevron') !== -1) || '';
     assert.ok(reduced.indexOf('.danish-group-chevron') !== -1 &&

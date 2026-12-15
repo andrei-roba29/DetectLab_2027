@@ -111,14 +111,13 @@
     var SVG_NS = 'http://www.w3.org/2000/svg';
     var LIDAR_BLUE = 'rgba(79,195,247,0.8)';
     var LIDAR_BLUE_HOVER = '#4fc3f7';
-    var LIDAR_BLUE_RAIL = 'rgba(79,195,247,0.3)';
     var LIDAR_CHEVRON_SVG = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true" focusable="false" style="transition:transform 0.25s ease;transform:rotate(-90deg)"><polyline points="2,4 6,8 10,4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>';
     var LIDAR_CHEVRON_POLYLINE = '<polyline points="2,4 6,8 10,4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />';
     var LIDAR_INFO_ICON_SVG = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" /><path d="M12 10.5v6M12 7.5h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>';
     /* Denmark's three generated sections — Heritage, Historical maps and
      * Ortophoto — are the only groups that adopt the LiDAR panel chrome: the
-     * chevron, the blues and the rail. They deliberately do NOT adopt the
-     * accordion's leading target glyph: that icon belongs to LiDAR, and in
+     * chevron and the blues, but no decorative rail. They deliberately do NOT
+     * adopt the accordion's leading target glyph: that icon belongs to LiDAR, and in
      * front of "Patrimoniu" / "Hărți istorice" / "Ortophoto" it claimed a
      * LiDAR section that is not there. The three headers carry no icon at
      * all — title, ⓘ and the controls, like every other country section. */
@@ -442,6 +441,9 @@
             style: function () { return wfsStyle(layer); },
             onEachFeature: function (feature, featureLayer) {
                 featureLayer.bindPopup(popupHtml(layer, feature));
+                if (layer.panelGroup === 'heritage' && feature.geometry && feature.geometry.type === 'Point' &&
+                    window.DetectLabLegacyHeritageHover && runtime.map)
+                    window.DetectLabLegacyHeritageHover.wire(featureLayer,runtime.map);
             }
         });
     }
@@ -1520,20 +1522,17 @@
             'data-lidar-style': 'true',
             'data-lidar-arrow-body': 'true',
             'data-chevron-target': bodyId,
-            style: 'margin-top:0;padding-left:6px;border-left:2px solid rgba(79,195,247,0.3);' +
+            style: 'margin-top:0;' +
                 'display:flex;flex-direction:column;gap:8px;overflow:hidden;' +
                 'transition:max-height 0.3s ease, opacity 0.3s ease, margin-top 0.3s ease;'
         });
         body.style.maxHeight = expanded ? '6000px' : '0';
         body.style.opacity = expanded ? '1' : '0';
         body.style.marginTop = expanded ? '8px' : '0';
-        body.style.borderLeft = '2px solid rgba(79,195,247,0.3)';
-        body.style.borderLeftColor = LIDAR_BLUE_RAIL;
         body.style.display = 'flex';
         body.style.flexDirection = 'column';
         body.style.gap = '8px';
         body.style.overflow = 'hidden';
-        body.style.paddingLeft = '6px';
         body.style.transition = 'max-height 0.3s ease, opacity 0.3s ease, margin-top 0.3s ease';
         (group.layers || []).forEach(function (id) {
             var layer = CONFIG.byId(id);
@@ -1595,6 +1594,12 @@
                 });
             }
         } catch (e) {}
+        // The shared Heritage/Kulturarv group reuses this section's real rows.
+        // A locale change rebuilds the section DOM, so announce the new body
+        // before consumers try to move it into their common accordion.
+        if (typeof window.CustomEvent === 'function' && typeof document.dispatchEvent === 'function') {
+            document.dispatchEvent(new window.CustomEvent('detectlab:danish-panel-built'));
+        }
     }
 
     function relabelControl() {
@@ -1664,13 +1669,10 @@
             container.setAttribute('data-chevron-target', SUB_CONTAINER_ID);
             container.setAttribute('role', 'region');
             container.setAttribute('class', 'danish-sublayers lidar-style-sublayers');
-            container.style.borderLeft = '2px solid rgba(79,195,247,0.3)';
-            container.style.borderLeftColor = LIDAR_BLUE_RAIL;
             container.style.display = 'flex';
             container.style.flexDirection = 'column';
             container.style.gap = '8px';
             container.style.overflow = 'hidden';
-            container.style.paddingLeft = '6px';
             container.style.transition = 'max-height 0.3s ease, opacity 0.3s ease, margin-top 0.3s ease';
         }
         var button = document.getElementById('danishExpandBtn');

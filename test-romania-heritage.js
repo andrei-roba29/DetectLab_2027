@@ -27,7 +27,9 @@ assert(mirror.includes("naturalProtectedOpacitySlider: 'naturalProtectedToggle'"
 assert(mirror.includes("patrimoniuOpacitySlider: 'patrimoniuToggle'"));
 assert(!mirror.includes("patrimoniuOpacitySlider: 'heritageToggle'"));
 for (const asset of ['romania-heritage.js', 'geopackage-reader.js', 'geopackage-worker.js', 'translations.js', 'vertical-opacity-control.js', 'map-app.js']) {
-    assert(read('sw.js').includes("'js/" + asset + '?v=20261102-ro-heritage' + "'"), asset + ' updated in PWA shell');
+    const tag = asset === 'map-app.js' ? '20261213-corona-availability' :
+        asset === 'romania-heritage.js' ? '20261213-legacy-hover' : '20261102-ro-heritage';
+    assert(read('sw.js').includes("'js/" + asset + '?v=' + tag + "'"), asset + ' updated in PWA shell');
 }
 assert(!read('sw.js').includes('https://dacboefvooxgsngxkavx.supabase.co/storage/v1/object/public/Harti/ariinaturaleprotejate.gpkg'), 'never precache the 75 MB source');
 assert(source.includes('Harti/ariinaturaleprotejate.gpkg'));

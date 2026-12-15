@@ -31,7 +31,8 @@
  * — a real pass strip spans a few degrees, never a continent.
  *
  * Design notes
- *   • lazy: nothing is loaded until the outlines are first shown;
+ *   • lazy: loaded when the first country is selected to check panel
+ *     availability (or when the outlines are first shown);
  *   • zero extra network in the normal path: the catalogue promise is shared
  *     with the imagery layer;
  *   • drawn on a canvas renderer in its own pane, non-interactive, so it
@@ -43,6 +44,7 @@
  *   window.CoronaCoverage.hide()
  *   window.CoronaCoverage.isVisible()
  *   window.CoronaCoverage.parseKml(text, bbox)   (pure, used by the tests)
+ *   window.CoronaCoverage.intersects(viewBounds, countryFeature) → boolean
  */
 (function (root) {
     'use strict';
@@ -179,6 +181,77 @@
         return rings;
     }
 
+    // Exact footprint/viewport/country intersection for layer-panel availability.
+    // A footprint bbox alone covers empty land between narrow diagonal passes;
+    // clipping the actual ring to the viewport before testing the country's
+    // real polygon keeps both the country and viewport gates fail-closed.
+    function inRing(point, ring) {
+        var inside = false, x = point[0], y = point[1];
+        for (var i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+            var a = ring[i], b = ring[j];
+            if ((a[1] > y) !== (b[1] > y) &&
+                x < (b[0]-a[0])*(y-a[1])/(b[1]-a[1]) + a[0]) inside = !inside;
+        }
+        return inside;
+    }
+    function edgeCross(a,b,c,d) {
+        var ab = (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+        var ab2 = (b[0]-a[0])*(d[1]-a[1])-(b[1]-a[1])*(d[0]-a[0]);
+        var cd = (d[0]-c[0])*(a[1]-c[1])-(d[1]-c[1])*(a[0]-c[0]);
+        var cd2 = (d[0]-c[0])*(b[1]-c[1])-(d[1]-c[1])*(b[0]-c[0]);
+        return ab*ab2 < 0 && cd*cd2 < 0;
+    }
+    function clipRing(ring, bbox) {
+        if (!bbox) return ring;
+        var result = ring.slice();
+        [[0,bbox[0],1],[0,bbox[2],-1],[1,bbox[1],1],[1,bbox[3],-1]].forEach(function (edge) {
+            var input = result; result = [];
+            if (!input.length) return;
+            for (var i = 0; i < input.length; i++) {
+                var a = input[i], b = input[(i+1)%input.length];
+                var va = (a[edge[0]]-edge[1])*edge[2] >= 0;
+                var vb = (b[edge[0]]-edge[1])*edge[2] >= 0;
+                if (va) result.push(a);
+                if (va !== vb && b[edge[0]] !== a[edge[0]]) {
+                    var t = (edge[1]-a[edge[0]])/(b[edge[0]]-a[edge[0]]);
+                    result.push([a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])]);
+                }
+            }
+        });
+        return result;
+    }
+    function polygonOverlap(ring, polygon) {
+        if (!polygon || !polygon.length) return false;
+        var outer = polygon[0], holes = polygon.slice(1);
+        function inCountry(p) { return inRing(p,outer) && !holes.some(function (hole) { return inRing(p,hole); }); }
+        if (ring.some(inCountry) || outer.some(function (p) { return inRing(p,ring); })) return true;
+        for (var i=0;i<ring.length;i++) for (var j=0;j<outer.length;j++) {
+            if (edgeCross(ring[i],ring[(i+1)%ring.length],outer[j],outer[(j+1)%outer.length])) return true;
+        }
+        return false;
+    }
+    function intersects(bounds, feature, rings) {
+        var geometry = feature && feature.geometry;
+        var polygons = geometry && (geometry.type === 'Polygon' ? [geometry.coordinates] :
+            geometry.type === 'MultiPolygon' ? geometry.coordinates : []);
+        if (!polygons || !polygons.length) return false;
+        var box = null;
+        if (bounds) {
+            function edge(name) {
+                var method = 'get' + name.charAt(0).toUpperCase() + name.slice(1);
+                return Number(typeof bounds[method] === 'function' ? bounds[method]() : bounds[name.toLowerCase()]);
+            }
+            box = [edge('West'),edge('South'),edge('East'),edge('North')];
+            if (!box.every(isFinite) || box[0] >= box[2] || box[1] >= box[3]) return false;
+        }
+        return (rings || _rings || []).some(function (ring) {
+            if (!ring || ring.length < 3) return false;
+            if (box && !bboxIntersects(ringBounds(ring),box)) return false;
+            var clipped = clipRing(ring,box);
+            return clipped.length >= 3 && polygons.some(function (polygon) { return polygonOverlap(clipped,polygon); });
+        });
+    }
+
     /* ── Leaflet plumbing ─────────────────────────────────────────────────── */
 
     var _rings = null;
@@ -216,7 +289,11 @@
         if (root.CoronaAtlas && typeof root.CoronaAtlas.loadCatalog === 'function') {
             primary = root.CoronaAtlas.loadCatalog({ bbox: bbox })
                 .then(function (result) {
-                    var rings = ringsFromCatalog(result && result.blocks, bbox);
+                    // The built-in emergency catalogue has rectangular guesses,
+                    // not actual pass outlines. Never use those boxes to decide
+                    // whether a country/viewport really has imagery.
+                    var rings = result && result.source === 'fallback' ? [] :
+                        ringsFromCatalog(result && result.blocks, bbox);
                     if (rings.length) _source = 'catalog';
                     return rings;
                 })['catch'](function () { return []; });
@@ -307,6 +384,7 @@
         isVisible: isVisible,
         getLayer: function () { return _layer; },
         getRings: function () { return _rings; },
+        intersects: intersects,
         getSource: function () { return _source; }
     };
 
