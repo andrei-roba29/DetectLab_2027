@@ -59,7 +59,12 @@ assert(hoards.includes("ro: 'Tezaure monetare carolingiene'"));
 assert(hoards.includes("ro: 'Tezaure monetare galice'"));
 const asset='js/country-layer-ro.js?v=20261213-ro-country-titles';
 assert(html.includes(asset) && sw.includes(asset));
-assert(html.indexOf(asset)<html.indexOf('js/danish-layers.config.js?v=20261213-ro-country-titles'));
+// The Danish config is re-tagged whenever its catalogue changes, so compare
+// against the live URL: what matters here is only that the Romanian labels are
+// loaded BEFORE the config they patch.
+const danishConfig=(html.match(/src="(js\/danish-layers\.config\.js\?v=[^"]+)"/)||[])[1];
+assert(danishConfig,'index.html loads the Danish config with a cache-busting tag');
+assert(html.indexOf(asset)<html.indexOf(danishConfig));
 assert(html.indexOf(asset)<html.indexOf('js/finland-layers.config.js?v=20261213-ro-country-titles'));
 assert(html.indexOf(asset)<html.indexOf('js/asig-albania-layers.config.js?v=20261213-ro-country-titles'));
 console.log('Romanian country catalogue labels audited:',audited,'layers (enabled and disabled), AL/DK/FI.');
