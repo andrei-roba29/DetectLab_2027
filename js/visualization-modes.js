@@ -38,7 +38,6 @@ window.initVisualizationModes = function (section, openLayers) {
     const errors = new Map();
     const skySettings = new WeakMap();
     const backgrounds = new WeakMap();
-    const cameraMaps = new WeakSet();
     const tints = ['hypsometry', 'relief', 'analysis'];
     let automaticShade = false;
     let rotateTimer;
@@ -79,12 +78,33 @@ window.initVisualizationModes = function (section, openLayers) {
         }
     };
     const opacity = (row) => (!row.box.checked ? 0 : row.range ? Number(row.range.value) / 100 : 1);
+    const threeD = () => !!viewer?.isOpen();
+    // Set by apply('lighting') when the 2D overlays it owns were created or
+    // removed, so commit() knows whether the 3D deck has to re-read the mirror.
+    let lightingOverlaysChanged = false;
     function followCamera() {
+        // 3D: Matcap / Phong / terrain shadows are live GL layers that read the
+        // camera on every frame (js/map3d-live-lighting.js). Nothing is rebuilt,
+        // so nothing in the deck is re-stacked. This is the 2D path only.
+        if (threeD()) return;
         const { phong, matcap } = options.settings;
         if (!rows.lighting.box.checked || !((phong.enabled && phong.camera) || (matcap.enabled && matcap.camera)))
             return;
         clearTimeout(rotateTimer);
         rotateTimer = setTimeout(() => commit('lighting', true), 150);
+    }
+    // What the live GL layers on the 3D map need: which effects are on, how
+    // strong, and the lighting settings as they are (the camera is NOT baked
+    // in — the shaders read it themselves).
+    function lighting3D() {
+        const s = options.settings;
+        return {
+            enabled: rows.lighting.box.checked,
+            master: opacity(rows.lighting),
+            matcap: s.matcap,
+            phong: s.phong,
+            shadow: s.shadow
+        };
     }
     function apply(key, rebuild = false, map = window._dlMap, automatic = false) {
         const row = rows[key];
@@ -97,6 +117,47 @@ window.initVisualizationModes = function (section, openLayers) {
         const active = sub.length
             ? sub.filter((id) => settings[id].enabled)
             : [key === 'hypsometry' ? 'elevation' : key];
+        if (key === 'lighting' && threeD()) {
+            // 3D: Matcap / Phong / terrain shadows are live GL layers on the
+            // terrain map. The canvas overlays this row owns in 2D would be
+            // mirrored into the deck as raster tiles and rebuilt on every
+            // rotate / pitch, so they are taken off the 2D map while 3D is open.
+            const had = !!(row.layer || (row.extra && row.extra.length));
+            row.extra?.forEach((layer) => layer.remove());
+            row.extra = [];
+            row.layer?.remove();
+            row.layer = null;
+            report(key, viewer.applyLighting?.(lighting3D()) === false);
+            let made = false;
+            // Building shadows are vector footprints, not terrain: still an overlay.
+            if (row.box.checked && active.includes('buildings')) {
+                if (settings.buildings.source === 'local' && !files.lighting) report(key, 'buildings');
+                else {
+                    try {
+                        const snapshot = JSON.parse(JSON.stringify(settings));
+                        const layer = window.createTerrainOverlay(
+                            map,
+                            'materials',
+                            snapshot,
+                            ['buildings'],
+                            row.name,
+                            files[key]
+                        );
+                        layer.on('tileerror', () => {
+                            if (row.layer === layer) report(key, true);
+                        });
+                        layer.setOpacity(opacity(row)).addTo(map);
+                        row.layer = layer;
+                        made = true;
+                    } catch {
+                        row.layer = null;
+                        report(key, true);
+                    }
+                }
+            }
+            lightingOverlaysChanged = had || made;
+            return;
+        }
         if (key === 'shade') {
             if (!automatic) {
                 shadeChanged = true;
@@ -252,11 +313,14 @@ window.initVisualizationModes = function (section, openLayers) {
     }
     function commit(key, rebuild, map = window._dlMap) {
         updateRow(rows[key]);
+        lightingOverlaysChanged = false;
         apply(key, rebuild, map);
         if (tints.includes(key)) syncTintShade();
         syncCanvas(map);
         if (key === 'base') options.update();
-        if (viewer?.isOpen()) viewer.syncLayers?.();
+        // Lighting in 3D is live GL layers, not mirrored overlays: the deck
+        // only has to re-read the mirror when a 2D overlay really changed.
+        if (viewer?.isOpen() && (key !== 'lighting' || lightingOverlaysChanged)) viewer.syncLayers?.();
     }
     for (const [key, name, alpha] of definitions) {
         const el = document.createElement('div');
@@ -379,13 +443,13 @@ window.initVisualizationModes = function (section, openLayers) {
             if (dock.isHillshadeOn() && !rows.shade.layer) commit('shade', true);
         }
     }
+    // The deck is up: hand it the lighting state (the sheet's body-class
+    // watcher runs before the 3D map exists, so the first pass had no map).
+    document.addEventListener('detectlab:3d-ready', () => {
+        if (rows.lighting.box.checked) commit('lighting', true);
+    });
     // Reapply after a deck refresh, including desktop registry basemaps.
     function style3D(map, entries, config) {
-        if (!cameraMaps.has(map)) {
-            cameraMaps.add(map);
-            map.on?.('rotateend', followCamera);
-            map.on?.('pitchend', followCamera);
-        }
         const alpha = baseOpacity();
         if (alpha !== 1 || rows.base.edited) {
             rows.base.edited = true;

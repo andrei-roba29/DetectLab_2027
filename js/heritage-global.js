@@ -156,7 +156,7 @@
         if (root.DetectLabHeritageSDK) return root.DetectLabHeritageSDK;
         root.DetectLabHeritageSDK = new Promise(function (resolve, reject) {
             var script = doc.createElement('script');
-            script.src = 'js/maplibre-gl.js?v=20261019-tile-order';
+            script.src = 'js/maplibre-gl.js?v=20261215-live-lighting';
             script.onload = function () { root.maplibregl && root.maplibregl.Map ? resolve(root.maplibregl) : reject(new Error('MapLibre unavailable')); };
             script.onerror = function () { reject(new Error('MapLibre unavailable')); };
             doc.head.appendChild(script);

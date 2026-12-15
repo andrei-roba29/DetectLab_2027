@@ -17,7 +17,21 @@
      *  Every URL/key lives here (or in that object), never inline in a view.
      * ═══════════════════════════════════════════════════════════════════════ */
     var TERRAIN_PROVIDERS = {
-        /* Default: AWS Open Data “Terrain Tiles” (Tilezen Joerd), Terrarium
+        /* Default: Mapterhorn — a worldwide Terrarium pyramid on 512 px tiles,
+         * no key, z0–z18, CORS-enabled. Sparse at the low zooms (some tiles
+         * answer 404; MapLibre stands in for them with the parent tile), which
+         * is why it is 512 px: one tile covers a 256 px provider's four.
+         * Same entry as js/terrain-tiles.js → terrainRasterSources().mapterhorn. */
+        'mapterhorn': {
+            label: 'Mapterhorn',
+            tiles: ['https://tiles.mapterhorn.com/{z}/{x}/{y}.webp'],
+            encoding: 'terrarium',
+            tileSize: 512,
+            minzoom: 0,
+            maxzoom: 18,
+            attribution: '© Mapterhorn · mapterhorn.com'
+        },
+        /* Fallback: AWS Open Data “Terrain Tiles” (Tilezen Joerd), Terrarium
          * encoding, 256 px, no key, worldwide, CORS-enabled, z0–z15. */
         'aws-terrarium': {
             label: 'AWS Terrain Tiles (Terrarium)',
@@ -59,8 +73,8 @@
          * 3D view works offline and without a third-party CDN. Point these at
          * a CDN if you prefer: { maplibre: { js: 'https://…/maplibre-gl.js' } } */
         maplibre: {
-            js: 'js/maplibre-gl.js?v=20261019-tile-order',
-            css: 'css/maplibre-gl.css?v=20261013-3d-terrain',
+            js: 'js/maplibre-gl.js?v=20261215-live-lighting',
+            css: 'css/maplibre-gl.css?v=20261215-live-lighting',
             namespace: 'maplibregl',
             timeoutMs: 15000,
             /* The vendored SDK is ~1 MB. A phone on cellular can need several
@@ -69,7 +83,10 @@
             timeoutMsMobile: 45000
         },
         terrain: {
-            provider: 'aws-terrarium',   // 'aws-terrarium' | 'maptiler' | 'custom'
+            provider: 'mapterhorn',      // 'mapterhorn' | 'aws-terrarium' | 'maptiler' | 'custom'
+            /* The provider the view switches to when the chosen one cannot be
+             * reached at all (js/map3d-terrain.js → useFallbackTerrain). */
+            fallback: 'aws-terrarium',
             exaggeration: 1.4,           // sensible default: visible relief, not a caricature
             minExaggeration: 0.5,
             maxExaggeration: 4,

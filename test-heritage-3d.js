@@ -3,7 +3,13 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const terrain = fs.readFileSync('js/map3d-terrain.js','utf8');
-const code = terrain.slice(terrain.indexOf('    function syncGlobalHeritage()'),terrain.indexOf('    function syncLayers()',terrain.indexOf('    function syncGlobalHeritage()')));
+const between = (from,to) => terrain.slice(terrain.indexOf(from),terrain.indexOf(to,terrain.indexOf(from)));
+assert(terrain.includes('    function syncGlobalHeritage()') && terrain.includes('    function restack(order, toTop) {'),
+    'the viewer still defines syncGlobalHeritage and restack');
+/* syncGlobalHeritage orders its layers through restack() — moveLayer only when
+ * the order really differs — so both functions are evaluated together here. */
+const code = between('    function syncGlobalHeritage()','    function syncLayers()') +
+    between('    function restack(order, toTop) {','    function applyDeck(p) {');
 const map={sources:{},layers:{},moves:[],filters:[],
     getStyle(){return {sources:this.sources,layers:Object.values(this.layers)};},
     getSource(id){return this.sources[id];},getLayer(id){return this.layers[id];},
@@ -37,6 +43,32 @@ assert(!map.getLayer(point.id) && !map.getSource(point.source),'switch off/count
 root.DetectLabHeritage.snapshot3D=()=>[{id:'wikidata',layers:[point]}];
 context.syncGlobalHeritage();
 assert(map.getLayer(point.id),'a style rebuild can recreate the terrain overlay');
+/* The SDK path: with getLayersOrder() a layer is moved only when it is out of
+ * place. Every moveLayer marks the style changed, and that makes MapLibre drop
+ * all draped terrain tiles — so a steady-state sync must touch nothing. */
+const ordered=[];
+const liveMap={moves:[],
+    getStyle(){return {sources:{},layers:ordered.map(id=>({id}))};},
+    getSource(){return undefined;},getLayer(id){return ordered.includes(id)?{id}:undefined;},
+    addSource(){},removeSource(){},
+    removeLayer(id){const i=ordered.indexOf(id);if(i>=0)ordered.splice(i,1);},
+    addLayer(spec){ordered.push(spec.id);},
+    setFilter(){},getLayoutProperty(){return 'visible';},setLayoutProperty(){},
+    getLayersOrder(){return ordered.slice();},
+    moveLayer(id,before){const i=ordered.indexOf(id);if(i>=0)ordered.splice(i,1);
+        const j=before?ordered.indexOf(before):-1;
+        if(j>=0)ordered.splice(j,0,id);else ordered.push(id);liveMap.moves.push(id);}};
+const liveCtx={map:liveMap,root:{DetectLabHeritage:{snapshot3D:()=>[{id:'wikidata',layers:[point]}]}}};
+vm.runInNewContext(code,liveCtx);
+liveCtx.syncGlobalHeritage();
+assert.deepEqual(ordered,[point.id],'a freshly added heritage layer is already on top');
+assert.deepEqual(liveMap.moves,[],'nothing is moved when the layer is where it belongs');
+ordered.push('m3d-2d-2d.9');            /* a mirrored deck layer lands above it */
+liveCtx.syncGlobalHeritage();
+assert.deepEqual(ordered,['m3d-2d-2d.9',point.id],'heritage goes back above the mirrored deck');
+assert.deepEqual(liveMap.moves,[point.id],'and is moved exactly once');
+liveCtx.syncGlobalHeritage();
+assert.deepEqual(liveMap.moves,[point.id],'a repeated sync moves nothing (no flicker)');
 assert(terrain.includes('try { syncGlobalHeritage(); }'),'heritage joins the 3D sync lifecycle');
 assert(terrain.includes('try { applyDeck(p); }') && terrain.indexOf('try { syncGlobalHeritage(); }') > terrain.indexOf('try { applyDeck(p); }'),
     'heritage is placed above the mirrored deck inside the 3D canvas');

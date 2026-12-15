@@ -52,7 +52,7 @@ const focusSource = read('js/lidar-3d-focus.js');
 /* Every build that changes the LiDAR 3D focus path bumps its own tag. */
 const TAG = '20261118-all-lidar-sublayers';
 const TAG_MIRROR = '20261214-terrain-stack';
-const TAG_VIEWER = '20261214-viz';
+const TAG_VIEWER = '20261215-live-lighting';
 const TAG_CSS = '20261102-report-lidar-window';
 
 /* One real event-loop turn: the viewer runs its entry gate through a promise,

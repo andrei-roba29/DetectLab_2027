@@ -78,12 +78,12 @@ const registrySource = read('js/layer-registry.js');
 const mirrorSource = read('js/map3d-mirror.js');
 const skin = read('css/map3d-terrain.css');
 
-const TAG = '20261019-tile-order';              /* MapLibre itself (coveringTiles patch) */
+const TAG = '20261215-live-lighting';           /* MapLibre itself (6.22.0)             */
 const TAG_3D = '20261214-terrain-stack';       /* mirror (canvas tiles)          */
-const TAG_VIEWER = '20261214-viz'; /* viewer (js)                     */
+const TAG_VIEWER = '20261215-live-lighting'; /* viewer (js)                     */
 const TAG_CSS = '20261102-report-lidar-window';  /* viewer skin (css)              */
 const TAG_FOCUS = '20261118-all-lidar-sublayers'; /* LiDAR focus (3D, one disc)   */
-const TAG_REGISTRY = '20261124-nl-ahn-3d';   /* shared registry (historical maps + AHN 3D) */
+const TAG_REGISTRY = '20261215-live-lighting'; /* shared registry (Mapterhorn DEM + live lighting) */
 
 // ══════════════════════════════════════════════════════════════
 // 1. Static wiring — the viewer must be reachable in the app
@@ -101,7 +101,7 @@ const TAG_REGISTRY = '20261124-nl-ahn-3d';   /* shared registry (historical maps
     assert(registryTag < histEuTag, 'the registry loads before the CENAGIS catalogue');
     assert(registryTag < mirrorTag && mirrorTag < viewerTag,
         'registry → mirror → viewer: the viewer reads both, and neither reads the viewer');
-    const TAG_MAPLIBRE_CSS = '20261013-3d-terrain';
+    const TAG_MAPLIBRE_CSS = '20261215-live-lighting';
     assert(indexHtml.includes('css/maplibre-gl.css?v=' + TAG_MAPLIBRE_CSS) &&
            indexHtml.includes('css/map3d-terrain.css?v=' + TAG_CSS),
         'index.html loads the MapLibre stylesheet and the 3D skin');
@@ -112,10 +112,17 @@ const TAG_REGISTRY = '20261124-nl-ahn-3d';   /* shared registry (historical maps
     // be bumped so an installed PWA picks the mirrored 3D view up.
     ['js/layer-registry.js?v=' + TAG_REGISTRY, 'js/map3d-mirror.js?v=' + TAG_3D,
      'js/map3d-terrain.js?v=' + TAG_VIEWER, 'js/maplibre-gl.js?v=' + TAG,
-     'css/map3d-terrain.css?v=' + TAG_CSS, 'css/maplibre-gl.css?v=20261013-3d-terrain',
+     'css/map3d-terrain.css?v=' + TAG_CSS, 'css/maplibre-gl.css?v=' + TAG_MAPLIBRE_CSS,
      'js/lidar-3d-focus.js?v=' + TAG_FOCUS].forEach(function (asset) {
         assert(swJs.includes("'" + asset + "'"), 'sw.js precaches ' + asset);
     });
+    /* MapLibre 6.22 ships its worker as a second file, and the live lighting
+     * module the 3D view loads: both must be in the shell, and the lighting
+     * module before the viewer that reads it. */
+    assert(swJs.includes("'js/maplibre-gl-worker.js'") && swJs.includes("'js/map3d-live-lighting.js?v=1'"),
+        'sw.js precaches the MapLibre worker and the live lighting module');
+    const lightingTag = indexHtml.indexOf('js/map3d-live-lighting.js?v=1');
+    assert(lightingTag !== -1 && lightingTag < viewerTag, 'index.html loads the live lighting module before the viewer');
     const shellVersion = Number((swJs.match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1]);
     assert(shellVersion >= 196, 'sw.js cache is v196 or newer so installed PWAs get the mobile 3D fix');
 
@@ -185,8 +192,11 @@ const TAG_REGISTRY = '20261124-nl-ahn-3d';   /* shared registry (historical maps
 
     const diag = R.diagnostics();
     assert(diag.totals.layers === layers.length, 'diagnostics covers every layer');
-    assert(diag.terrain.provider === 'aws-terrarium' && /elevation-tiles-prod/.test(diag.terrain.tiles[0]),
-        'the default DEM is the keyless AWS Terrarium source');
+    assert(diag.terrain.provider === 'mapterhorn' && /tiles\.mapterhorn\.com/.test(diag.terrain.tiles[0]) &&
+           diag.terrain.tileSize === 512 && diag.terrain.maxzoom === 18,
+        'the default DEM is the keyless Mapterhorn Terrarium pyramid (512 px, z0–z18)');
+    assert(R.config().terrain.fallback === 'aws-terrarium',
+        'the DEM the view falls back to is the AWS Terrarium source');
     assert(R.verify2d().ok, 'the registry agrees with the live 2D layers');
 
     /* A dynamic layer whose browser module is not loaded has NO tile template.
@@ -555,9 +565,9 @@ const TAG_REGISTRY = '20261124-nl-ahn-3d';   /* shared registry (historical maps
     const status = api.status();
     assert(status.open === false, '3D starts closed');
     assert(status.layers.length === api.registry.list().length, 'status() covers every registry layer');
-    assert(status.terrain.provider === 'aws-terrarium' &&
-           status.terrain.tiles[0].indexOf('elevation-tiles-prod/terrarium') !== -1,
-        'the default terrain is the keyless AWS Terrarium DEM');
+    assert(status.terrain.provider === 'mapterhorn' &&
+           status.terrain.tiles[0].indexOf('tiles.mapterhorn.com') !== -1,
+        'the default terrain is the keyless Mapterhorn DEM');
     assert(status.errors.length === 0, 'nothing failed while booting headless');
     assert(status.layers.every(function (l) { return l.active3d === false; }),
         'a closed 3D view claims no layer');
@@ -573,9 +583,16 @@ const TAG_REGISTRY = '20261124-nl-ahn-3d';   /* shared registry (historical maps
     assert(style.sources['detectlab-dem'].type === 'raster-dem' &&
            style.sources['detectlab-dem'].encoding === 'terrarium' &&
            style.terrain.source === 'detectlab-dem',
-        'the DEM is one raster-dem source, used by the terrain');
-    assert(style.layers.some(function (l) { return l.id === 'm3d-hillshade'; }),
-        'the DEM also feeds the hillshade layer');
+        'the DEM is a raster-dem source, used by the terrain');
+    const hillshade = style.layers.filter(function (l) { return l.id === 'm3d-hillshade'; })[0];
+    assert(hillshade, 'the DEM also feeds the hillshade layer');
+    /* MapLibre 6.22 warns when one source feeds both the terrain and a
+     * hillshade layer (the terrain resizes the source for its own render
+     * targets), so the hillshade reads a second source with the same tiles. */
+    assert(hillshade.source === 'detectlab-dem-shade' &&
+           style.sources['detectlab-dem-shade'].type === 'raster-dem' &&
+           style.sources['detectlab-dem-shade'].tiles.join() === style.sources['detectlab-dem'].tiles.join(),
+        'the hillshade reads its own DEM source (same tiles), not the terrain\'s');
     assert(style.layers[style.layers.length - 1].id === 'm3d-hillshade',
         'nothing in the style sits above the hillshade — the base map comes from the 2D map');
 

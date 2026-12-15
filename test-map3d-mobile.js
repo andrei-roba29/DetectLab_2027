@@ -287,11 +287,11 @@ const shellVersion = Number((swJs.match(/CACHE_NAME = 'detectlab-v(\d+)-/) || []
 assert(shellVersion >= 196,
     'sw.js cache is v196 or newer so installed PWAs get the mobile fix (found v' + shellVersion + ')');
 /* Each asset is versioned by whatever last changed it: the registry by the
- * WMS/WMTS audit, and the viewer + its skin by the 2D/3D switch moving into
- * the bottom-left control column, above the base-layer button. */
+ * Mapterhorn DEM becoming the default, and the viewer by the MapLibre 6.22
+ * upgrade with the live lighting layers. */
 const TAGS = {
-    'js/layer-registry.js': '20261115-danish-panel-rows',
-    'js/map3d-terrain.js': '20261106-hist-shift-3d',
+    'js/layer-registry.js': '20261215-live-lighting',
+    'js/map3d-terrain.js': '20261215-live-lighting',
     'css/map3d-terrain.css': '20261102-report-lidar-window',
     // Re-tagged whenever the catalogue changes: take the live one.
     'js/danish-layers.config.js': (indexHtml.match(/src="js\/danish-layers\.config\.js\?v=([^"]+)"/) || [])[1],

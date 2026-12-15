@@ -28,6 +28,7 @@ function setup() {
         openGeneration: 0, wrapper: () => true, ensureSurface: noop, ensureBar: noop,
         ensureToggle: noop, queueAnchorSync: noop, showVeil: noop, t: key => key,
         webglProbe: () => ({ webgl2: true }), registerProtocols: noop,
+        resolveTerrain: () => Promise.resolve({}),
         REGISTRY: { config: () => ({}) }, focusCamera: noop, cameraFrom2D: noop,
         deviceProfile: () => ({}), buildMapOptions: noop, watchContextLoss: noop,
         watchResume: noop, settleOpeningView: noop, refreshBarCopy: noop,
