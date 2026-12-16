@@ -1079,7 +1079,11 @@
 //   its stylesheet, the registry (bbox queries and module tile builders for
 //   the export) and the mirror (an export lists every layer, past the 3D
 //   deck's budgets); installed PWAs must refetch them.
-const CACHE_NAME = 'detectlab-v464-download-snapshot';
+// v465: the Layers panel of that fold lists only the layers that are switched
+//   on and draw something in the current view, and rebuilds the list when the
+//   map moves or a layer is switched on or off. Re-tags js/terrain-export.js
+//   and js/terrain-export-ui.js (v2); installed PWAs must refetch them.
+const CACHE_NAME = 'detectlab-v465-layers-in-view';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1450,7 +1454,7 @@ const PRECACHE_URLS = [
   'images/terrain/matcap-normal-sphere.png', 'images/terrain/matcap-duotone-sphere.png',
   'js/terrain-global.js?v=1', 'js/vendor/geotiff.browser.js',
   'js/vendor/lerc-3.min.js?v=1', 'js/terrain-reference.js?v=1',
-  'js/terrain-kernels.js?v=3', 'js/terrain-options.js?v=3', 'js/terrain-tiles.js?v=5', 'js/visualization-modes.js?v=5', 'js/terrain-export.js?v=1', 'js/terrain-export-ui.js?v=1', 'js/terrain-sheet.js?v=4',
+  'js/terrain-kernels.js?v=3', 'js/terrain-options.js?v=3', 'js/terrain-tiles.js?v=5', 'js/visualization-modes.js?v=5', 'js/terrain-export.js?v=2', 'js/terrain-export-ui.js?v=2', 'js/terrain-export.js?v=1', 'js/terrain-export-ui.js?v=1', 'js/terrain-sheet.js?v=4',
   'js/map-window-dock.js?v=20261101-robust-train',
   'js/rvt-panel.js?v=20261101-settings-opacity',
   'js/rvt-panel.js?v=20261101-desktop-3d-hint',

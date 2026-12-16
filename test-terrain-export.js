@@ -590,13 +590,14 @@ E.embedImageMetadata(new Blob([jpeg], { type: 'image/jpeg' }), meta).then(async 
     // ── wiring ────────────────────────────────────────────────────────────
     const html = read('index.html');
     const sw = read('sw.js');
-    for (const asset of ['js/terrain-export.js?v=1', 'js/terrain-export-ui.js?v=1', 'js/terrain-sheet.js?v=4', 'css/terrain-sheet.css?v=4',
+    for (const asset of ['js/terrain-export.js?v=2', 'js/terrain-export-ui.js?v=2', 'js/terrain-sheet.js?v=4', 'css/terrain-sheet.css?v=4',
         'js/layer-registry.js?v=20261216-layer-export', 'js/map3d-mirror.js?v=20261216-layer-export']) {
         assert.ok(html.includes(asset) && sw.includes(asset), `${asset} is tagged in index.html and precached`);
     }
     assert.ok(html.indexOf('js/terrain-export.js') < html.indexOf('js/terrain-sheet.js'), 'the engine loads before the sheet');
     assert.ok(html.indexOf('js/terrain-export-ui.js') < html.indexOf('js/terrain-sheet.js'), 'the fold loads before the sheet');
-    assert.ok(sw.includes("CACHE_NAME = 'detectlab-v464-download-snapshot'"), 'installed PWAs refetch the shell');
+    assert.ok(sw.includes("CACHE_NAME = 'detectlab-v465-layers-in-view'"), 'installed PWAs refetch the shell');
+    assert.ok(sw.includes("'js/terrain-export.js?v=1'") && sw.includes("'js/terrain-export-ui.js?v=1'"), 'the previous tags stay precached for installed shells');
     assert.ok(read('js/terrain-sheet.js').includes('window.initTerrainExport(find(\'.ts-export\'))'), 'the sheet builds the fold');
     console.log('Download and Snapshot engine: projections, georeferencing, GeoTIFF writer, picture metadata, tile maths, every layer — all checks passed.');
 }).catch(error => {
