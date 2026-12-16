@@ -242,3 +242,93 @@ body:not(.is-pwa) .map-frame:has(#mapAuthGate:not(.hidden)) #terrainSheet,
 }
 #terrainSheet .ts-layers-foot .ts-layers-go { flex: 1; min-width: 0; color: white; background: #181818; border-color: #181818; }
 #terrainSheet .ts-layers-foot button:disabled { color: #9a9a9e; background: #ececee; border-color: #ddd; }
+
+/* Sources: Terrain, Basemaps and Overlays, Sources Coverage
+   (js/terrain-sources-ui.js). */
+#terrainSheet .ts-sources > summary span { margin-right: auto; }
+#terrainSheet .ts-src-sub { margin-top: 8px; padding-top: 2px; border-top: 1px solid #e5e5e5; }
+#terrainSheet .ts-src-sub > summary { min-height: 42px; font-size: 15px; }
+#terrainSheet .ts-src-heading { padding: 10px 0 4px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: #515155; }
+#terrainSheet .ts-src-list { display: grid; gap: 2px; }
+#terrainSheet .ts-src-row, #terrainSheet .ts-cov-leaf { display: flex; align-items: center; gap: 8px; min-height: 38px; }
+#terrainSheet .ts-src-row.is-current .ts-src-name { font-weight: 650; }
+#terrainSheet .ts-src-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#terrainSheet .ts-src-row small, #terrainSheet .ts-cov-leaf small, #terrainSheet .ts-cov-resmain small, #terrainSheet .ts-src-librow small { display: block; font-size: 11px; color: #606060; overflow-wrap: anywhere; }
+#terrainSheet .ts-src-kind, #terrainSheet .ts-src-badge { flex: none; padding: 1px 6px; font-size: 11px; color: #515155; background: white; border: 1px solid #ddd; border-radius: 6px; }
+#terrainSheet .ts-src-iconbtn { min-width: 32px; min-height: 32px; color: #515155; }
+#terrainSheet .ts-src-icon { display: inline-flex; }
+#terrainSheet .ts-src-icon svg { width: 16px; height: 16px; }
+#terrainSheet .ts-src-btn { min-height: 36px; padding: 0 10px; font-size: 13px; background: white; border: 1px solid #ddd; border-radius: 8px; }
+#terrainSheet .ts-src-btn:disabled { color: #9a9a9e; background: #ececee; }
+#terrainSheet .ts-src-btn[aria-pressed=true], #terrainSheet .ts-src-primary { color: white; background: #181818; border-color: #181818; }
+#terrainSheet .ts-src-wide { width: 100%; margin-top: 6px; }
+#terrainSheet .ts-src-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
+#terrainSheet .ts-src-filter { width: 100%; min-height: 36px; padding: 6px 8px; font: inherit; color: #181818; background: white; border: 1px solid #ddd; border-radius: 6px; }
+#terrainSheet .ts-src-select { max-width: 100%; min-height: 32px; padding: 4px 6px; font: inherit; font-size: 13px; color: #181818; background: white; border: 1px solid #ddd; border-radius: 6px; }
+#terrainSheet .ts-src-opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 0 0 6px 27px; }
+#terrainSheet .ts-src-inline { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; min-height: 36px; font-size: 13px; }
+#terrainSheet .ts-src-inline > span { flex: none; }
+#terrainSheet .ts-src-inline input[type=range] { flex: 1; min-width: 0; }
+#terrainSheet .ts-src-switch { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; font-size: 13px; cursor: pointer; }
+#terrainSheet .ts-src-empty, #terrainSheet .ts-src-note { margin: 4px 0; font-size: 12px; color: #606060; }
+#terrainSheet .ts-src-status { font-size: 13px; color: #1d6b34; }
+#terrainSheet .ts-src-status:empty { display: none; }
+#terrainSheet .ts-error { color: #a32b18; font-size: 12px; overflow-wrap: anywhere; }
+#terrainSheet .ts-src-info { padding: 8px 10px; margin: 6px 0; font-size: 13px; background: #f5f5f6; border-radius: 8px; }
+#terrainSheet .ts-src-info-head { display: flex; align-items: center; gap: 8px; }
+#terrainSheet .ts-src-info-head strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#terrainSheet .ts-src-info p { margin: 6px 0; }
+#terrainSheet .ts-src-dl { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); gap: 2px 10px; margin: 6px 0; }
+#terrainSheet .ts-src-dl dt { color: #515155; }
+#terrainSheet .ts-src-dl dd { margin: 0; overflow-wrap: anywhere; }
+#terrainSheet .ts-src-dl a { color: inherit; }
+#terrainSheet .ts-src-copy { margin: 6px 0; }
+#terrainSheet .ts-src-copy-head { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #515155; }
+#terrainSheet .ts-src-copy-head span { flex: 1; }
+#terrainSheet .ts-src-copy pre { margin: 0; padding: 6px 8px; max-height: 140px; overflow: auto; font: 11px/1.4 ui-monospace, Menlo, Consolas, monospace; white-space: pre; background: white; border: 1px solid #ddd; border-radius: 6px; user-select: text; }
+#terrainSheet .ts-src-prov { margin-top: 6px; font-size: 12px; }
+#terrainSheet .ts-src-prov ul { margin: 4px 0; padding-left: 18px; }
+#terrainSheet .ts-src-modal { position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; display: flex; height: min(82%, 640px, calc(100vh - 96px)); height: min(82%, 640px, calc(100dvh - 96px)); min-height: min(320px, calc(100vh - 96px)); min-height: min(320px, calc(100dvh - 96px)); padding: 10px; background: #0003; border-radius: 16px 16px 0 0; }
+#terrainSheet .ts-src-modal[hidden] { display: none; }
+#terrainSheet .ts-src-modal-card { display: flex; flex-direction: column; width: 100%; min-height: 0; background: white; border-radius: 12px; box-shadow: 0 6px 24px #0003; }
+#terrainSheet .ts-src-modal-head { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border-bottom: 1px solid #e5e5e5; }
+#terrainSheet .ts-src-modal-title { flex: 1; min-width: 0; font-size: 15px; overflow-wrap: anywhere; }
+#terrainSheet .ts-src-modal-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 10px 14px 14px; }
+#terrainSheet .ts-src-lib { display: grid; margin-top: 8px; }
+#terrainSheet .ts-src-librow { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid #eee; }
+#terrainSheet .ts-src-librow > div { flex: 1; min-width: 0; }
+#terrainSheet .ts-src-form { display: grid; gap: 8px; }
+#terrainSheet .ts-src-field { display: grid; gap: 3px; font-size: 12px; color: #515155; }
+#terrainSheet .ts-src-field input, #terrainSheet .ts-src-field select, #terrainSheet .ts-src-field textarea { width: 100%; padding: 7px 8px; font: inherit; font-size: 14px; color: #181818; background: white; border: 1px solid #ddd; border-radius: 6px; }
+#terrainSheet .ts-src-errors { font-size: 13px; color: #a32b18; }
+#terrainSheet .ts-src-form-actions { display: flex; gap: 8px; }
+#terrainSheet .ts-src-master { width: 20px; height: 20px; margin-left: auto; }
+#terrainSheet .ts-src-controls { margin: 6px 0; padding: 0 10px 4px; background: #f5f5f6; border-radius: 8px; }
+#terrainSheet .ts-src-controls > summary { min-height: 38px; font-size: 13px; }
+#terrainSheet .ts-src-count { margin-right: auto; font-size: 12px; color: #515155; }
+#terrainSheet .ts-cov-group > summary { min-height: 38px; gap: 8px; font-size: 13px; }
+#terrainSheet .ts-cov-group .ts-cov-group { margin-left: 14px; }
+#terrainSheet .ts-cov-leaves { padding-left: 22px; }
+#terrainSheet .ts-cov-leaf label { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; min-height: 36px; cursor: pointer; }
+#terrainSheet .ts-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+#terrainSheet .ts-cov-results { max-height: min(40vh, 360px); overflow: auto; overscroll-behavior: contain; }
+#terrainSheet .ts-cov-resgroup { display: flex; align-items: center; gap: 6px; padding: 8px 0 2px; font-size: 12px; font-weight: 600; color: #515155; }
+#terrainSheet .ts-cov-resgroup small { margin-left: auto; }
+#terrainSheet .ts-cov-res { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 2px 0; }
+#terrainSheet .ts-cov-resmain { flex: 1; min-width: 0; }
+#terrainSheet .ts-cov-thumb { flex: none; width: 36px; height: 36px; object-fit: cover; background: #eee; border-radius: 4px; }
+#terrainSheet .ts-cov-dialog.is-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 8px; }
+#terrainSheet .ts-cov-dialog.is-grid .ts-cov-res { flex-direction: column; align-items: stretch; padding: 6px; border: 1px solid #e5e5e5; border-radius: 8px; }
+#terrainSheet .ts-cov-dialog.is-grid .ts-cov-thumb { width: 100%; height: 96px; }
+#terrainSheet .ts-cov-dialog.is-large .ts-cov-thumb { height: 150px; }
+#terrainSheet .ts-cov-dialog.is-grid .ts-src-iconbtn { display: none; }
+#terrainSheet .ts-src-dialogbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
+#terrainSheet .ts-src-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+#terrainSheet .ts-src-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 8px; font-size: 12px; background: white; border: 1px solid #ddd; border-radius: 16px; }
+#terrainSheet .ts-src-chip[aria-pressed=true] { color: white; background: #181818; }
+/* The list under the pointer lives on the map, not in the sheet. */
+.ts-cov-hover { position: absolute; left: 0; top: 0; z-index: 1000; max-width: 260px; padding: 6px 8px; font: 12px/1.4 system-ui, sans-serif; color: #131313; background: #fffffff2; border-radius: 8px; box-shadow: 0 2px 10px #0003; pointer-events: none; }
+.ts-cov-hover[hidden] { display: none; }
+.ts-cov-hover div { display: flex; align-items: center; gap: 6px; }
+/* "Opaque": what the service leaves transparent shows white, not the map. */
+.leaflet-layer.ts-src-opaque .leaflet-tile { background: #fff; }

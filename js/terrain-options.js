@@ -192,15 +192,37 @@ window.buildTerrainOptions = function (rows, refresh, openLayers) {
             refresh(id);
         };
     }
+    /* The elevation sources are read again on every update(): a source added
+     * later (a terrain source of your own, from the Sources section) joins
+     * both selects without rebuilding the panel. */
+    const sourceSelects = [];
+    let sourceIds = null;
+    function syncSources() {
+        const current = window.terrainRasterSources();
+        const ids = Object.keys(current).join('\n');
+        if (ids !== sourceIds) {
+            sourceIds = ids;
+            for (const { input, data, local } of sourceSelects) {
+                input.replaceChildren();
+                if (local) node(input, 'option', local).value = 'local';
+                for (const [id, s] of Object.entries(current)) node(input, 'option', s.label || id).value = id;
+                if (data.source in current || data.source === 'local') input.value = data.source;
+            }
+        }
+        return current;
+    }
     section('shade');
-    const sources = window.terrainRasterSources();
+    const sources = syncSources();
     const labels = Object.fromEntries(Object.entries(sources).map(([id, s]) => [id, s.label || id]));
-    select(
-        'source',
-        'Elevation source · all modes|Sursă elevație · toate modurile',
-        Object.keys(labels)[0],
-        labels
-    );
+    sourceSelects.push({
+        input: select(
+            'source',
+            'Elevation source · all modes|Sursă elevație · toate modurile',
+            Object.keys(labels)[0],
+            labels
+        ),
+        data: settings.shade
+    });
     const credit = node(parent, 'small');
     select('method', 'Hillshade method|Metodă', 'combined', {
         combined: 'Combined',
@@ -248,7 +270,11 @@ window.buildTerrainOptions = function (rows, refresh, openLayers) {
     });
     palette('diverge', -20, 20, 'm');
     group('difference', 'nDSM / Difference');
-    select('source', 'DEM B', 'local', { local: 'Local XYZ', ...labels });
+    sourceSelects.push({
+        input: select('source', 'DEM B', 'local', { local: 'Local XYZ', ...labels }),
+        data: settings.difference,
+        local: 'Local XYZ'
+    });
     number('offset', 'Offset · m', 0);
     number('deadband', 'Deadband · m|Prag · m', 0, 0);
     folder('relief', 'DEM B · local XYZ (z/x/y.png)');
@@ -471,7 +497,7 @@ window.buildTerrainOptions = function (rows, refresh, openLayers) {
     });
     function update() {
         footprints.hidden = settings.buildings.source !== 'local';
-        credit.textContent = sources[settings.shade.source]?.attribution || '';
+        credit.textContent = syncSources()[settings.shade.source]?.attribution || '';
         panels.relief.querySelector('.vm-folder').hidden = settings.difference.source !== 'local';
         settings.phong.albedo = Number(rows.base.range.value);
         for (const { el, data } of previews) {

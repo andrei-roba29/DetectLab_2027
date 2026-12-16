@@ -1083,7 +1083,13 @@
 //   on and draw something in the current view, and rebuilds the list when the
 //   map moves or a layer is switched on or off. Re-tags js/terrain-export.js
 //   and js/terrain-export-ui.js (v2); installed PWAs must refetch them.
-const CACHE_NAME = 'detectlab-v465-layers-in-view';
+// v466: the Sources section of the sheet (Terrain, Basemaps and Overlays,
+//   Sources Coverage): js/terrain-sources-library.js, js/terrain-sources.js
+//   and js/terrain-sources-ui.js are new; js/terrain-options.js (v4) and
+//   js/terrain-tiles.js (v6) read the elevation sources of your own, and the
+//   sheet (v5) with its stylesheet (v5) hosts the fold. Installed PWAs must
+//   refetch them.
+const CACHE_NAME = 'detectlab-v466-sources';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1433,6 +1439,7 @@ const PRECACHE_URLS = [
   'js/rvt-panel.js?v=2',
   'js/rvt-panel.js?v=20261030-area-first',
   'css/terrain-sheet.css?v=4',
+  'css/terrain-sheet.css?v=5',
   'images/terrain/basic_1.jpg',
   'images/terrain/basic_2.jpg',
   'images/terrain/basic_dark.jpg',
@@ -1455,6 +1462,7 @@ const PRECACHE_URLS = [
   'js/terrain-global.js?v=1', 'js/vendor/geotiff.browser.js',
   'js/vendor/lerc-3.min.js?v=1', 'js/terrain-reference.js?v=1',
   'js/terrain-kernels.js?v=3', 'js/terrain-options.js?v=3', 'js/terrain-tiles.js?v=5', 'js/visualization-modes.js?v=5', 'js/terrain-export.js?v=2', 'js/terrain-export-ui.js?v=2', 'js/terrain-export.js?v=1', 'js/terrain-export-ui.js?v=1', 'js/terrain-sheet.js?v=4',
+  'js/terrain-options.js?v=4', 'js/terrain-tiles.js?v=6', 'js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=1', 'js/terrain-sheet.js?v=5',
   'js/map-window-dock.js?v=20261101-robust-train',
   'js/rvt-panel.js?v=20261101-settings-opacity',
   'js/rvt-panel.js?v=20261101-desktop-3d-hint',
