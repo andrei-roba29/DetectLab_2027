@@ -112,6 +112,60 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
         clearTimeout(rotateTimer);
         rotateTimer = setTimeout(() => commit('lighting', true), 150);
     }
+    // The settings the lit overlays are drawn from: the settings as they are,
+    // with the camera folded into the ones that are anchored to it.
+    function litSettings(map = window._dlMap) {
+        const snapshot = options.resolveRamps(JSON.parse(JSON.stringify(options.settings)));
+        const bearing = viewer?.isOpen() ? viewer.getMap?.()?.getBearing?.() : -(map?.getBearing?.() || 0);
+        snapshot.phong.bearing = bearing || 0;
+        snapshot.phong.pitch = viewer?.isOpen() ? viewer.getMap?.()?.getPitch?.() || 0 : 0;
+        if (snapshot.matcap.camera) snapshot.matcap.azimuth += bearing || 0;
+        return snapshot;
+    }
+    // The shared light turned. Nothing is rebuilt: every lit overlay repaints
+    // the tiles it already has (js/terrain-tiles.js relight), so the shading
+    // follows the light instead of landing once it has stopped.
+    const DECK_INTERVAL = 250;
+    let deckTimer, deckDrawn = 0;
+    // The deck reads the 2D overlays tile by tile and asks for a whole view
+    // again on every change, so it follows at its own pace: the first at once,
+    // the last always.
+    function syncDeck() {
+        clearTimeout(deckTimer);
+        const run = () => {
+            deckDrawn = performance.now();
+            viewer.syncLayers?.();
+        };
+        const wait = deckDrawn + DECK_INTERVAL - performance.now();
+        if (wait > 0) deckTimer = setTimeout(run, wait);
+        else run();
+    }
+    function relight(automatic) {
+        if (!automatic && rows.shade.box.checked) {
+            shadeChanged = true;
+            automaticShade = false;
+        }
+        // 3D: Matcap / Phong / terrain shadows are live GL layers: they take
+        // the new light as it is.
+        if (threeD() && rows.lighting.box.checked) report('lighting', viewer.applyLighting?.(lighting3D()) === false);
+        const next = litSettings();
+        let redrawn = 0,
+            moved = false;
+        for (const key of ['shade', 'lighting']) {
+            const row = rows[key];
+            if (!row.box.checked) continue;
+            for (const layer of [row.layer, ...(row.extra || [])]) {
+                if (!layer?.relight) continue;
+                const { changed, tiles } = layer.relight(next);
+                // The deck's copy of a repainted layer has to be asked for again,
+                // whether or not the 2D map holds tiles of it right now.
+                if (changed) layer._dlRev = (layer._dlRev | 0) + 1;
+                moved ||= changed;
+                redrawn += tiles;
+            }
+        }
+        if (moved && viewer?.isOpen()) syncDeck();
+    }
     // What the live GL layers on the 3D map need: which effects are on, how
     // strong, and the lighting settings as they are (the camera is NOT baked
     // in — the shaders read it themselves).
@@ -221,11 +275,7 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
             return;
         }
         try {
-            const snapshot = options.resolveRamps(JSON.parse(JSON.stringify(settings)));
-            const bearing = viewer?.isOpen() ? viewer.getMap?.()?.getBearing?.() : -map.getBearing?.();
-            snapshot.phong.bearing = bearing || 0;
-            snapshot.phong.pitch = viewer?.isOpen() ? viewer.getMap?.()?.getPitch?.() || 0 : 0;
-            if (snapshot.matcap.camera) snapshot.matcap.azimuth += bearing || 0;
+            const snapshot = litSettings(map);
             const created = [];
             const create = (mode, keys, pass) =>
                 window.createTerrainOverlay(map, mode, snapshot, keys, row.name, files[key], pass);
@@ -493,6 +543,9 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
         // hillshade and lighting itself; the elevation source feeds every
         // terrain layer; the iso-line may read the mode that changed.
         (key, param, target, automatic) => {
+            // The light is shared: the builder says so once, and every lit
+            // overlay follows it.
+            if (param === 'light') return relight(automatic);
             if (key === 'base' && param === 'opacity') return commit('base');
             if (key === 'shade' && param === 'source') {
                 for (const id of ['hypsometry', 'relief', 'analysis', 'lighting', 'contours'])
