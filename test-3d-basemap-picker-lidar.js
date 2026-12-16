@@ -58,7 +58,7 @@ const focusSource = read('js/lidar-3d-focus.js');
 
 /* Every build that changes the LiDAR 3D focus path bumps its own tag. */
 const TAG = '20261031-lidar-dock-minimized';
-const TAG_MIRROR = '20261106-hist-shift-3d';
+const TAG_MIRROR = '20261216-layer-export';
 const TAG_VIEWER = '20261215-live-lighting';
 const TAG_CSS = '20261031-lidar-dock-minimized';
 

@@ -1072,7 +1072,14 @@
 //   Mapterhorn as the default DEM, and live GL lighting on the 3D terrain
 //   (js/map3d-live-lighting.js). Re-tags the SDK, the registry, the viewer,
 //   the visualization modes and Global Heritage.
-const CACHE_NAME = 'detectlab-v463-live-lighting';
+// v464: the Download and Snapshot fold of the terrain sheet
+//   (js/terrain-export.js + js/terrain-export-ui.js): snapshot to disk or the
+//   clipboard, elevation DEM as a float32 GeoTIFF, and every layer or data
+//   source DetectLab can draw as files (the Layers panel). Re-tags the sheet,
+//   its stylesheet, the registry (bbox queries and module tile builders for
+//   the export) and the mirror (an export lists every layer, past the 3D
+//   deck's budgets); installed PWAs must refetch them.
+const CACHE_NAME = 'detectlab-v464-download-snapshot';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1159,7 +1166,7 @@ const PRECACHE_URLS = [
   'css/heritage-global.css?v=20261213-zoom-aligned',
   'js/globe-country-picker.js?v=20261213-heritage-geometry',
   'js/apm-next/apm-providers.js?v=20261123-dem-timeout',
-  'js/layer-registry.js?v=20261215-live-lighting',
+  'js/layer-registry.js?v=20261216-layer-export',
   'js/apm-next/apm-pipeline.js?v=20261124-non-ro-no-uat',
   'js/archeo-potential.js?v=20261124-non-ro-no-uat',
   'js/apm-next/apm-i18n.js?v=20261123-dem-timeout',
@@ -1421,7 +1428,7 @@ const PRECACHE_URLS = [
   'js/lidar-photo-filter.js?v=20261030-no-photo-toast',
   'js/rvt-panel.js?v=2',
   'js/rvt-panel.js?v=20261030-area-first',
-  'css/terrain-sheet.css?v=3',
+  'css/terrain-sheet.css?v=4',
   'images/terrain/basic_1.jpg',
   'images/terrain/basic_2.jpg',
   'images/terrain/basic_dark.jpg',
@@ -1443,7 +1450,7 @@ const PRECACHE_URLS = [
   'images/terrain/matcap-normal-sphere.png', 'images/terrain/matcap-duotone-sphere.png',
   'js/terrain-global.js?v=1', 'js/vendor/geotiff.browser.js',
   'js/vendor/lerc-3.min.js?v=1', 'js/terrain-reference.js?v=1',
-  'js/terrain-kernels.js?v=3', 'js/terrain-options.js?v=3', 'js/terrain-tiles.js?v=5', 'js/visualization-modes.js?v=5', 'js/terrain-sheet.js?v=3',
+  'js/terrain-kernels.js?v=3', 'js/terrain-options.js?v=3', 'js/terrain-tiles.js?v=5', 'js/visualization-modes.js?v=5', 'js/terrain-export.js?v=1', 'js/terrain-export-ui.js?v=1', 'js/terrain-sheet.js?v=4',
   'js/map-window-dock.js?v=20261101-robust-train',
   'js/rvt-panel.js?v=20261101-settings-opacity',
   'js/rvt-panel.js?v=20261101-desktop-3d-hint',
@@ -2375,7 +2382,7 @@ const PRECACHE_URLS = [
   'js/layer-registry.js?v=20261118-asig-3d-wmts',
   'js/asig-albania-layers.js?v=20261213-albania-chevron',
   'js/layer-panel-rows.js?v=20261118-historical-row-tiles',
-  'js/map3d-mirror.js?v=20261214-terrain-stack',
+  'js/map3d-mirror.js?v=20261216-layer-export',
   // v433: standalone catalogue LiDAR layers join the existing whole-layer /
   // 1 km focus picker, retaining their live per-sublayer settings.
   'js/lidar-3d-focus.js?v=20261118-all-lidar-sublayers',

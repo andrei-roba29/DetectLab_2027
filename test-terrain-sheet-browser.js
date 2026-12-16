@@ -6,13 +6,17 @@ const path = require('path');
 const read = file => fs.readFileSync(path.join(__dirname, file), 'utf8');
 async function main() {
     const html = read('index.html');
-    for (const asset of ['js/terrain-global.js?v=1','js/terrain-reference.js?v=1','js/vendor/lerc-3.min.js?v=1','js/terrain-kernels.js?v=3', 'js/terrain-options.js?v=3', 'js/terrain-tiles.js?v=5', 'js/visualization-modes.js?v=5', 'js/terrain-sheet.js?v=3', 'css/terrain-sheet.css?v=3']) {
+    for (const asset of ['js/terrain-global.js?v=1','js/terrain-reference.js?v=1','js/vendor/lerc-3.min.js?v=1','js/terrain-kernels.js?v=3', 'js/terrain-options.js?v=3', 'js/terrain-tiles.js?v=5', 'js/visualization-modes.js?v=5', 'js/terrain-export.js?v=1', 'js/terrain-export-ui.js?v=1', 'js/terrain-sheet.js?v=4', 'css/terrain-sheet.css?v=4']) {
         assert(html.includes(asset) && read('sw.js').includes(asset));
     }
     if (!process.env.PUPPETEER_MODULE_DIR) return console.log('Set PUPPETEER_MODULE_DIR for browser checks');
+    // @sparticuz/chromium only unpacks the shared libraries it bundles when it
+    // believes it runs on Lambda; without them the binary will not start.
+    process.env.AWS_EXECUTION_ENV = process.env.AWS_EXECUTION_ENV || 'AWS_Lambda_nodejs22.x';
     const req = require('module').createRequire(path.join(process.env.PUPPETEER_MODULE_DIR, '..', 'package.json'));
     const chromium = req('@sparticuz/chromium');
-    const browser = await req('puppeteer-core').launch({executablePath: await chromium.executablePath(), args: chromium.args, headless:true});
+    const bin = chromium.default || chromium;      // the package is ESM: require() hands back its namespace
+    const browser = await req('puppeteer-core').launch({executablePath: await bin.executablePath(), args: bin.args, headless:true});
     try {
         const page = await browser.newPage();
         const errors = [];
@@ -49,7 +53,7 @@ async function main() {
             window.openMapTutorial = () => window.guided = true;
             document.getElementById('transpTab').onclick = () => window.layerPanel = true;
         });
-        for (const script of ['vendor/lerc-3.min','terrain-global','terrain-reference','terrain-kernels','terrain-options','terrain-tiles','visualization-modes','terrain-sheet']) await page.addScriptTag({content:read('js/'+script+'.js')});
+        for (const script of ['vendor/lerc-3.min','terrain-global','terrain-reference','terrain-kernels','terrain-options','terrain-tiles','visualization-modes','terrain-export','terrain-export-ui','terrain-sheet']) await page.addScriptTag({content:read('js/'+script+'.js')});
         assert(await page.$eval('.ts-flat [type=file]', input=>typeof input.onchange==='function'), 'preset input must not use the basemap directory handler');
         const workerPixel=await page.evaluate(async source=>{
             const url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
