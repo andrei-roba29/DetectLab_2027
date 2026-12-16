@@ -281,10 +281,16 @@
             URL.revokeObjectURL(url);
         }
     }
-    async function padded(source, coords, halo) {
+    // The grid a tile is computed from: its own heights plus a halo of its
+    // neighbours'. Turning the light redraws every tile on screen from the same
+    // heights, so the grids are kept (the least recently used go first) instead
+    // of being fetched and assembled again for each light.
+    const grids = new Map();
+    let gridBytes = 0;
+    const GRID_BUDGET = 64 * 1024 * 1024;
+    async function assemble(source, coords, halo) {
         const stride = size + 2 * halo,
             world = 2 ** coords.z;
-        if (!halo) return elevation(source, coords);
         const grid = new Float32Array(stride * stride);
         const jobs = [];
         for (let dy = -1; dy <= 1; dy++)
@@ -312,6 +318,33 @@
             for (let r = 0; r < halo; r++)
                 grid.copyWithin((halo + size + r) * stride, (halo + size - 1) * stride, (halo + size) * stride);
         return grid;
+    }
+    function padded(source, coords, halo) {
+        if (!halo) return elevation(source, coords);
+        const key = [source.protocol || source.tiles[0], coords.z, coords.x, coords.y, halo].join(':');
+        let pending = grids.get(key);
+        if (pending) {
+            grids.delete(key);
+            grids.set(key, pending);
+            return pending;
+        }
+        pending = assemble(source, coords, halo);
+        grids.set(key, pending);
+        pending.then(
+            (grid) => {
+                if (grids.get(key) !== pending) return;
+                gridBytes += grid.byteLength;
+                for (const [oldest, data] of grids) {
+                    if (gridBytes <= GRID_BUDGET || grids.size < 2) break;
+                    grids.delete(oldest);
+                    gridBytes -= data.byteLength;
+                }
+            },
+            () => {
+                if (grids.get(key) === pending) grids.delete(key);
+            }
+        );
+        return pending;
     }
     // Terrain Viewer's default building source (OpenMapTiles schema).
     // Reuse the app's MVT reader; TileJSON chooses the weekly release.
@@ -438,18 +471,28 @@
         }
     }
     // Bound queued DEM memory and avoid blocking map gestures during ray tracing.
+    // The queue holds tiles, not closures, and a tile is in it at most once
+    // (see offer() below), so it is never longer than the tiles on screen.
     const queue = [];
-    const workers = [{}, {}];
+    // Terrain Viewer spreads a view over four workers (use-debounced-state.ts):
+    // a light that turns redraws every tile on screen, so the pool has to keep up.
+    const workers = Array.from(
+        { length: Math.max(2, Math.min(4, ((window.navigator && window.navigator.hardwareConcurrency) || 4) - 1)) },
+        () => ({})
+    );
     let fallback = !window.Worker || !window.OffscreenCanvas || location.protocol === 'about:';
     function pump() {
-        const slot = workers.find((s) => !s.busy);
-        if (!slot || !queue.length) return;
-        const task = queue.shift();
-        slot.busy = true;
-        task(slot).finally(() => {
-            slot.busy = false;
-            pump();
-        });
+        while (queue.length) {
+            const slot = workers.find((s) => !s.busy);
+            if (!slot) return;
+            const entry = queue.shift();
+            slot.busy = true;
+            entry.waiting = false;
+            entry.turn(slot).finally(() => {
+                slot.busy = false;
+                pump();
+            });
+        }
     }
     async function draw(slot, ctx, job) {
         if (!fallback) {
@@ -461,6 +504,9 @@
                     worker.onerror = reject;
                     worker.postMessage(job);
                 });
+                // A tile that is already on screen keeps what it shows until the
+                // new pixels are complete: no blank frame between two lights.
+                ctx.clearRect(0, 0, size, size);
                 ctx.drawImage(bitmap, 0, 0);
                 bitmap.close();
                 return;
@@ -574,7 +620,7 @@
         const local = mode === 'local';
         const contour = mode === 'contours' && settings.contours;
         const osm = active.includes('buildings') && settings.buildings.source === 'osm';
-        const shadows = active.includes('buildings') && !osm ? projectShadows(files, settings.buildings) : null;
+        let shadows = active.includes('buildings') && !osm ? projectShadows(files, settings.buildings) : null;
         active = active.filter((id) => id !== 'buildings');
         const gridOnly = !active.length || (contour && !contour.lines && !contour.iso);
         const catalog = sources();
@@ -653,55 +699,127 @@
                       })
                   );
         const cancelled = new WeakSet();
-        layer.on('tileunload', (e) => cancelled.add(e.tile));
+        // The tiles Leaflet holds, by canvas, and what each still owes: the
+        // `done` of its first render.
+        const tiles = new Map();
+        layer.on('tileunload', (e) => {
+            cancelled.add(e.tile);
+            tiles.delete(e.tile);
+        });
+        /** One turn at a tile: draw it with the settings as they are now. */
+        async function paint(entry, slot) {
+            const { canvas, coords } = entry;
+            if (cancelled.has(canvas)) return;
+            try {
+                const ctx = canvas.getContext('2d');
+                if (local) await localTile(files, coords, null, ctx);
+                else {
+                    const grid = gridOnly ? null : await padded(source, coords, halo);
+                    if (cancelled.has(canvas)) return;
+                    const other = active.includes('difference')
+                        ? secondary
+                            ? await elevation(secondary, coords)
+                            : await localTile(files, coords, settings.difference.encoding)
+                        : null;
+                    if (active.length)
+                        await draw(slot, ctx, {
+                            grid,
+                            coords: { x: coords.x, y: coords.y, z: coords.z },
+                            halo,
+                            tileSize: source.tileSize || size,
+                            mode,
+                            pass,
+                            settings,
+                            other,
+                            pyramid: await pyramid(coords),
+                            texture: needed.includes('matcap') ? await matcap(settings.matcap.material) : null,
+                            active
+                        });
+                    if (shadows || osm) {
+                        // Shadows alone own the whole tile: the old ones go first.
+                        if (!active.length) ctx.clearRect(0, 0, size, size);
+                        const shapes = shadows || (await buildingShadows(coords, settings.buildings));
+                        // Paint the union once, so overlapping walls don't darken twice.
+                        const mask = document.createElement('canvas');
+                        mask.width = mask.height = size;
+                        drawShadows(mask.getContext('2d'), shapes, settings.buildings, coords);
+                        ctx.globalAlpha = settings.buildings.opacity / 100;
+                        ctx.drawImage(mask, 0, 0);
+                    }
+                }
+            } catch (error) {
+                // A tile that is already on screen keeps what it shows.
+                if (entry.done) {
+                    const done = entry.done;
+                    entry.done = null;
+                    done(error, canvas);
+                }
+                return;
+            }
+            if (cancelled.has(canvas)) return;
+            if (entry.done) {
+                const done = entry.done;
+                entry.done = null;
+                done(null, canvas);
+            }
+        }
+        /**
+         * Ask for a tile to be drawn. A turn of the light never queues a tile
+         * twice: one that waits is drawn with the newest light when its turn
+         * comes, one that is being drawn is queued again when it is done. So
+         * the queue stays as long as the view, every tile gets its turn, and no
+         * tile is left behind when the light moves faster than the workers.
+         */
+        function offer(entry, first) {
+            if (cancelled.has(entry.canvas)) return;
+            if (entry.running) {
+                entry.again = true;
+                return;
+            }
+            if (entry.waiting) return;
+            entry.waiting = true;
+            if (first) queue.unshift(entry);
+            else queue.push(entry);
+            pump();
+        }
         layer.createTile = function (coords, done) {
             const canvas = document.createElement('canvas');
             canvas.width = canvas.height = size;
-            queue.push(async (slot) => {
-                if (cancelled.has(canvas)) return;
-                const ctx = canvas.getContext('2d');
+            const entry = { canvas, coords, done, waiting: false, running: false, again: false, turn: null };
+            entry.turn = async (slot) => {
+                entry.running = true;
+                entry.again = false;
                 try {
-                    if (local) await localTile(files, coords, null, ctx);
-                    else {
-                        const grid = gridOnly ? null : await padded(source, coords, halo);
-                        if (cancelled.has(canvas)) return;
-                        const other = active.includes('difference')
-                            ? secondary
-                                ? await elevation(secondary, coords)
-                                : await localTile(files, coords, settings.difference.encoding)
-                            : null;
-                        if (active.length)
-                            await draw(slot, ctx, {
-                                grid,
-                                coords: { x: coords.x, y: coords.y, z: coords.z },
-                                halo,
-                                tileSize: source.tileSize || size,
-                                mode,
-                                pass,
-                                settings,
-                                other,
-                                pyramid: await pyramid(coords),
-                                texture: needed.includes('matcap') ? await matcap(settings.matcap.material) : null,
-                                active
-                            });
-                        if (shadows || osm) {
-                            const shapes = shadows || (await buildingShadows(coords, settings.buildings));
-                            // Paint the union once, so overlapping walls don't darken twice.
-                            const mask = document.createElement('canvas');
-                            mask.width = mask.height = size;
-                            drawShadows(mask.getContext('2d'), shapes, settings.buildings, coords);
-                            ctx.globalAlpha = settings.buildings.opacity / 100;
-                            ctx.drawImage(mask, 0, 0);
-                        }
-                    }
-                } catch (error) {
-                    done(error, canvas);
-                    return;
+                    await paint(entry, slot);
+                } finally {
+                    entry.running = false;
+                    // The light turned while this tile was being drawn: once more.
+                    if (entry.again) offer(entry, false);
                 }
-                if (!cancelled.has(canvas)) done(null, canvas);
-            });
-            pump();
+            };
+            // The 3D mirror renders tiles of its own through this method
+            // (js/map3d-mirror.js renderTile). They are not on the 2D map, so
+            // the light never repaints them here: the deck asks for them again.
+            const onMap = !this._dl3dRendering;
+            if (onMap) tiles.set(canvas, entry);
+            offer(entry, onMap);
             return canvas;
+        };
+        // What the light reads: a turn of the light copies these from the
+        // settings as they are now.
+        const LIT = ['shade', 'phong', 'shadow', 'buildings', 'matcap'];
+        /** Turn the light of the tiles already on screen. No layer is rebuilt,
+         *  so no tile goes blank. Returns { changed, tiles }: whether the
+         *  light moved, and how many tiles are being redrawn. */
+        layer.relight = (next) => {
+            if (local) return { changed: false, tiles: 0 };
+            const stamp = JSON.stringify(LIT.map((key) => next[key] || null));
+            if (stamp === layer._dlLit) return { changed: false, tiles: 0 };
+            layer._dlLit = stamp;
+            for (const key of LIT) if (settings[key] && next[key]) Object.assign(settings[key], next[key]);
+            if (shadows) shadows = projectShadows(files, settings.buildings);
+            for (const entry of tiles.values()) offer(entry, false);
+            return { changed: true, tiles: tiles.size };
         };
         return layer;
     };

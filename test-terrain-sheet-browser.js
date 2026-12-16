@@ -6,7 +6,7 @@ const path = require('path');
 const read = file => fs.readFileSync(path.join(__dirname, file), 'utf8');
 async function main() {
     const html = read('index.html');
-    for (const asset of ['js/terrain-global.js?v=1','js/terrain-reference.js?v=1','js/vendor/lerc-3.min.js?v=1','js/terrain-kernels.js?v=4','js/vendor/tz-lookup.js?v=1','js/terrain-ramps-library.js?v=1','js/terrain-ramps.js?v=1', 'js/terrain-options.js?v=5', 'js/terrain-tiles.js?v=7', 'js/visualization-modes.js?v=6', 'js/terrain-export.js?v=2', 'js/terrain-export-ui.js?v=2', 'js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=2', 'js/terrain-sheet.js?v=6', 'css/terrain-sheet.css?v=6']) {
+    for (const asset of ['js/terrain-global.js?v=1','js/terrain-reference.js?v=1','js/vendor/lerc-3.min.js?v=1','js/terrain-kernels.js?v=4','js/vendor/tz-lookup.js?v=1','js/terrain-ramps-library.js?v=1','js/terrain-ramps.js?v=1', 'js/terrain-options.js?v=6', 'js/terrain-tiles.js?v=8', 'js/visualization-modes.js?v=7', 'js/terrain-export.js?v=2', 'js/terrain-export-ui.js?v=2', 'js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=2', 'js/terrain-sheet.js?v=6', 'css/terrain-sheet.css?v=6']) {
         assert(html.includes(asset) && read('sw.js').includes(asset));
     }
     if (!process.env.PUPPETEER_MODULE_DIR) return console.log('Set PUPPETEER_MODULE_DIR for browser checks');
@@ -296,6 +296,73 @@ async function main() {
         }
         await page.click('[data-mode=shade] input[type=checkbox]');
         assert(await page.evaluate(() => window.shaded));
+        // ── the light pad: the wheel turns the light, a drag repaints in place ──
+        await page.click('[data-mode=shade] .vm-go');
+        await new Promise(resolve => setTimeout(resolve, 250));   // the arrow scrolls to the section 120 ms later
+        const pad = await page.evaluate(() => {
+            const host = document.querySelector('#vm-opt-shade .vm-pad');
+            host.closest('details').open = true;
+            const light = DetectLabVisualization.light;
+            const at = () => ({ azimuth: light.azimuth, altitude: light.altitude });
+            const wheel = (init) => { const ev = new WheelEvent('wheel', { bubbles: true, cancelable: true, ...init }); host.dispatchEvent(ev); return ev.defaultPrevented; };
+            const key = (k) => { const ev = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }); host.dispatchEvent(ev); return ev.defaultPrevented; };
+            const out = { role: host.getAttribute('role'), name: host.getAttribute('aria-label'), start: at() };
+            out.wheelPrevented = wheel({ deltaY: -100 });
+            out.afterWheel = at();
+            out.shiftPrevented = wheel({ deltaY: -100, shiftKey: true });
+            out.afterShift = at();
+            out.keyPrevented = key('ArrowRight');
+            out.afterKey = at();
+            out.settings = ['shade', 'phong', 'shadow', 'buildings'].map(k => DetectLabVisualization.settings[k].azimuth);
+            return out;
+        });
+        const tenth = v => Math.round(v * 10) / 10;
+        const around = v => tenth(((v % 360) + 360) % 360);
+        assert.strictEqual(pad.role, 'slider');
+        assert(pad.name && pad.name.length > 10, 'the pad has an accessible name');
+        assert(pad.wheelPrevented && pad.shiftPrevented && pad.keyPrevented, 'the pad takes the wheel and the arrow keys (the sheet does not scroll)');
+        assert.strictEqual(pad.afterWheel.azimuth, around(pad.start.azimuth - 5), 'one notch of the wheel turns the light 5°');
+        assert.strictEqual(pad.afterWheel.altitude, pad.start.altitude);
+        assert.strictEqual(pad.afterShift.altitude, tenth(Math.min(90, pad.afterWheel.altitude + 5)), 'Shift+wheel raises the light 5°');
+        assert.strictEqual(pad.afterShift.azimuth, pad.afterWheel.azimuth);
+        assert.strictEqual(pad.afterKey.azimuth, around(pad.afterShift.azimuth + 5), 'ArrowRight turns the light 5°');
+        assert.deepStrictEqual(pad.settings, [pad.afterKey.azimuth, pad.afterKey.azimuth, pad.afterKey.azimuth, pad.afterKey.azimuth], 'one light for hillshade, Phong and both shadows');
+        await page.evaluate(() => {
+            const host = document.querySelector('#vm-opt-shade .vm-pad');
+            host.scrollIntoView({ block: 'center' });
+            window.__light = { calls: 0, rev: 0 };
+            _dlMap.eachLayer(layer => {
+                if (layer.options.pane !== 'dl-viz-shade' || !layer.relight) return;
+                layer._dlProbe = 1;
+                const relight = layer.relight;
+                layer.relight = next => { window.__light.calls++; return relight(next); };
+            });
+        });
+        await page.waitForFunction(() => _dlMap.getPane('dl-viz-shade').querySelectorAll('canvas').length > 0, { timeout: 10000 });
+        const box = await page.$eval('#vm-opt-shade .vm-pad', el => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; });
+        const ink = () => page.evaluate(() => {
+            const canvases = Array.from(_dlMap.getPane('dl-viz-shade').querySelectorAll('canvas'));
+            let painted = 0, same = 0;
+            for (const canvas of canvases) {
+                const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+                for (let k = 3; k < data.length; k += 16) if (data[k]) { painted++; break; }
+            }
+            _dlMap.eachLayer(layer => { if (layer.options.pane === 'dl-viz-shade' && layer._dlProbe) same++; });
+            return { tiles: canvases.length, painted, same };
+        });
+        await page.mouse.move(box.x, box.y);
+        await page.mouse.down();
+        const frames = [];
+        for (let i = 1; i <= 6; i++) {
+            await page.mouse.move(box.x + box.w * 0.05 * i, box.y - box.w * 0.03 * i);
+            await new Promise(resolve => setTimeout(resolve, 70));
+            frames.push(await ink());
+        }
+        await page.mouse.up();
+        const dragged = await page.evaluate(() => ({ azimuth: DetectLabVisualization.light.azimuth, calls: window.__light.calls }));
+        assert(frames.every(f => f.tiles > 0 && f.painted === f.tiles), 'no tile goes blank while the light turns: ' + JSON.stringify(frames));
+        assert(frames.every(f => f.same === 1), 'the layer is repainted, not rebuilt');
+        assert(dragged.calls >= 2 && dragged.azimuth !== pad.afterKey.azimuth, 'the shading follows the drag: ' + JSON.stringify(dragged));
         await click('fold');
         // Everything on show is folded; a section that is hidden keeps the folds it comes with.
         assert.strictEqual(await page.$$eval('details[open]', els => els.filter(el => el.checkVisibility()).length),0);

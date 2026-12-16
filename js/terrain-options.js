@@ -33,6 +33,8 @@ window.buildTerrainOptions = function (rows, panels, refresh, openLayers) {
     const session = {};
     const advanced = { analysis: true, relief: true, lighting: true };
     let parent, key, mode, credit, footprints, reliefFolder, groupHost = null;
+    // The slider being dragged: update() leaves its thumb alone while it is.
+    let editing = null;
     const ro = () => window._currentLang?.() === 'ro';
     const text = (label) => label.split('|')[Number(ro())] || label.split('|')[0];
     const words = (label) => (typeof label === 'function' ? label() : text(label));
@@ -156,10 +158,7 @@ window.buildTerrainOptions = function (rows, panels, refresh, openLayers) {
         const show = o.format ? (v) => o.format(Number(v)) : (v) => Number(v).toFixed(decimals) + (o.suffix || '');
         output.textContent = show(value);
         data[id] = value;
-        input.oninput = () => {
-            output.textContent = show(input.value);
-        };
-        input.onchange = () => {
+        const commit = () => {
             const next = Number(input.value);
             data[id] = next;
             if (o.commit) o.commit(next, data);
@@ -167,6 +166,20 @@ window.buildTerrainOptions = function (rows, panels, refresh, openLayers) {
                 if (o.onChange) o.onChange(next, data);
                 changed(id, data, target, modeKey);
             }
+        };
+        const release = () => {
+            if (editing === input) editing = null;
+        };
+        input.onpointerdown = () => (editing = input);
+        input.onpointerup = input.onpointercancel = input.onblur = release;
+        input.oninput = () => {
+            output.textContent = show(input.value);
+            // live: the value is applied while it moves, not when it is let go.
+            if (o.live) commit();
+        };
+        input.onchange = () => {
+            release();
+            commit();
         };
         fields.push({ input, line, data, id, output, show });
         vis(line, o.show);
@@ -1219,19 +1232,70 @@ window.buildTerrainOptions = function (rows, panels, refresh, openLayers) {
         const s = sunPosition(center().lat, day, solarHourFromUi(day, hour));
         return [Math.round((((s.azimuth % 360) + 360) % 360) * 10) / 10, Math.round(clamp(s.altitude, 0, 90) * 10) / 10];
     };
-    let lightTimer;
+    // One redraw per interval while a value keeps moving: the first at once,
+    // the last always. Terrain Viewer settled on this for the light
+    // (use-debounced-state.ts, LIGHT_TILE_THROTTLE_MS = 50). A debounce drew
+    // nothing until the pointer rested, so a turn of the light only ever landed,
+    // all at once, when it stopped.
+    const LIGHT_INTERVAL = 50;
+    function paced(run, interval) {
+        let timer, drawn = 0;
+        const fire = () => {
+            drawn = performance.now();
+            run();
+        };
+        return (live) => {
+            clearTimeout(timer);
+            if (live) {
+                const wait = drawn + interval - performance.now();
+                if (wait > 0) {
+                    timer = setTimeout(fire, wait);
+                    return;
+                }
+            }
+            fire();
+        };
+    }
     let sunAt = { lat: 0, lng: 0 };
+    let sunAutomatic = false;
+    const drawLight = paced(() => {
+        refresh('shade', 'light', 'shade', sunAutomatic);
+        refresh('lighting', 'light', 'phong', sunAutomatic);
+    }, LIGHT_INTERVAL);
+    // Lights 2 and 3 of Phong have directions of their own.
+    const drawPhong = paced(() => refresh('lighting', 'light', 'phong'), LIGHT_INTERVAL);
+    // A step — the wheel, an arrow key — glides to its place: the light covers
+    // the degrees in between, and a step that arrives mid-glide starts from
+    // where the light is now. The sun of Datetime moves in quarter hours, so
+    // there a step simply lands.
+    const GLIDE_MS = 160;
+    let glide = null;
+    function stepLight(azimuth, altitude) {
+        const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        if (light.mode === 'datetime' || calm || !window.requestAnimationFrame) return setLight(azimuth, altitude, false);
+        const from = { azimuth: light.azimuth, altitude: light.altitude };
+        const turn = ((azimuth - from.azimuth + 540) % 360) - 180;
+        const state = { to: { azimuth: from.azimuth + turn, altitude }, raf: 0 };
+        glide = state;
+        const start = performance.now();
+        const frame = (now) => {
+            if (glide !== state) return;
+            const t = clamp((now - start) / GLIDE_MS, 0, 1);
+            const eased = 1 - (1 - t) ** 3;
+            setLight(from.azimuth + turn * eased, from.altitude + (state.to.altitude - from.altitude) * eased, t < 1);
+            if (t < 1) state.raf = requestAnimationFrame(frame);
+            else glide = null;
+        };
+        state.raf = requestAnimationFrame(frame);
+    }
     // automatic: the sun followed the map, nobody touched the light. The rows
     // then redraw without counting as the user's own hillshade decision.
     function applyLight(live, automatic) {
+        sunAutomatic = !!automatic;
+        // A light that is set outright ends a glide that was still under way.
+        if (!live) glide = null;
         update();
-        clearTimeout(lightTimer);
-        const run = () => {
-            refresh('shade', 'azimuth', 'shade', automatic);
-            refresh('lighting', 'azimuth', 'phong', automatic);
-        };
-        if (live) lightTimer = setTimeout(run, 120);
-        else run();
+        drawLight(live);
     }
     function setLight(azimuth, altitude, live) {
         light.azimuth = Math.round((((azimuth % 360) + 360) % 360) * 10) / 10;
@@ -1249,10 +1313,10 @@ window.buildTerrainOptions = function (rows, panels, refresh, openLayers) {
         }
         applyLight(live);
     }
-    const sunToLight = (automatic) => {
+    const sunToLight = (live, automatic) => {
         if (light.mode === 'datetime') [light.azimuth, light.altitude] = fromSun(light.day, light.hour);
         sunAt = center();
-        applyLight(false, automatic);
+        applyLight(live, automatic);
     };
     // Datetime follows the map: the same day and time is a different sun
     // somewhere else. Only a real move is worth a rebuild.
@@ -1266,7 +1330,7 @@ window.buildTerrainOptions = function (rows, panels, refresh, openLayers) {
                 if (light.mode !== 'datetime') return;
                 const c = center();
                 if (Math.abs(c.lat - sunAt.lat) < 0.25 && Math.abs(c.lng - sunAt.lng) < 0.25) return;
-                sunToLight(true);
+                sunToLight(false, true);
             });
         }
     });
@@ -1321,6 +1385,11 @@ window.buildTerrainOptions = function (rows, panels, refresh, openLayers) {
         host.tabIndex = 0;
         host.setAttribute('role', 'slider');
         say(host, 'Light direction: azimuth and altitude|Direcția luminii: azimut și altitudine', 'aria-label');
+        say(
+            host,
+            'Drag, or scroll to turn the light · Shift+scroll raises or lowers it|Trageți sau rotiți roata pentru a întoarce lumina · Shift+roată o ridică sau o coboară',
+            'title'
+        );
         host.innerHTML = `<svg viewBox="-112 -112 224 224" aria-hidden="true">
 <defs><pattern id="${pid}" width="6" height="6" patternTransform="rotate(45)" patternUnits="userSpaceOnUse"><line x1="0" y1="0" x2="0" y2="6" stroke="currentColor" stroke-opacity=".35"/></pattern></defs>
 <circle class="vm-pad-ring" r="${R * Math.cos(minEl * rad)}"/>${maxEl < 90 ? `<circle class="vm-pad-ring is-inner" r="${R * Math.cos(maxEl * rad)}"/>` : ''}
@@ -1386,8 +1455,7 @@ window.buildTerrainOptions = function (rows, panels, refresh, openLayers) {
                 p['azimuth' + drag] = Math.round(v.azimuth * 10) / 10;
                 p['altitude' + drag] = Math.round(v.altitude * 10) / 10;
                 update();
-                clearTimeout(lightTimer);
-                lightTimer = setTimeout(() => refresh('lighting', 'azimuth' + drag, 'phong'), 120);
+                drawPhong(true);
                 return;
             }
             const [fixedAz, fixedEl] = fixed();
@@ -1411,6 +1479,7 @@ window.buildTerrainOptions = function (rows, panels, refresh, openLayers) {
         };
         host.onpointerdown = (event) => {
             event.preventDefault();
+            glide = null;
             host.setPointerCapture(event.pointerId);
             dragging = true;
             drag = pick(event);
@@ -1435,8 +1504,30 @@ window.buildTerrainOptions = function (rows, panels, refresh, openLayers) {
             if (!step) return;
             event.preventDefault();
             const [fixedAz, fixedEl] = fixed();
-            setLight(fixedAz ?? light.azimuth + step[0], clamp((fixedEl ?? light.altitude) + step[1], minEl, maxEl), false);
+            stepLight(fixedAz ?? light.azimuth + step[0], clamp((fixedEl ?? light.altitude) + step[1], minEl, maxEl));
         };
+        // The wheel turns the light around the dome (Shift: up and down). A
+        // pixel of wheel travel is 0.05°, so one notch of a wheel is 5° — the
+        // step of the arrow keys — and a trackpad turns it continuously.
+        const WHEEL_DEG = 0.05;
+        host.addEventListener(
+            'wheel',
+            (event) => {
+                event.preventDefault();
+                const unit = event.deltaMode === 1 ? 33 : event.deltaMode === 2 ? 400 : 1;
+                const turn = clamp(event.deltaY * unit * WHEEL_DEG, -15, 15);
+                if (!turn) return;
+                const [fixedAz, fixedEl] = fixed();
+                const around = fixedAz == null && (fixedEl != null || !event.shiftKey);
+                // A step that arrives mid-glide adds to where the light is going.
+                const to = glide ? glide.to : light;
+                stepLight(
+                    fixedAz ?? to.azimuth + (around ? turn : 0),
+                    clamp(fixedEl ?? to.altitude + (around ? 0 : -turn), minEl, maxEl)
+                );
+            },
+            { passive: false }
+        );
         const draw = () => {
             const [fixedAz, fixedEl] = fixed();
             const az = fixedAz ?? light.azimuth,
@@ -1605,9 +1696,9 @@ window.buildTerrainOptions = function (rows, panels, refresh, openLayers) {
             });
             vis(line, () => !!o.lights() && light.mode === 'free');
         }
-        const dateLine = slider('day', 'Date|Dată', light.day, 1, 365, 1, { data: light, format: formatDay, commit: () => sunToLight() });
+        const dateLine = slider('day', 'Date|Dată', light.day, 1, 365, 1, { data: light, format: formatDay, live: true, commit: () => sunToLight(true) });
         const dateTicks = ticks(dateLine, () => [[79, 'Spr'], [172, 'Sum'], [265, 'Aut'], [355, 'Win']], 1, 365);
-        const timeLine = slider('hour', 'Time|Ora', light.hour, 0, 24, 0.25, { data: light, format: formatHour, commit: () => sunToLight() });
+        const timeLine = slider('hour', 'Time|Ora', light.hour, 0, 24, 0.25, { data: light, format: formatHour, live: true, commit: () => sunToLight(true) });
         const timeTicks = ticks(
             timeLine,
             () => {
@@ -1960,12 +2051,14 @@ window.buildTerrainOptions = function (rows, panels, refresh, openLayers) {
         slider('azimuth', 'Illumination Direction|Direcția iluminării', 315, 0, 360, 1, {
             suffix: '°',
             show: supports.direction,
-            commit: (v) => setLight(v, light.altitude, false)
+            live: true,
+            commit: (v) => setLight(v, light.altitude, true)
         });
         slider('altitude', 'Illumination Altitude|Altitudinea iluminării', 45, 0, 90, 1, {
             suffix: '°',
             show: supports.altitude,
-            commit: (v) => setLight(light.azimuth, v, false)
+            live: true,
+            commit: (v) => setLight(light.azimuth, v, true)
         });
         slider('exaggeration', 'Hillshade Exaggeration|Exagerare hillshade', 1, 0, 1, 0.01, { decimals: 2, show: supports.exaggeration });
         advancedFold.end();
@@ -2885,7 +2978,7 @@ window.buildTerrainOptions = function (rows, panels, refresh, openLayers) {
         for (const f of fields) {
             const v = f.data[f.id];
             if (f.input.type === 'checkbox') f.input.checked = !!v;
-            else if (f.input.value !== String(v ?? '')) f.input.value = v ?? '';
+            else if (f.input !== editing && f.input.value !== String(v ?? '')) f.input.value = v ?? '';
             if (f.output) f.output.textContent = f.show(v);
         }
         footprints.hidden = settings.buildings.source !== 'local';

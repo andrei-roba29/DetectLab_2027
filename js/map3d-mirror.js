@@ -402,7 +402,10 @@
     function keyFor(layer) { return keyOf(layer); }
 
     function templateFor(layer) {
-        return 'dl2d://' + keyOf(layer) + '/{z}/{x}/{y}';
+        // A canvas layer whose tiles were repainted in place (the light turned,
+        // js/terrain-tiles.js relight) keeps its key but gets a new revision,
+        // so the deck asks for its tiles again.
+        return 'dl2d://' + keyOf(layer) + '/{z}/{x}/{y}' + (layer._dlRev ? '?r=' + layer._dlRev : '');
     }
 
     function layerByKey(key) { return byKey[key] || null; }
