@@ -1999,21 +1999,93 @@
         return group ? titleOf({ title: group.label }, lang) : '';
     }
 
+    /** The view an export covers, as [west, south, east, north] in degrees: the
+     *  footprint of the 3D view when it is open and flat, else the bounds of
+     *  the 2D map — the map the mirrored layers are drawn on. Null when there
+     *  is no map to read. */
+    function viewBbox() {
+        var view = null;
+        try { view = viewFootprint(); } catch (e) { view = null; }
+        if (view && view.bbox) return view.bbox;
+        var map = root && root._dlMap;
+        try {
+            if (map && typeof map.getBounds === 'function') {
+                var b = map.getBounds();
+                return [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
+            }
+        } catch (e) { /* no bounds to read */ }
+        return null;
+    }
+    /** Does a collection hold a feature the view shows? The test the export
+     *  clips with (vectorCollection), so a listed row always yields something. */
+    function collectionInView(collection, view) {
+        if (!view) return true;
+        var features = collection && collection.type === 'Feature' ? [collection] : ((collection && collection.features) || []);
+        return features.some(function (feature) {
+            if (!feature || !feature.geometry) return false;
+            var box = featureBbox(feature.geometry);
+            return !box || boxesIntersect(box, view);
+        });
+    }
+    /** Does a layer the mirror found on the 2D map draw anything in the view?
+     *   - a tile layer: the map's zoom is one it draws at, and the extent it
+     *     declares (its own `bounds`, else its registry row's) meets the view;
+     *     a layer that declares no extent is taken to cover the view;
+     *   - a vector layer: one of its features meets the view;
+     *   - an image or video overlay: its corners meet the view.
+     *  A layer the mirror could not describe has no extent to test: it is
+     *  taken to be in the view. */
+    function itemInView(item, def, view, zoom) {
+        if (!item) return false;
+        if (item.kind === 'raster') {
+            var options = (item.layer && item.layer.options) || {};
+            if (zoom != null) {
+                if (options.minZoom != null && zoom < Number(options.minZoom)) return false;
+                if (options.maxZoom != null && zoom > Number(options.maxZoom)) return false;
+            }
+        }
+        if (item.geojson) return collectionInView(item.geojson, view);
+        var frame = item.kind === 'video';
+        var corners = item.kind === 'image' || frame ? overlayCorners(item, frame) : null;
+        var box = corners ? featureBbox({ coordinates: corners }) : normalizeBounds(item.bounds || (def && def.bounds));
+        return !view || !box || boxesIntersect(box, view);
+    }
+    /** A Global Heritage source that is switched on draws something in its own
+     *  map's view; one whose layers are not on the map yet is kept, so the
+     *  panel can say that it is still loading. */
+    function heritageInView(entry) {
+        if (!entry || entry.branch !== 'map') return false;
+        var where = entry.source;
+        if (!where || !where.map || !where.layers.length) return true;
+        try { return ((where.map.queryRenderedFeatures({ layers: where.layers }) || []).length > 0); }
+        catch (e) { return true; }
+    }
+
     /**
      * Everything DetectLab can draw, as export entries. Built from the live
      * map, the registry, the elevation sources and the heritage overlay on
      * every call: a layer added to any of them is listed with no edit here.
      *
+     * @param {{inView?: boolean}} [options]  `inView` lists only the layers
+     *   that are switched on and draw something in the current view — what the
+     *   Layers panel offers. Without it every layer and source is listed.
      * @returns {{entries: Array, unsupported: string[], problems: Array}}
      *   An entry: `{ key, title, group, groupTitle, branch: 'map'|'off'|'elevation',
      *   format: 'raster'|'vector'|'image'|'frame'|'dem'|null, route, reason, detail,
      *   attribution, bounds, source }`. `route` is 'none' when nothing can read
      *   it right now; `reason` says why.
      */
-    function layerCatalog() {
+    function layerCatalog(options) {
+        options = options || {};
+        var inView = !!options.inView;
         var reg = registry(), mir = mirror(), map = root && root._dlMap;
         var lang = pageLang();
         var entries = [], covered = {}, problems = [];
+        var view = null, zoom = null;
+        if (inView) {
+            view = viewBbox();
+            try { zoom = map && typeof map.getZoom === 'function' ? map.getZoom() : null; } catch (e) { zoom = null; }
+        }
         var collected = { items: [], unsupported: [] };
         if (mir && map && typeof mir.collect === 'function') {
             try {
@@ -2027,6 +2099,7 @@
         (collected.items || []).forEach(function (item) {
             var route = liveRoute(item);
             var def = item.defId && reg && typeof reg.get === 'function' ? reg.get(item.defId) : null;
+            if (inView && !itemInView(item, def, view, zoom)) return;
             var available = route.route !== 'none';
             if (def && available) covered[def.id] = true;
             entries.push({
@@ -2041,6 +2114,12 @@
                 source: { item: item, def: def }
             });
         });
+        if (inView) {
+            heritageEntries().forEach(function (entry) {
+                if (heritageInView(entry)) entries.push(entry);
+            });
+            return { entries: entries, unsupported: collected.unsupported || [], problems: problems };
+        }
         if (reg && typeof reg.list === 'function') {
             reg.list().forEach(function (def) {
                 /* A placeholder for layers the 2D app creates at runtime: the
@@ -2307,6 +2386,21 @@
         if (!b) return null;
         return [[b.getWest(), b.getNorth()], [b.getEast(), b.getNorth()], [b.getEast(), b.getSouth()], [b.getWest(), b.getSouth()]];
     }
+    /** The four corners ([lng, lat]: NW, NE, SE, SW) of an image or video
+     *  overlay, where the export puts it: a sheet the user moved is drawn
+     *  shifted in its pane, and exported where it is drawn. Null when the
+     *  overlay has none. */
+    function overlayCorners(item, frame) {
+        var mir = mirror();
+        var layer = item.layer || (mir && mir.layerByKey ? mir.layerByKey(item.key) : null);
+        var coords = frame ? boundsCorners(layer) : item.coordinates;
+        if (!coords || coords.length < 4) return null;
+        var shift = mir && mir.shiftForPane ? mir.shiftForPane(item.pane) : null;
+        if (shift && mir.hasShift && mir.hasShift(shift) && typeof mir.shiftCoordinates === 'function') {
+            coords = mir.shiftCoordinates(coords, shift);
+        }
+        return coords;
+    }
     function footprint(coords, file, entry) {
         return {
             type: 'FeatureCollection',
@@ -2423,12 +2517,8 @@
             var item = entry.source.item;
             var mir = mirror();
             var layer = item.layer || (mir && mir.layerByKey ? mir.layerByKey(item.key) : null);
-            var coords = entry.format === 'frame' ? boundsCorners(layer) : item.coordinates;
+            var coords = overlayCorners(item, entry.format === 'frame');
             if (!coords || coords.length < 4) throw new Error('The overlay has no corner coordinates.');
-            var shift = mir && mir.shiftForPane ? mir.shiftForPane(item.pane) : null;
-            if (shift && mir.hasShift && mir.hasShift(shift) && typeof mir.shiftCoordinates === 'function') {
-                coords = mir.shiftCoordinates(coords, shift);
-            }
             var blob, width, height;
             if (entry.format === 'frame') {
                 var video = layer && layer.getElement ? layer.getElement() : null;

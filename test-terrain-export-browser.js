@@ -1155,6 +1155,23 @@ const toMercator = (lon, lat) => [lon * Math.PI / 180 * R, Math.log(Math.tan(Mat
         'and the four Åland rows are read through the module\'s tile builder');
 
     // ── the Layers panel ──────────────────────────────────────────────────
+    /* Switched on, but drawing nothing in the view: elsewhere (a marker, a
+     * bounded tile layer), below the zoom its tiles start at, or a line that
+     * only crosses the view. */
+    await page.evaluate(() => {
+        const { map } = window.__probe;
+        const c = map.getCenter();
+        const icon = L.divIcon({ className: '', iconSize: [12, 12], iconAnchor: [6, 6], html: '<div style="width:12px;height:12px;background:#0000ff"></div>' });
+        const tiles = (name, options) => L.tileLayer('/layer/{z}/{x}/{y}.png', Object.assign({ maxZoom: 18, name }, options)).addTo(map);
+        window.__extra = {
+            nearTiles: tiles('Near tiles', { bounds: L.latLngBounds([c.lat - 0.01, c.lng - 0.01], [c.lat + 0.01, c.lng + 0.01]) }),
+            farTiles: tiles('Far tiles', { bounds: L.latLngBounds([c.lat + 5, c.lng + 5], [c.lat + 6, c.lng + 6]) }),
+            deepTiles: tiles('Deep tiles', { minZoom: 14 }),
+            farMarker: L.marker([c.lat + 5, c.lng + 5], { name: 'Far marker', icon }).addTo(map),
+            crossing: L.polyline([[c.lat - 0.01, c.lng - 0.02], [c.lat + 3, c.lng + 3]], { name: 'Crossing line', color: '#ff8800', weight: 3 }).addTo(map)
+        };
+    });
+    const rowTitles = () => page.evaluate(() => [...document.querySelectorAll('#terrainSheet .ts-export .ts-layer-title')].map(el => el.textContent).sort());
     await page.click('#terrainSheet .ts-export [data-action=layers]');
     const panel = await page.evaluate(() => {
         const section = document.querySelector('#terrainSheet .ts-export');
@@ -1172,12 +1189,23 @@ const toMercator = (lon, lat) => [lon * Math.PI / 180 * R, Math.log(Math.tan(Mat
             goDisabled: section.querySelector('[data-action=layers-download]').disabled
         };
     });
+    const inViewTitles = [...layerRun.live.map(([title]) => title), 'Near tiles', 'Crossing line'].sort();
     check(panel.hidden === false && panel.display !== 'none' && panel.expanded === 'true', 'the Layers button opens the panel');
-    check(JSON.stringify(panel.legends) === JSON.stringify([`On the map (${layerRun.counts.map})`, `Not on the map (${layerRun.counts.off})`, `Elevation (${layerRun.counts.elevation})`]),
-        `the list is the catalogue: ${panel.legends.join(', ')}`);
-    check(panel.rows === layerRun.counts.map + layerRun.counts.off + layerRun.counts.elevation, `one row per entry (${panel.rows})`);
-    check(panel.disabled === layerRun.noRoute.length && panel.reasons.length === 3, `the rows without an export path are disabled and say why: ${panel.reasons.join(' / ')}`);
+    check(JSON.stringify(panel.legends) === JSON.stringify([`In the view (${inViewTitles.length})`]),
+        `the list is one group, the layers that are switched on and in the view: ${panel.legends.join(', ')}`);
+    check(panel.rows === inViewTitles.length && JSON.stringify(await rowTitles()) === JSON.stringify(inViewTitles),
+        `nothing else is offered: ${(await rowTitles()).join(', ')}`);
+    check(panel.disabled === 0 && panel.reasons.length === 0, 'and every row of the view can be exported');
     check(panel.go === 'Download selected (0)' && panel.goDisabled, 'nothing is selected yet');
+    /* The list follows the view: what leaves it goes, what enters it comes. */
+    await page.evaluate(center => window.__probe.map.setView([center.lat + 5, center.lon + 5], center.zoom, { animate: false }), CENTER);
+    await new Promise(resolve => setTimeout(resolve, 400));
+    const moved = await rowTitles();
+    check(JSON.stringify(moved) === JSON.stringify(['Far marker', 'Far tiles', 'Test base']),
+        `moving the map rebuilds the list: ${moved.join(', ')}`);
+    await page.evaluate(center => window.__probe.map.setView([center.lat, center.lon], center.zoom, { animate: false }), CENTER);
+    await new Promise(resolve => setTimeout(resolve, 400));
+    check(JSON.stringify(await rowTitles()) === JSON.stringify(inViewTitles), 'and moving back restores it');
 
     await page.type('#terrainSheet .ts-export .ts-layers-filter', 'Test line');
     const filtered = await page.evaluate(() => [...document.querySelectorAll('#terrainSheet .ts-export .ts-layer')].map(row => row.querySelector('.ts-layer-title').textContent));
@@ -1245,7 +1273,7 @@ const toMercator = (lon, lat) => [lon * Math.PI / 180 * R, Math.log(Math.tan(Mat
     });
     check(roLayers.button === 'Straturi…' && roLayers.placeholder === 'Filtrează straturile' && roLayers.go === 'Descarcă selecția (1)',
         `the panel is translated into Romanian: ${JSON.stringify(roLayers)}`);
-    check(JSON.stringify(roLayers.legends) === JSON.stringify(['Pe hartă', 'Nu sunt pe hartă', 'Elevație']) && roLayers.back === 'Download and Snapshot'
+    check(JSON.stringify(roLayers.legends) === JSON.stringify(['În câmpul vizual']) && roLayers.back === 'Download and Snapshot'
         && JSON.stringify(roLayers.backLegends) === JSON.stringify(panel.legends),
         `its groups too, and back into English: ${JSON.stringify(roLayers)}`);
     await page.evaluate(() => document.querySelector('#terrainSheet .ts-export').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));

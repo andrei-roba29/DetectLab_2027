@@ -1074,8 +1074,8 @@
 //   the visualization modes and Global Heritage.
 // v464: the Download and Snapshot fold of the terrain sheet
 //   (js/terrain-export.js + js/terrain-export-ui.js): snapshot to disk or the
-//   clipboard, elevation DEM as a float32 GeoTIFF, and every layer or data
-//   source DetectLab can draw as files (the Layers panel). Re-tags the sheet,
+//   clipboard, elevation DEM as a float32 GeoTIFF, and the layers that are
+//   switched on and in view as files (the Layers panel). Re-tags the sheet,
 //   its stylesheet, the registry (bbox queries and module tile builders for
 //   the export) and the mirror (an export lists every layer, past the 3D
 //   deck's budgets); installed PWAs must refetch them.

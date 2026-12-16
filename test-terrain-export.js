@@ -459,6 +459,55 @@ E.embedImageMetadata(new Blob([jpeg], { type: 'image/jpeg' }), meta).then(async 
     assert.strictEqual(stranger.reason, 'kind');
     assert.deepStrictEqual(E.coverageProblems(E.layerCatalog()).map(problem => problem.key), ['registry:test.quantum']);
 
+    // ── only what is switched on and in view ────────────────────────────
+    // The Layers panel asks for the catalogue of the view: the layers the
+    // mirror finds on the map that draw something inside the map's bounds.
+    const VIEW = { west: 26, south: 44.3, east: 26.1, north: 44.4 };
+    globalThis._dlMap = {
+        getBounds: () => ({ getWest: () => VIEW.west, getSouth: () => VIEW.south, getEast: () => VIEW.east, getNorth: () => VIEW.north }),
+        getSize: () => ({ x: 640, y: 400 }),
+        getZoom: () => 12
+    };
+    reg.register({ id: 'test.far', group: 'finland-raster', z: 1, kind: 'xyz', title: { en: 'Far by registry' }, url: 'https://example.test/{z}/{x}/{y}.png', bounds: [[50, 10], [51, 11]] });
+    const point = (lon, lat) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties: {} });
+    const collection = (...features) => ({ type: 'FeatureCollection', features });
+    const boxCorners = (w, s, e, n) => [[w, n], [e, n], [e, s], [w, s]];
+    const items = [
+        { key: 'tiles', kind: 'raster', label: 'Tiles, no extent', render: 'url', template: 'https://example.test/{z}/{x}/{y}.png', layer: { options: {} } },
+        { key: 'tiles-near', kind: 'raster', label: 'Tiles over the view', render: 'url', template: 'https://example.test/{z}/{x}/{y}.png', bounds: [26.05, 44.35, 26.2, 44.45], layer: { options: {} } },
+        { key: 'tiles-far', kind: 'raster', label: 'Tiles elsewhere', render: 'url', template: 'https://example.test/{z}/{x}/{y}.png', bounds: [10, 50, 11, 51], layer: { options: {} } },
+        { key: 'tiles-far-def', kind: 'raster', label: 'Far by registry', defId: 'test.far', render: 'url', template: 'https://example.test/{z}/{x}/{y}.png', layer: { options: {} } },
+        { key: 'tiles-deep', kind: 'raster', label: 'Tiles from zoom 14', render: 'url', template: 'https://example.test/{z}/{x}/{y}.png', layer: { options: { minZoom: 14 } } },
+        { key: 'tiles-shallow', kind: 'raster', label: 'Tiles up to zoom 10', render: 'url', template: 'https://example.test/{z}/{x}/{y}.png', layer: { options: { maxZoom: 10 } } },
+        { key: 'tiles-native', kind: 'raster', label: 'Tiles with a native zoom', render: 'url', template: 'https://example.test/{z}/{x}/{y}.png', layer: { options: { minNativeZoom: 14, maxNativeZoom: 16 } } },
+        { key: 'vector-near', kind: 'vector', label: 'Vector in the view', geojson: collection(point(10, 50), point(26.02, 44.32)) },
+        { key: 'vector-far', kind: 'vector', label: 'Vector elsewhere', geojson: collection(point(10, 50), point(11, 51)) },
+        { key: 'vector-empty', kind: 'vector', label: 'Vector with no features', geojson: collection() },
+        { key: 'image-near', kind: 'image', label: 'Overlay in the view', url: 'https://example.test/a.png', coordinates: boxCorners(26.02, 44.37, 26.04, 44.39) },
+        { key: 'image-far', kind: 'image', label: 'Overlay elsewhere', url: 'https://example.test/b.png', coordinates: boxCorners(10, 50, 11, 51) },
+        { key: 'unknown', kind: 'unsupported', label: 'Not described', reason: 'no 3D equivalent' }
+    ];
+    let rendered = [];
+    globalThis.DetectLabHeritage = {
+        sources: [{ id: 'alpha', title: 'Heritage alpha' }, { id: 'beta', title: 'Heritage beta' }],
+        active: { alpha: true, beta: false },
+        getMap: () => ({ getStyle: () => ({ layers: [{ id: 'heritage-alpha' }] }), queryRenderedFeatures: () => rendered })
+    };
+    globalThis.DetectLabMirror = { collect: () => ({ items, unsupported: [] }) };
+    const inView = E.layerCatalog({ inView: true }).entries;
+    assert.deepStrictEqual(inView.map(entry => entry.title), [
+        'Tiles, no extent', 'Tiles over the view', 'Tiles with a native zoom', 'Vector in the view', 'Overlay in the view', 'Not described'
+    ], 'only the layers that are switched on and draw something in the view');
+    assert.ok(inView.every(entry => entry.branch === 'map' && entry.key.startsWith('live:')), 'and they are all layers of the live map');
+    assert.strictEqual(E.layerCatalog().entries.filter(entry => entry.key.startsWith('live:')).length, items.length,
+        'the full catalogue still lists every layer of the map');
+    rendered = [point(26.05, 44.35)];
+    assert.deepStrictEqual(E.layerCatalog({ inView: true }).entries.map(entry => entry.title).slice(-1), ['Heritage alpha'],
+        'a Global Heritage source is listed once it draws something in the view');
+    delete globalThis._dlMap;
+    delete globalThis.DetectLabMirror;
+    delete globalThis.DetectLabHeritage;
+
     // ── templates ───────────────────────────────────────────────────────
     const wms = reg.list().find(def => def.kind === 'wms' && reg.map3dTiles(def, {})[0]);
     const wmsUrl = E.fillTemplate(reg.map3dTiles(wms, {})[0], 12, 2200, 1100, reg, false);

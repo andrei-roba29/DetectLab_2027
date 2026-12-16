@@ -225,7 +225,6 @@ body:not(.is-pwa) .map-frame:has(#mapAuthGate:not(.hidden)) #terrainSheet,
 #terrainSheet .ts-layers-group { border: 0; padding: 0; margin: 0; min-width: 0; }
 #terrainSheet .ts-layers-group + .ts-layers-group { margin-top: 10px; }
 #terrainSheet .ts-layers-group legend { padding: 6px 0 2px; font-weight: 600; color: #515155; }
-#terrainSheet .ts-layers-sub { padding: 6px 0 1px; font-size: 12px; color: #606060; }
 #terrainSheet .ts-layer { display: flex; align-items: center; gap: 8px; min-height: 34px; cursor: pointer; }
 #terrainSheet .ts-layer.is-off { cursor: default; color: #8a8a8e; }
 #terrainSheet .ts-layer input { flex: none; }
