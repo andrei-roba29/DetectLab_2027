@@ -1669,7 +1669,7 @@
         return true;
     }
 
-    function bundleSiblings(items, parent, key) {
+    function bundleSiblings(items, parent, key, maxBundles) {
         var out = [];
         var bundles = 0;
         var dropped = 0;
@@ -1689,7 +1689,7 @@
                 open.count += (features || []).length;
                 return;
             }
-            if (bundles >= MAX_BUNDLES_PER_GROUP) { dropped += 1; return; }
+            if (bundles >= maxBundles) { dropped += 1; return; }
             bundles += 1;
             var first = item.geojson.type === 'FeatureCollection' ? item.geojson.features : [item.geojson];
             var fresh = Object.assign({}, item, {
@@ -1736,7 +1736,7 @@
             .join(',');
     }
 
-    function walkGroup(map, layer, out, depth) {
+    function walkGroup(map, layer, out, depth, maxBundles) {
         var childrenLength = 0, first = null, last = null;
         try {
             var children = layer.getLayers ? layer.getLayers() : null;
@@ -1752,7 +1752,8 @@
             last ? stamp(last) : '',
             paneZIndex(map, layer),
             opacityOf(layer),
-            styleStamp(first)
+            styleStamp(first),
+            maxBundles
         ].join('|');
         if (cache && cache.stamp === cacheKey && cache.depth === depth) {
             cache.items.forEach(function (item) { out.push(item); });
@@ -1761,15 +1762,15 @@
 
         var collected = [];
         try {
-            layer.eachLayer(function (child) { walk(map, child, collected, depth + 1); });
+            layer.eachLayer(function (child) { walk(map, child, collected, depth + 1, maxBundles); });
         } catch (e) { /* ignore */ }
-        var bundled = bundleSiblings(collected, layer, keyOf(layer));
+        var bundled = bundleSiblings(collected, layer, keyOf(layer), maxBundles);
         layer._dlMirrorBundle = { stamp: cacheKey, depth: depth, items: bundled.items, dropped: bundled.dropped };
         bundled.items.forEach(function (item) { out.push(item); });
         return bundled.dropped;
     }
 
-    function walk(map, layer, out, depth) {
+    function walk(map, layer, out, depth, maxBundles) {
         if (!layer || depth > 4) return;
         /* `_dl3dSkip`: the layer is drawn in 2D by a group that also offers its
          * features through `_dl3dFeatures()` (the Archaeological Potential bubbles
@@ -1782,7 +1783,7 @@
         if (kind === 'group') {
             /* The dropped count must travel back: it is what tells the user that
              * the 3D deck could not carry every sibling of this group. */
-            return walkGroup(map, layer, out, depth);
+            return walkGroup(map, layer, out, depth, maxBundles);
         }
         if (kind === 'cluster') {
             /* A cluster group renders its children itself: mirror it as one
@@ -1799,7 +1800,16 @@
      * 3D status panel and quoted by the support report. */
     var lastCapped = [];
 
-    function collect(map) {
+    /**
+     * Every mirrored layer of the map. `opts.maxItems` and
+     * `opts.maxBundlesPerGroup` raise the 3D deck's budgets (the export
+     * catalogue lists every layer, however many there are); the defaults are
+     * the deck's own.
+     */
+    function collect(map, opts) {
+        opts = opts || {};
+        var maxItems = opts.maxItems > 0 ? opts.maxItems : MAX_ITEMS;
+        var maxBundles = opts.maxBundlesPerGroup > 0 ? opts.maxBundlesPerGroup : MAX_BUNDLES_PER_GROUP;
         if (!map || typeof map.eachLayer !== 'function') {
             return { items: [], unsupported: [], capped: [], signature: '', byKey: {} };
         }
@@ -1815,9 +1825,9 @@
              * within) would otherwise be described in full before the deck
              * budget could drop it — the work, not just the deck, has to be
              * bounded. */
-            if (items.length > MAX_ITEMS * 4) { skippedLayers += 1; return; }
+            if (items.length > maxItems * 4) { skippedLayers += 1; return; }
             var before = items.length;
-            try { droppedChildren += walk(map, layer, items, 0) || 0; }
+            try { droppedChildren += walk(map, layer, items, 0, maxBundles) || 0; }
             catch (e) { failures[keyOf(layer)] = String((e && e.message) || e); }
             if (items.length === before) {
                 var d = safeDescribe(map, layer);
@@ -1833,12 +1843,12 @@
         }
         if (skippedLayers > 0) {
             capped.push(skippedLayers.toLocaleString() + ' further 2D layer(s) were not even examined: the 3D ' +
-                'deck budget of ' + MAX_ITEMS + ' was already full');
+                'deck budget of ' + maxItems + ' was already full');
         }
-        if (items.length > MAX_ITEMS) {
-            capped.push((items.length - MAX_ITEMS).toLocaleString() + ' mirrored layer(s) beyond the 3D deck ' +
-                'budget of ' + MAX_ITEMS + ' were left out of the 3D view');
-            items = items.slice(0, MAX_ITEMS);
+        if (items.length > maxItems) {
+            capped.push((items.length - maxItems).toLocaleString() + ' mirrored layer(s) beyond the 3D deck ' +
+                'budget of ' + maxItems + ' were left out of the 3D view');
+            items = items.slice(0, maxItems);
         }
         var unique = [];
         var seen = {};

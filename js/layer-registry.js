@@ -5187,6 +5187,68 @@
         }
     }
 
+    /**
+     * Bbox → GeoJSON URL for a vector definition that is not on the map.
+     *
+     * A vector service is queried by the module that owns the layer, so there
+     * is exactly one query per layer; `def.query` names it —
+     *   { module, fn }  the module's `urlBuilders[fn](configEntry, bbox, proxy)`
+     *                   (the config row is `def.ui.configId`), or
+     *   { api: 'bbox' } a same-origin service that answers
+     *                   `?bbox=west,south,east,north&layer=<config id>`.
+     * Returns '' when the definition names no query, or its module is not
+     * loaded — the caller then reads the layer through the live 2D map.
+     */
+    function vectorUrlAt(def, bbox, opts) {
+        opts = opts || {};
+        var query = def && def.query;
+        if (!query || !Array.isArray(bbox) || bbox.length !== 4 || !bbox.every(isFinite)) return '';
+        var configId = def.ui && def.ui.configId;
+        if (!configId) return '';
+        if (query.api === 'bbox') {
+            if (!/^\//.test(String(def.url || ''))) return '';
+            var url = def.url + (def.url.indexOf('?') === -1 ? '?' : '&') +
+                'bbox=' + bbox.map(function (v) { return Math.round(v * 1e6) / 1e6; }).join(',') +
+                '&layer=' + encodeURIComponent(configId);
+            /* The service caps one answer; asking for its cap (as the 2D layer
+             * does) is what lets a caller tell a full answer from a cut one. */
+            if (query.maxFeatures > 0) url += '&maxFeatures=' + Math.floor(query.maxFeatures);
+            return url;
+        }
+        if (!query.module) return '';
+        var mod = moduleFor(query.module, opts.modules);
+        var builders = mod && mod.urlBuilders;
+        var fn = builders && builders[query.fn];
+        var config = mod && mod.CONFIG;
+        var entry = config && typeof config.byId === 'function' ? config.byId(configId) : null;
+        if (typeof fn !== 'function' || !entry) return '';
+        try { return String(fn.call(builders, entry, bbox, !!opts.proxy)) || ''; } catch (e) { return ''; }
+    }
+
+    /**
+     * Image URL for ONE tile of a definition whose tile URL is built by the
+     * module that owns the layer — the same generic contract as vectorUrlAt:
+     * `def.tileBuilder` = { module, fn } names the module's
+     * `urlBuilders[fn](configEntry, bbox3857, size)`, the config row being
+     * `def.ui.configId`. Returns '' when the definition names no builder, or
+     * its module is not loaded.
+     */
+    function moduleTileUrlAt(def, z, x, y, opts) {
+        opts = opts || {};
+        var spec = def && def.tileBuilder;
+        var configId = def && def.ui && def.ui.configId;
+        if (!spec || !spec.module || !spec.fn || !configId) return '';
+        var mod = moduleFor(spec.module, opts.modules);
+        var builders = mod && mod.urlBuilders;
+        var fn = builders && builders[spec.fn];
+        var config = mod && mod.CONFIG;
+        var entry = config && typeof config.byId === 'function' ? config.byId(configId) : null;
+        if (typeof fn !== 'function' || !entry) return '';
+        try {
+            return String(fn.call(builders, entry, tileBounds3857At(z, x, y), def.tileSize || 256)) || '';
+        } catch (e) { return ''; }
+    }
+
     /** MapLibre custom-protocol template for a per-tile (bbox) builder. */
     function protocolTemplate(def) {
         return 'dl3d://' + def.id + '/{z}/{x}/{y}';
@@ -5533,6 +5595,10 @@
         tileBounds3857At: tileBounds3857At,
         /* per-tile module builders (bbox-driven WMS / ArcGIS exportImage) */
         tileUrlAt: tileUrlAt,
+        /* bbox → GeoJSON query / tile image URL of a definition whose URLs
+         * are built by the module that owns the layer */
+        vectorUrlAt: vectorUrlAt,
+        moduleTileUrlAt: moduleTileUrlAt,
         modeOf: modeOf,
         layerOf: layerOf,
         modes: function (id) {
@@ -5718,7 +5784,12 @@
                         select: isBase ? 'danishBaseMap' : undefined,
                         selfGuarded: true,
                         configId: layer.id
-                    }
+                    },
+                    /* The WFS rows are read through the same-origin bbox
+                     * service of js/danish-layers.js (wfsQueryUrl). */
+                    query: layer.type === 'wfs'
+                        ? { api: 'bbox', maxFeatures: (layer.wfs && layer.wfs.maxFeatures) || 400 }
+                        : undefined
                 });
             });
         } catch (e) { /* a broken config must not take the catalogue down */ }
@@ -5813,7 +5884,13 @@
                         pct: 'finlandPct_' + layer.id,
                         selfGuarded: true,
                         configId: layer.id
-                    }
+                    },
+                    /* The WFS rows are queried by js/finland-layers.js, with
+                     * the very URL builder its 2D layer uses. */
+                    query: layer.wfsId != null ? { module: 'FinlandLayers', fn: 'wfsUrl' } : undefined,
+                    /* The Åland rows are ArcGIS REST export tiles, built by
+                     * the same module (bbox in EPSG:3857, 256 px). */
+                    tileBuilder: layer.kind === 'arcgis' ? { module: 'FinlandLayers', fn: 'alandTileUrl' } : undefined
                 });
             });
         } catch (e) { /* a broken config must not take the catalogue down */ }

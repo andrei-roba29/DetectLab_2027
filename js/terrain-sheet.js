@@ -57,6 +57,7 @@
                     <button type="button" class="vm-pin">${icon('pin')}</button>
                 </summary>
             </details>
+            <details class="ts-export"></details>
             <details class="ts-flat"><summary data-label="view"></summary>
                 <div class="ts-row ts-files">${button('load','')}${button('save','')}</div>
                 <input type="file" accept=".json,application/json" hidden>
@@ -69,6 +70,8 @@
     const sections = Array.from(body.querySelectorAll(':scope > details'));
     const modes = window.initVisualizationModes(find('.vm-section'), action('layers'));
     window.DetectLabVisualization = modes;
+    /* Download and Snapshot: builds its own fold, like the modes above. */
+    const exports = window.initTerrainExport(find('.ts-export'));
     const height = find('#tsHeight');
     const file = find('.ts-flat [type=file]');
     const status = find('.ts-flat [role=status]');
@@ -104,6 +107,7 @@
         find('.ts-flat').hidden = three;
         if (three) showHeight(viewer.getExaggeration());
         modes.sync();
+        exports.sync();
         syncFold();
     }
     function expand(open) {
@@ -118,6 +122,7 @@
     }
     function translate() {
         modes.translate();
+        exports.translate();
         sheet.setAttribute('aria-label', 'DetectLab · ' + text('settings'));
         sheet.querySelectorAll('[data-label]').forEach(el => el.textContent = text(el.dataset.label));
         ['switch','layers','guide','settings','globe','reset','home'].forEach(key => nameButton(key));
