@@ -28,17 +28,31 @@
         );
     }
     function palette(p) {
-        const colors = stops(p).map((hex) => [...rgb(hex), hex.length === 9 ? parseInt(hex.slice(7), 16) : 255]);
-        const positions =
-            ref.ramps[p.ramp]?.map(([v], i, list) => (v - list[0][0]) / (list[list.length - 1][0] - list[0][0])) ||
-            colors.map((_, i) => i / (colors.length - 1));
+        // A resolved ramp (js/terrain-ramps.js) is a list of [position, colour]
+        // over 0..1; the older choices are still looked up by name.
+        const list = p.rampStops || ref.ramps[p.ramp];
+        const colors = (list ? list.map((s) => s[1]) : stops(p)).map((hex) => [
+            ...rgb(hex),
+            hex.length === 9 ? parseInt(hex.slice(7), 16) : 255
+        ]);
+        const positions = list
+            ? p.rampStops
+                ? list.map((s) => s[0])
+                : list.map(([v], i, all) => (v - all[0][0]) / (all[all.length - 1][0] - all[0][0]))
+            : colors.map((_, i) => i / (colors.length - 1));
+        // Hard bands: a stop's colour holds until the next stop (Shape Index always did).
+        const discrete = p.rampStops ? !!p.rampDiscrete : p.ramp === 'shape';
         const lut = new Uint8ClampedArray(1025 * 4);
         for (let i = 0; i <= 1024; i++) {
             const v = p.invert ? 1 - i / 1024 : i / 1024;
             let a = 0;
             while (a < colors.length - 2 && positions[a + 1] <= v) a++;
-            const t =
-                p.ramp === 'shape' ? Number(v === 1) : (v - positions[a]) / (positions[a + 1] - positions[a]);
+            const span = positions[a + 1] - positions[a];
+            const t = discrete
+                ? Number(a === colors.length - 2 && v >= positions[a + 1])
+                : span > 0
+                  ? (v - positions[a]) / span
+                  : 0;
             // MapLibre interpolates premultiplied stops. Transparent white
             // at zero LRM/TPI must not wash out the neighbouring tint.
             const left = (1 - t) * colors[a][3],
@@ -499,6 +513,15 @@
         }
         return values;
     }
+    // The graticule's spacing in degrees when its density is left on Auto: the
+    // nearest 90° / 2ⁿ to a table that halves with every zoom level, so the
+    // lines of each zoom are a subset of the next one's.
+    const GRID_DENSITY = { 0: 30, 1: 15, 2: 10, 3: 7.5, 4: 5, 5: 3, 6: 2, 7: 1.5, 8: 0.75, 9: 0.5, 10: 0.25, 11: 0.125, 12: 0.075, 13: 0.05, 14: 0.025 };
+    function niceDensity(zoom) {
+        const z = Math.max(0, Math.floor(zoom));
+        const raw = z <= 14 ? GRID_DENSITY[z] : GRID_DENSITY[14] / 2 ** (z - 14);
+        return 90 / 2 ** Math.max(0, Math.round(Math.log2(90 / raw)));
+    }
     function contours(ctx, grid, coords, halo, p, settings, job) {
         const colors = [p.minorColor, p.majorColor, p.isoColor];
         const labels = [];
@@ -528,7 +551,10 @@
                 jobs.push([f, p.repeat ? p.interval : 0, 2]);
             }
             for (const [field, step, index] of jobs) {
-                const width = index === 2 ? p.isoWidth : p.width * (index === 0 ? 0.65 : 1);
+                const width =
+                    index === 2
+                        ? (p.isoWeight ?? p.isoWidth ?? 2)
+                        : (p.weight ?? p.width ?? 1) * (index === 0 ? 0.65 : 1);
                 ctx.fillStyle = colors[index];
                 const occupied = new Set();
                 for (let y = 0; y < N; y++)
@@ -572,7 +598,7 @@
             const north = lat(coords.y * N),
                 south = lat((coords.y + 1) * N),
                 west = (coords.x * N * 360) / world - 180;
-            const step = 10 ** Math.floor(Math.log10(360 / 2 ** coords.z)) / p.density;
+            const step = p.density > 0 ? p.density : niceDensity(coords.z);
             ctx.strokeStyle = p.gridColor;
             ctx.lineWidth = p.gridWidth;
             ctx.setLineDash([4, 3]);
@@ -619,8 +645,9 @@
             if (key === 'phong' || key === 'matcap') ramp = { ramp: 'gray' };
             if (key === 'shadow') ramp = { low: p.color, middle: p.color, high: p.color };
             const lut = data.colors || palette(ramp);
-            let lo = p.min ?? 0,
-                hi = p.max ?? 1;
+            // No Min/Max of its own: the range the ramp was drawn for.
+            let lo = p.min ?? p.rampLo ?? 0,
+                hi = p.max ?? p.rampHi ?? 1;
             if (p.symmetric) {
                 hi = Math.max(Math.abs(lo), Math.abs(hi));
                 lo = -hi;

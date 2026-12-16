@@ -13,12 +13,14 @@ const zlib = require('zlib');
 
 const root = __dirname;
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
-for (const asset of ['js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=1',
-    'js/terrain-options.js?v=4', 'js/terrain-tiles.js?v=6', 'js/terrain-sheet.js?v=5', 'css/terrain-sheet.css?v=5']) {
+for (const asset of ['js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=2',
+    'js/terrain-kernels.js?v=4', 'js/vendor/tz-lookup.js?v=1', 'js/terrain-ramps-library.js?v=1', 'js/terrain-ramps.js?v=1',
+    'js/terrain-options.js?v=5', 'js/terrain-tiles.js?v=7', 'js/visualization-modes.js?v=6', 'js/terrain-sheet.js?v=6', 'css/terrain-sheet.css?v=6']) {
     assert(read('index.html').includes(asset) && read('sw.js').includes(asset), 'missing asset ' + asset);
 }
-assert(read('sw.js').includes("CACHE_NAME = 'detectlab-v466-sources'"), 'the service worker cache name');
-for (const old of ['js/terrain-options.js?v=3', 'js/terrain-tiles.js?v=5', 'js/terrain-sheet.js?v=4', 'css/terrain-sheet.css?v=4']) {
+assert(read('sw.js').includes("CACHE_NAME = 'detectlab-v467-options'"), 'the service worker cache name');
+for (const old of ['js/terrain-options.js?v=3', 'js/terrain-tiles.js?v=5', 'js/terrain-sheet.js?v=4', 'css/terrain-sheet.css?v=4',
+    'js/terrain-options.js?v=4', 'js/terrain-tiles.js?v=6', 'js/terrain-sheet.js?v=5', 'css/terrain-sheet.css?v=5']) {
     assert(read('sw.js').includes(old), 'installed PWAs still fetch ' + old);
 }
 if (!process.env.PUPPETEER_MODULE_DIR) {
@@ -198,7 +200,7 @@ const server = http.createServer((request, response) => {
     const send = (body, type, extra) => { response.writeHead(200, Object.assign({ 'content-type': type, 'access-control-allow-origin': '*' }, extra || {})); response.end(body); };
     const file = (name) => { try { return fs.readFileSync(path.join(root, name)); } catch (e) { return null; } };
     if (url.pathname === '/test.html') {
-        const scripts = ['leaflet', 'map3d-mirror', 'finland-tm35', 'vendor/lerc-3.min', 'terrain-global', 'terrain-reference', 'terrain-kernels', 'terrain-options', 'terrain-tiles', 'visualization-modes',
+        const scripts = ['leaflet', 'map3d-mirror', 'finland-tm35', 'danish-layers.config', 'vendor/lerc-3.min', 'terrain-global', 'terrain-reference', 'terrain-kernels', 'vendor/tz-lookup', 'terrain-ramps-library', 'terrain-ramps', 'terrain-options', 'terrain-tiles', 'visualization-modes',
             'terrain-sources-library', 'terrain-sources', 'terrain-export', 'terrain-export-ui', 'terrain-sources-ui', 'terrain-sheet'];
         return send(`<!doctype html><meta charset="utf-8"><style>${read('css/leaflet.css')}\n${read('css/styles.css')}\n${read('css/terrain-sheet.css')}
             body{margin:0}.map-frame{height:100vh;position:relative}</style><body class="is-pwa">
@@ -269,6 +271,9 @@ const server = http.createServer((request, response) => {
         check(shape.terrainRows === 4 && shape.engine === 'mapterhorn,esri,aws,gem15', 'Default Terrains lists every built-in elevation source: ' + shape.engine);
 
         section('Terrain');
+        // A mode that is off has no overlay to rebuild: switch Hillshade on first, as a visitor would.
+        await ev(() => { const box = document.querySelector('.vm-mode[data-mode=shade] input'); if (!box.checked) box.click(); });
+        check(await ev(() => __overlays.length === 1 && __overlays[0].mode === 'shade' && __calls.includes('hillshade:true') && !document.querySelector('.vm-opt[data-mode=shade]').hidden), 'switching Hillshade on draws its overlay, tells the country dock and shows its section in Options');
         await ev(() => __t.click('.ts-src-row input[type=radio]', 'Esri World Elevation - LERC'));
         check(await ev(() => document.querySelector('#vm-shade [data-param=source]').value === 'esri' && __overlays.at(-1).source === 'esri'), 'picking a terrain source drives the Visualization fold and rebuilds its overlays');
         await ev(() => { const row = __t.text('.ts-src-row', 'Esri World Elevation - LERC', __t.fold(0).parentElement); row.querySelector('.ts-src-iconbtn').click(); });
@@ -321,6 +326,8 @@ const server = http.createServer((request, response) => {
         check(await ev(() => __calls.includes('period:3') && window._satPeriod === 'prezent' && !__calls.includes('base:') && __base === 'imagery'), 'Present goes back to the current ArcGIS basemap');
         await ev(() => __t.click('.ts-src-row input[type=radio]', 'OpenStreetMap'));
         check(await ev(() => document.querySelector('#vm-base [data-param=source]').value === 'osm' && !__calls.includes('base:osm') && __base === 'imagery' && __t.text('.ts-src-row input[type=radio]', 'OpenStreetMap').checked), 'OpenStreetMap is the fold\'s own basemap, not an ArcGIS one');
+        check(await ev(() => { let layer = null; _dlMap.eachLayer((l) => { if (l.options && l.options.pane === 'dl-viz-osm') layer = l; }); return !!layer && /^https:\/\/tile\.openstreetmap\.org\//.test(layer._url) && layer.options.maxNativeZoom === 19 && _dlMap.getPane('dl-viz-osm').style.zIndex === '399' && document.querySelector('.vm-mode[data-mode=base] input').checked; }),
+            'and it is drawn from the catalogue\'s own OSM tiles, under the overlays', await ev(() => { let n = 0; _dlMap.eachLayer((l) => { if (l.options && l.options.pane === 'dl-viz-osm') n++; }); return n + ' layer(s), base row checked: ' + document.querySelector('.vm-mode[data-mode=base] input').checked; }));
         await ev(() => __t.click('.ts-src-row input[type=radio]', 'World Imagery'));
         await ev(() => __t.click('.ts-src-btn', 'Add Overlay', __t.fold(1)));
         await ev((origin) => { const f = document.querySelector('.ts-src-form').querySelectorAll('input, select, textarea'); f[0].value = 'Test overlay'; f[2].value = origin + '/tiles/{z}/{x}/{y}.png'; f[9].value = '25,44,26,45'; document.querySelector('.ts-src-form').requestSubmit(); }, base);

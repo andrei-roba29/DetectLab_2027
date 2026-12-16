@@ -24,7 +24,7 @@
         fold: ['Fold all sections', 'Restrânge toate secțiunile'],
         unfold: ['Expand all sections', 'Extinde toate secțiunile'],
         layers: ['Map layers', 'Straturi hartă'], guide: ['Quick guide', 'Ghid rapid'],
-        settings: ['General settings', 'Setări generale'],
+        settings: ['General settings', 'Setări generale'], options: ['Options', 'Opțiuni'],
         expand: ['Expand panel', 'Extinde panoul'], collapse: ['Collapse panel', 'Restrânge panoul'],
         mode: ['View mode', 'Mod de vizualizare'], globe: ['Choose country on globe', 'Alege țara pe glob'],
         home: ['Reset view', 'Resetează vizualizarea'], reset: ['Reset to 1×', 'Resetează la 1×'],
@@ -58,6 +58,7 @@
                 </summary>
             </details>
             <details class="ts-sources"></details>
+            <details class="ts-options"><summary data-label="options"></summary></details>
             <details class="ts-export"></details>
             <details class="ts-flat"><summary data-label="view"></summary>
                 <div class="ts-row ts-files">${button('load','')}${button('save','')}</div>
@@ -69,7 +70,10 @@
     const action = name => find(`[data-action="${name}"]`);
     const body = find('.ts-body');
     const sections = Array.from(body.querySelectorAll(':scope > details'));
-    const modes = window.initVisualizationModes(find('.vm-section'), action('layers'));
+    // Options: one section per switched-on mode, built after the rows. The
+    // Raster Basemap's own few settings are a source: they go to Sources.
+    const modes = window.initVisualizationModes(find('.vm-section'), action('layers'), find('.ts-options'));
+    find('.ts-sources').append(modes.baseFold);
     window.DetectLabVisualization = modes;
     /* Download and Snapshot: builds its own fold, like the modes above. */
     const exports = window.initTerrainExport(find('.ts-export'));
@@ -210,7 +214,11 @@
     };
     action('fold').onclick = () => {
         const open = body.hidden || allFolded();
-        if (!open) body.querySelectorAll('.vm-sub[open]').forEach(group => group.open = false);
+        // Fold all takes the inner folds with it (Options, the export settings,
+        // Sources) — but only the ones on show: a section that is hidden keeps
+        // the folds it comes with.
+        const onShow = el => !el.closest('[hidden]') && !el.parentElement.closest('details:not([open])');
+        if (!open) body.querySelectorAll('details[open]').forEach(group => { if (onShow(group)) group.open = false; });
         sections.forEach(section => section.open = open || section.classList.contains('vm-pinned'));
         expand(true);
     };

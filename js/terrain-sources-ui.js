@@ -1174,6 +1174,13 @@ window.initTerrainSources = function (section) {
             row(button(['Library', 'Bibliotecă'], () => openLibrary('basemap')), button(['Add Basemap', 'Adaugă hartă de bază'], () => openForm('basemap')), button(['Add Overlay', 'Adaugă suprapunere'], () => openForm('overlay')), editRasterButton, removePaper),
             h('p', { class: 'ts-src-note', text: t(['A basemap or overlay that is switched off is not on the map and loads no tiles.', 'O hartă de bază sau o suprapunere oprită nu este pe hartă și nu încarcă plăci.']) })),
         (() => { const el = fold(['Sources Coverage', 'Acoperirea surselor'], coverageBody); el.querySelector('summary').append(master); return el; })());
+    // The Raster Basemap mode's own settings (js/visualization-modes.js) live
+    // with the basemaps: the fold before Sources Coverage.
+    const modeFold = section.querySelector('#vm-base-fold');
+    if (modeFold) {
+        const folds = section.querySelectorAll(':scope > details');
+        folds[folds.length - 2].append(modeFold);
+    }
 
     function renderAll() {
         invalidateGroups();

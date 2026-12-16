@@ -454,7 +454,7 @@
     async function draw(slot, ctx, job) {
         if (!fallback) {
             try {
-                const worker = (slot.worker ||= new Worker('js/terrain-kernels.js?v=3'));
+                const worker = (slot.worker ||= new Worker('js/terrain-kernels.js?v=4'));
                 const bitmap = await new Promise((resolve, reject) => {
                     worker.onmessage = ({ data }) =>
                         data.error ? reject(Error(data.error)) : resolve(data.bitmap);
@@ -472,6 +472,104 @@
         }
         window.renderTerrainPixels(ctx, job);
     }
+    // ── what the Options fold measures over the tiles on screen ────────────
+    // The elevation range in view (Min/Max, "Follow the view") and the constant
+    // between two sources (the Difference offset). Both read the tiles the
+    // overlays draw, at a zoom that keeps the sample to a dozen of them.
+    function viewTiles(map, source) {
+        const bounds = map?.getBounds?.();
+        if (!bounds) return null;
+        const clampLat = (lat) => Math.max(-85.0511, Math.min(85.0511, lat));
+        const project = (lat, lng, z) => {
+            const n = 2 ** z;
+            return [
+                Math.max(0, Math.min(n - 1, Math.floor(((lng + 180) / 360) * n))),
+                Math.max(0, Math.min(n - 1, Math.floor(((1 - Math.asinh(Math.tan((clampLat(lat) * Math.PI) / 180)) / Math.PI) / 2) * n)))
+            ];
+        };
+        const west = Math.min(bounds.getWest(), bounds.getEast()),
+            east = Math.max(bounds.getWest(), bounds.getEast());
+        let z = Math.max(0, Math.min(Math.floor(map.getZoom?.() ?? 0), maxZoom(source), 14));
+        for (;;) {
+            const [x0, y0] = project(bounds.getNorth(), west, z),
+                [x1, y1] = project(bounds.getSouth(), east, z),
+                tiles = [];
+            for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) tiles.push({ x, y, z });
+            if (tiles.length <= 12 || z <= 0) return tiles;
+            z--;
+        }
+    }
+    const SAMPLE = 4;
+    function sample(grid, visit) {
+        for (let y = 0; y < size; y += SAMPLE)
+            for (let x = 0; x < size; x += SAMPLE) {
+                const v = grid[y * size + x];
+                if (Number.isFinite(v)) visit(v);
+            }
+    }
+    /** { min, max, count, z } of the source's elevations in view, or null. */
+    window.terrainElevationRange = async (map, sourceId, percentiles) => {
+        const source = sources()[sourceId];
+        const tiles = source && viewTiles(map, source);
+        if (!tiles?.length) return null;
+        const grids = await Promise.all(tiles.map((coords) => elevation(source, coords).catch(() => null)));
+        const values = [];
+        for (const grid of grids) if (grid) sample(grid, (v) => values.push(v));
+        if (!values.length) return null;
+        let min = Infinity,
+            max = -Infinity;
+        if (percentiles) {
+            values.sort((a, b) => a - b);
+            min = values[Math.floor((values.length - 1) * 0.01)];
+            max = values[Math.ceil((values.length - 1) * 0.99)];
+        } else for (const v of values) {
+            if (v < min) min = v;
+            if (v > max) max = v;
+        }
+        return { min, max, count: values.length, z: tiles[0].z };
+    };
+    /** The interquartile mean of (a − b), or b − a when reversed, over the view. */
+    window.terrainDifferenceOffset = async (map, aId, bId, reverse, local) => {
+        const catalog = sources();
+        const a = catalog[aId],
+            b = bId === 'local' ? 'local' : catalog[bId];
+        const tiles = a && viewTiles(map, a);
+        if (!tiles?.length || !b || aId === bId) return null;
+        const grids = await Promise.all(
+            tiles.map(async (coords) => {
+                const [p, q] = await Promise.all([
+                    elevation(a, coords).catch(() => null),
+                    b === 'local'
+                        ? localTile(local?.files, coords, local?.encoding === 'mapbox' ? 'mapbox' : undefined).catch(() => null)
+                        : elevation(b, coords).catch(() => null)
+                ]);
+                return p && q ? [p, q] : null;
+            })
+        );
+        const diffs = [];
+        for (const pair of grids)
+            if (pair)
+                for (let y = 0; y < size; y += SAMPLE)
+                    for (let x = 0; x < size; x += SAMPLE) {
+                        const p = pair[0][y * size + x],
+                            q = pair[1][y * size + x];
+                        if (Number.isFinite(p) && Number.isFinite(q)) diffs.push(reverse ? q - p : p - q);
+                    }
+        const count = diffs.length,
+            z = tiles[0].z;
+        if (count < 200) return { ok: false, count, z };
+        diffs.sort((p, q) => p - q);
+        const lo = diffs[Math.floor((count - 1) * 0.25)],
+            hi = diffs[Math.ceil((count - 1) * 0.75)];
+        let sum = 0,
+            kept = 0;
+        for (const d of diffs)
+            if (d >= lo && d <= hi) {
+                sum += d;
+                kept++;
+            }
+        return { ok: true, mean: sum / kept, count, z };
+    };
     window.createTerrainOverlay = (map, mode, settings, active, name, files, pass) => {
         const local = mode === 'local';
         const contour = mode === 'contours' && settings.contours;
