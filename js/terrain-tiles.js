@@ -32,13 +32,20 @@
         'contours'
     ];
 
+    // The Sources section's own terrain sources (js/terrain-sources-ui.js),
+    // already in the shape the engine reads, keyed by their catalog id.
+    function withCustom(result) {
+        const custom = typeof window.terrainCustomSources === 'function' ? window.terrainCustomSources() : null;
+        if (custom) Object.keys(custom).forEach((id) => { if (!result[id]) result[id] = custom[id]; });
+        return result;
+    }
     // Worldwide raster sources in Terrain Viewer f687dc8. Reuse DetectLab's
     // configured AWS and MapTiler templates. API keys never enter worker jobs.
     function sources() {
         const registry = window.DetectLabLayers;
         const configured = registry.terrainSource();
         const aws = registry.TERRAIN_PROVIDERS?.['aws-terrarium'];
-        if (!aws) return { configured };
+        if (!aws) return withCustom({ configured });
         const result = {
             mapterhorn: {
                 sparse: true,
@@ -107,7 +114,7 @@
                 (!result[configured.provider] && !['aws-terrarium', 'maptiler'].includes(configured.provider)))
         )
             result.configured = configured;
-        return result;
+        return withCustom(result);
     }
     window.terrainRasterSources = sources;
     const textures = new Map();

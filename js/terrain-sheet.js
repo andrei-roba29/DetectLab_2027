@@ -57,6 +57,7 @@
                     <button type="button" class="vm-pin">${icon('pin')}</button>
                 </summary>
             </details>
+            <details class="ts-sources"></details>
             <details class="ts-export"></details>
             <details class="ts-flat"><summary data-label="view"></summary>
                 <div class="ts-row ts-files">${button('load','')}${button('save','')}</div>
@@ -72,6 +73,9 @@
     window.DetectLabVisualization = modes;
     /* Download and Snapshot: builds its own fold, like the modes above. */
     const exports = window.initTerrainExport(find('.ts-export'));
+    /* Sources: Terrain, Basemaps and Overlays, Sources Coverage. */
+    // An installed shell can hold the new sheet before the section's own file.
+    const sources = window.initTerrainSources ? window.initTerrainSources(find('.ts-sources')) : { sync() {}, translate() {} };
     const height = find('#tsHeight');
     const file = find('.ts-flat [type=file]');
     const status = find('.ts-flat [role=status]');
@@ -108,6 +112,7 @@
         if (three) showHeight(viewer.getExaggeration());
         modes.sync();
         exports.sync();
+        sources.sync();
         syncFold();
     }
     function expand(open) {
@@ -123,6 +128,7 @@
     function translate() {
         modes.translate();
         exports.translate();
+        sources.translate();
         sheet.setAttribute('aria-label', 'DetectLab · ' + text('settings'));
         sheet.querySelectorAll('[data-label]').forEach(el => el.textContent = text(el.dataset.label));
         ['switch','layers','guide','settings','globe','reset','home'].forEach(key => nameButton(key));
