@@ -1,6 +1,6 @@
 /* The Download and Snapshot fold of the terrain sheet: Snapshot (download or
- * clipboard), Elevation DEM, the Layers panel (every layer and data source
- * DetectLab can draw, as files), and the export settings they share.
+ * clipboard), Elevation DEM, the Layers panel (the layers that are switched on
+ * and in view, as files), and the export settings they share.
  *
  * The engine is js/terrain-export.js; this file is the controls and their
  * state only. Same shape as js/visualization-modes.js: the sheet hands over an
@@ -78,17 +78,15 @@ window.initTerrainExport = function (section) {
         ],
         noteLoading: ['Some tiles were still loading when the picture was taken.', 'Unele tile-uri se încărcau încă atunci când a fost făcută captura.'],
         layers: ['Layers…', 'Straturi…'],
-        layersTitle: ['Export any layer or data source over the current view', 'Exportă orice strat sau sursă de date peste vederea curentă'],
-        onMap: ['On the map', 'Pe hartă'],
-        offMap: ['Not on the map', 'Nu sunt pe hartă'],
-        elevationGroup: ['Elevation', 'Elevație'],
+        layersTitle: ['Export the layers that are switched on and visible in the view', 'Exportă straturile activate și vizibile în vedere'],
+        inView: ['In the view', 'În câmpul vizual'],
         filter: ['Filter layers', 'Filtrează straturile'],
         refresh: ['Refresh the list', 'Reîmprospătează lista'],
         selectAll: ['Select all', 'Selectează tot'],
         clearSelection: ['Clear', 'Șterge'],
         downloadSelected: ['Download selected ({n})', 'Descarcă selecția ({n})'],
         noneSelected: ['Select at least one layer to export.', 'Selectați cel puțin un strat pentru export.'],
-        noLayers: ['No layers were found.', 'Nu a fost găsit niciun strat.'],
+        noLayers: ['No switched-on layer appears in this view.', 'Niciun strat activat nu apare în această vedere.'],
         noMatches: ['No layer matches the filter.', 'Niciun strat nu corespunde filtrului.'],
         noPath: ['{n} layer(s) have no export path.', '{n} straturi nu au cale de export.'],
         imageFormat: ['Layer image format', 'Formatul imaginilor de strat'],
@@ -107,17 +105,9 @@ window.initTerrainExport = function (section) {
         kind_vector: ['vector', 'vector'],
         kind_image: ['picture', 'imagine'],
         kind_frame: ['video frame', 'cadru video'],
-        kind_dem: ['elevation', 'elevație'],
-        why_module: ['Built by its module: switch it on in the map to export it.', 'Construit de modulul său: activați-l pe hartă pentru a-l exporta.'],
-        why_product: ['One product per request: switch it on in the map to export it.', 'Un produs per cerere: activați-l pe hartă pentru a-l exporta.'],
-        why_url: ['No tile URL is configured for this layer.', 'Nu este configurat niciun URL de tile-uri pentru acest strat.'],
-        why_key: ['An API key is needed for this source.', 'Această sursă necesită o cheie API.'],
-        why_lerc: ['The LERC decoder is not loaded.', 'Decodorul LERC nu este încărcat.'],
-        why_encoding: ['This elevation encoding cannot be read.', 'Această codare a elevației nu poate fi citită.'],
         why_kind: ['No export path for this kind of layer.', 'Nu există cale de export pentru acest tip de strat.'],
         why_unsupported: ['Not exportable: {detail}', 'Nu se poate exporta: {detail}'],
         why_loading: ['Still loading…', 'Încă se încarcă…'],
-        why_off: ['Switched off.', 'Dezactivat.'],
         why_unknown: ['No export path.', 'Fără cale de export.']
     };
     const t = key => strings[key][window._currentLang?.() === 'ro' ? 1 : 0];
@@ -390,9 +380,10 @@ window.initTerrainExport = function (section) {
     }
 
     /* ── Layers ───────────────────────────────────────────────────────────
-     * The list is the engine's catalogue, rebuilt from the live map and the
-     * registries every time it is opened or refreshed: a layer added to
-     * DetectLab is in the list with no change here. */
+     * The list is the engine's catalogue of the layers that are switched on
+     * and draw something in the current view, rebuilt from the live map every
+     * time the panel is opened, the map moves or a layer is switched on or
+     * off: a layer added to DetectLab is in the list with no change here. */
     const exportable = entry => entry.route !== 'none';
     const visibleEntries = () => {
         if (!catalog) return [];
@@ -406,7 +397,7 @@ window.initTerrainExport = function (section) {
     }
     function collectLayers() {
         if (!engine || !engine.layerCatalog) return;
-        catalog = engine.layerCatalog();
+        catalog = engine.layerCatalog({ inView: true });
         const present = new Set(catalog.entries.map(entry => entry.key));
         selected = new Set([...selected].filter(key => present.has(key)));
     }
@@ -431,28 +422,14 @@ window.initTerrainExport = function (section) {
                 empty.className = 'ts-layers-empty';
                 empty.textContent = t('noMatches');
                 fragment.append(empty);
-            }
-            [['map', 'onMap'], ['off', 'offMap'], ['elevation', 'elevationGroup']].forEach(([branch, label]) => {
-                const entries = shown.filter(entry => entry.branch === branch);
-                if (!entries.length) return;
-                /* Off the map: by panel group, then by name. On the map: the
-                 * order they are drawn in. */
-                if (branch === 'off') entries.sort((a, b) =>
-                    (a.groupTitle || '').localeCompare(b.groupTitle || '') || a.title.localeCompare(b.title));
+            } else {
+                /* One group: what the view shows, in the order it is drawn. */
                 const group = document.createElement('fieldset');
                 group.className = 'ts-layers-group';
                 const legend = document.createElement('legend');
-                legend.textContent = `${t(label)} (${entries.length})`;
+                legend.textContent = `${t('inView')} (${shown.length})`;
                 group.append(legend);
-                let heading = null;
-                entries.forEach(entry => {
-                    if (branch === 'off' && entry.groupTitle && entry.groupTitle !== heading) {
-                        heading = entry.groupTitle;
-                        const sub = document.createElement('div');
-                        sub.className = 'ts-layers-sub';
-                        sub.textContent = heading;
-                        group.append(sub);
-                    }
+                shown.forEach(entry => {
                     const row = document.createElement('label');
                     row.className = 'ts-layer' + (exportable(entry) ? '' : ' is-off');
                     const box = document.createElement('input');
@@ -484,15 +461,52 @@ window.initTerrainExport = function (section) {
                     group.append(row);
                 });
                 fragment.append(group);
-            });
+            }
         }
         listEl.replaceChildren(fragment);
     }
+    /* The list is what the view shows: while the panel is open it is rebuilt
+     * whenever the map moves or a layer is switched on or off. */
+    let watched = [];
+    let refreshTimer = null;
+    function refreshSoon() {
+        clearTimeout(refreshTimer);
+        refreshTimer = setTimeout(() => {
+            if (panel.hidden) return;
+            collectLayers();
+            renderLayers();
+            sync();
+        }, 150);
+    }
+    function watchView() {
+        const maps = [];
+        if (window._dlMap) maps.push([window._dlMap, 'moveend zoomend layeradd layerremove']);
+        let map3d = null;
+        try { map3d = in3D() && viewer?.getMap ? viewer.getMap() : null; } catch { map3d = null; }
+        if (map3d && typeof map3d.on === 'function') maps.push([map3d, 'moveend']);
+        watched.filter(w => !maps.some(([map]) => map === w.map)).forEach(w => {
+            w.events.split(' ').forEach(type => w.map.off?.(type, refreshSoon));
+        });
+        watched = watched.filter(w => maps.some(([map]) => map === w.map));
+        maps.forEach(([map, events]) => {
+            if (watched.some(w => w.map === map)) return;
+            events.split(' ').forEach(type => map.on(type, refreshSoon));
+            watched.push({ map, events });
+        });
+    }
+    function unwatchView() {
+        watched.forEach(w => w.events.split(' ').forEach(type => w.map.off?.(type, refreshSoon)));
+        watched = [];
+        clearTimeout(refreshTimer);
+    }
     function toggleLayers(open) {
         const show = open == null ? panel.hidden : open;
-        if (show && !catalog) collectLayers();
         panel.hidden = !show;
-        if (show) renderLayers();
+        if (show) {
+            collectLayers();
+            watchView();
+            renderLayers();
+        } else unwatchView();
         sync();
     }
     /** Two layers can share a name: the second file gets a number. */
@@ -590,6 +604,7 @@ window.initTerrainExport = function (section) {
         action('snapshot-menu').disabled = !idle || !available;
         const layersButton = action('layers');
         layersButton.disabled = !idle || !available || !engine.layerCatalog;
+        if (!panel.hidden) watchView();
         layersButton.setAttribute('aria-expanded', String(!panel.hidden));
         labelButton(layersButton, t('layersTitle'));
         const chosen = catalog ? catalog.entries.filter(entry => selected.has(entry.key) && exportable(entry)).length : 0;
