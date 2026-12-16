@@ -1,5 +1,8 @@
-/* The same Leaflet layers feed the flat map and the 3D mirror. */
-window.initVisualizationModes = function (section, openLayers) {
+/* The same Leaflet layers feed the flat map and the 3D mirror. A mode's
+ * settings are not in its row: they live in the Options fold after Sources,
+ * one section per switched-on mode (js/terrain-options.js fills them). This
+ * file owns the rows, the fold and the layers. */
+window.initVisualizationModes = function (section, openLayers, optionsFold) {
     'use strict';
     const dock = window.DetectLabCountryDock;
     const viewer = window.DetectLabMap3D;
@@ -13,12 +16,19 @@ window.initVisualizationModes = function (section, openLayers) {
         ['lighting', 'Lighting Effects', 100],
         ['background', 'Background + Fog/Sky', null]
     ];
+    // Sections whose sub-modes have an Advanced switch (on by default).
+    const ADVANCED = ['relief', 'analysis', 'lighting'];
+    // The reference's Basic/Advanced switch: an icon toggle whose pressed
+    // state means "collapsed to basic".
+    const ADV_ICON =
+        '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 15 5 5 5-5M7 9l5-5 5 5"/></svg>';
+    const advancedOn = {};
+    const paintAdv = {};
     const strings = {
         heading: ['Visualization Modes', 'Visualization Modes'],
         pin: ['Pin section', 'Fixează secțiunea'],
         layers: ['Map layers', 'Straturi hartă'],
         opacity: ['Opacity', 'Opacitate'],
-        grid: ['Geographic grid', 'Grilă geografică'],
         buildings: ['Choose a GeoJSON building file.', 'Selectează un fișier GeoJSON cu clădiri.'],
         local: [
             'Choose a local XYZ folder first (z/x/y.png).',
@@ -28,7 +38,15 @@ window.initVisualizationModes = function (section, openLayers) {
             'Elevation tiles unavailable. Toggle the layer to retry.',
             'Date de elevație indisponibile. Reactivează stratul pentru a reîncerca.'
         ],
-        settings: ['Options', 'Opțiuni']
+        basic: ['Collapse to basic (hide sub-mode options)', 'Restrânge la bază (ascunde opțiunile sub-modurilor)'],
+        advanced: ['Expand to advanced (show sub-mode options)', 'Extinde la avansat (arată opțiunile sub-modurilor)'],
+        go: ["Go to this mode's options", 'Mergi la opțiunile modului'],
+        goOff: ['Turn the mode on to reach its options', 'Porniți modul pentru a ajunge la opțiuni'],
+        off: ['Turn the mode on first', 'Porniți mai întâi modul'],
+        offBody: [
+            'Tick the checkbox to enable {name}, then jump to its options.',
+            'Bifați caseta pentru a activa {name}, apoi mergeți la opțiunile sale.'
+        ]
     };
     const t = (pair) => pair[window._currentLang?.() === 'ro' ? 1 : 0];
     const rows = {};
@@ -38,6 +56,7 @@ window.initVisualizationModes = function (section, openLayers) {
     const errors = new Map();
     const skySettings = new WeakMap();
     const backgrounds = new WeakMap();
+    const pulses = new Map();
     const tints = ['hypsometry', 'relief', 'analysis'];
     let automaticShade = false;
     let rotateTimer;
@@ -134,7 +153,7 @@ window.initVisualizationModes = function (section, openLayers) {
                 if (settings.buildings.source === 'local' && !files.lighting) report(key, 'buildings');
                 else {
                     try {
-                        const snapshot = JSON.parse(JSON.stringify(settings));
+                        const snapshot = options.resolveRamps(JSON.parse(JSON.stringify(settings)));
                         const layer = window.createTerrainOverlay(
                             map,
                             'materials',
@@ -202,40 +221,40 @@ window.initVisualizationModes = function (section, openLayers) {
             return;
         }
         try {
-            const snapshot = JSON.parse(JSON.stringify(settings));
+            const snapshot = options.resolveRamps(JSON.parse(JSON.stringify(settings)));
             const bearing = viewer?.isOpen() ? viewer.getMap?.()?.getBearing?.() : -map.getBearing?.();
             snapshot.phong.bearing = bearing || 0;
             snapshot.phong.pitch = viewer?.isOpen() ? viewer.getMap?.()?.getPitch?.() || 0 : 0;
             if (snapshot.matcap.camera) snapshot.matcap.azimuth += bearing || 0;
-            const layers = [];
+            const created = [];
             const create = (mode, keys, pass) =>
                 window.createTerrainOverlay(map, mode, snapshot, keys, row.name, files[key], pass);
-            if (osm) layers.push(osmLayer(map));
+            if (osm) created.push(osmLayer(map));
             else if (key === 'analysis' || key === 'relief') {
                 // Apply master opacity to each effect, not a flattened bitmap.
                 // Independent slots also let LRM sit between TPI and roughness.
                 for (const effect of active) {
                     const slot = effect === 'slope' || effect === 'lrm' ? key : effect;
-                    layers.push(create(slot, [effect]));
+                    created.push(create(slot, [effect]));
                 }
             } else if (key === 'lighting') {
-                if (active.includes('matcap')) layers.push(create('matcap', ['matcap']));
+                if (active.includes('matcap')) created.push(create('matcap', ['matcap']));
                 if (active.includes('phong')) {
                     if (snapshot.phong.live && !viewer?.isOpen())
-                        layers.push(
+                        created.push(
                             create('lighting', ['phong'], 'multiply'),
                             create('highlights', ['phong'], 'add')
                         );
-                    else layers.push(create('lighting', ['phong']));
+                    else created.push(create('lighting', ['phong']));
                 }
                 const shadows = active.filter((id) => id === 'shadow' || id === 'buildings');
-                if (shadows.length) layers.push(create('materials', shadows));
-            } else layers.push(create(local ? 'local' : key, active));
-            row.layer = layers[0];
-            row.extra = layers.slice(1);
-            for (const layer of layers) {
+                if (shadows.length) created.push(create('materials', shadows));
+            } else created.push(create(local ? 'local' : key, active));
+            row.layer = created[0];
+            row.extra = created.slice(1);
+            for (const layer of created) {
                 layer.on('tileerror', () => {
-                    if (row.layer === layers[0]) report(key, true);
+                    if (row.layer === created[0]) report(key, true);
                 });
                 layer.setOpacity(opacity(row)).addTo(map);
             }
@@ -244,9 +263,8 @@ window.initVisualizationModes = function (section, openLayers) {
             row.extra = [];
             row.layer?.remove();
             row.layer = null;
-            row.box.checked = false;
+            setMode(key, false, true);
             if (key === 'shade') dock.toggleHillshade(false, { fromSheet: true });
-            updateRow(row);
             report(key, true);
         }
     }
@@ -278,7 +296,70 @@ window.initVisualizationModes = function (section, openLayers) {
         row.range.title = row.range.value + '%';
         row.range.setAttribute('aria-valuetext', row.range.title);
         row.range.style.setProperty('--vm-value', row.range.title);
-        row.value.textContent = row.range.title;
+    }
+    // The section of a mode exists only while the mode is on; the fold itself
+    // only while it has a section to show.
+    function syncSections() {
+        let any = false;
+        for (const [key, row] of Object.entries(rows)) {
+            const home = key === 'base' ? baseFold : sections[key];
+            home.hidden = !row.box.checked;
+            if (row.box.checked && key !== 'base') any = true;
+            const tip = t(row.box.checked ? strings.go : strings.goOff) + ' · ' + row.name;
+            row.go.title = tip;
+            row.go.setAttribute('aria-label', tip);
+            row.go.setAttribute('aria-expanded', String(row.box.checked && home.open));
+        }
+        optionsFold.hidden = !any;
+    }
+    function setMode(key, on, quiet) {
+        const row = rows[key];
+        row.box.checked = on;
+        updateRow(row);
+        syncSections();
+        // A section that just appeared breathes for three seconds.
+        if (on && !quiet) {
+            const home = sections[key];
+            if (!home) return;
+            home.classList.add('is-pulse');
+            clearTimeout(pulses.get(key));
+            pulses.set(key, setTimeout(() => home.classList.remove('is-pulse'), 3000));
+        }
+    }
+    let toastEl, toastTimer;
+    function toast(name) {
+        if (!toastEl) {
+            toastEl = document.createElement('div');
+            toastEl.className = 'vm-toast';
+            toastEl.setAttribute('role', 'status');
+            (section.closest('#terrainSheet') || document.body).append(toastEl);
+        }
+        toastEl.innerHTML = '<strong></strong><span></span>';
+        toastEl.firstChild.textContent = t(strings.off);
+        toastEl.lastChild.textContent = t(strings.offBody).replace('{name}', name);
+        toastEl.hidden = false;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => (toastEl.hidden = true), 4000);
+    }
+    // The arrow of a row: open the mode's section (and every fold it is buried
+    // in), then scroll to it. With the mode off there is nothing to jump to.
+    function reveal(key) {
+        const row = rows[key];
+        if (!row.box.checked) return toast(row.name);
+        const home = key === 'base' ? baseFold : sections[key];
+        for (let el = home; el && el !== section.parentNode; el = el.parentElement)
+            if (el.tagName === 'DETAILS') el.open = true;
+        // The section's own toggle event follows a task later; say so now.
+        row.go.setAttribute('aria-expanded', 'true');
+        setTimeout(() => {
+            const body = section.closest('.ts-body');
+            if (!body || !home.offsetParent) return;
+            body.scrollTo({
+                top: body.scrollTop + home.getBoundingClientRect().top - body.getBoundingClientRect().top - 6,
+                behavior: 'smooth'
+            });
+            home.querySelector('summary').focus({ preventScroll: true });
+        }, 120);
     }
     // The viewer starts with Hillshade enabled. Keep DetectLab's normal
     // basemap untouched until a tint needs relief. Never persist this temporary
@@ -288,14 +369,14 @@ window.initVisualizationModes = function (section, openLayers) {
         const wanted = tints.some((id) => rows[id].box.checked && rows[id].layer);
         if (wanted === automaticShade) return;
         automaticShade = wanted;
-        rows.shade.box.checked = wanted;
-        updateRow(rows.shade);
+        setMode('shade', wanted, true);
         apply('shade', false, window._dlMap, true);
     }
     // The light terrain canvas is white, not DetectLab's navy loading screen.
     // This matters at every partially transparent pixel when imagery is faded.
+    // "Map Background Layer" off leaves the map's own background alone.
     function canvasColor() {
-        if (backgroundChanged && rows.background.box.checked) return options.settings.background.color;
+        if (backgroundChanged && rows.background.box.checked && !options.settings.background.layer) return '';
         return rows.shade.layer || tints.some((id) => rows[id].layer) ? '#ffffff' : '';
     }
     function syncCanvas(map) {
@@ -311,10 +392,10 @@ window.initVisualizationModes = function (section, openLayers) {
             backgrounds.delete(map);
         }
     }
-    function commit(key, rebuild, map = window._dlMap) {
+    function commit(key, rebuild, map = window._dlMap, automatic = false) {
         updateRow(rows[key]);
         lightingOverlaysChanged = false;
-        apply(key, rebuild, map);
+        apply(key, rebuild, map, automatic);
         if (tints.includes(key)) syncTintShade();
         syncCanvas(map);
         if (key === 'base') options.update();
@@ -328,13 +409,11 @@ window.initVisualizationModes = function (section, openLayers) {
         el.dataset.mode = key;
         el.innerHTML = `<div class="vm-line">
             <label><input type="checkbox"><span></span></label>
-            <button class="vm-go" type="button" aria-expanded="false" aria-controls="vm-${key}">
+            <button class="vm-go" type="button" aria-expanded="false" aria-controls="${key === 'base' ? 'vm-base-fold' : 'vm-opt-' + key}">
                 <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h13m-5-5 5 5-5 5m9-14v18"/></svg>
             </button>
             ${alpha == null ? '' : `<input type="range" min="0" max="100" value="${alpha}">`}
-        </div><div role="status" class="vm-error"></div><div class="vm-options" id="vm-${key}" hidden>
-            ${alpha == null ? '' : '<output></output>'}
-        </div>`;
+        </div><div role="status" class="vm-error"></div>`;
         section.append(el);
         const find = (selector) => el.querySelector(selector);
         const row = (rows[key] = {
@@ -343,11 +422,13 @@ window.initVisualizationModes = function (section, openLayers) {
             box: find('input'),
             range: find('[type=range]'),
             go: find('button'),
-            error: find('.vm-error'),
-            value: find('output')
+            error: find('.vm-error')
         });
         row.box.checked = key === 'base';
-        row.box.onchange = () => commit(key);
+        row.box.onchange = () => {
+            setMode(key, row.box.checked);
+            commit(key);
+        };
         if (row.range) {
             row.range.oninput = () => {
                 updateRow(row);
@@ -355,42 +436,75 @@ window.initVisualizationModes = function (section, openLayers) {
             };
             row.range.onchange = () => commit(key);
         }
-        row.go.onclick = () => {
-            const panel = find('.vm-options');
-            panel.hidden = !panel.hidden;
-            row.go.setAttribute('aria-expanded', String(!panel.hidden));
-            if (!panel.hidden) {
-                for (const other of Object.values(rows))
-                    if (other !== row) {
-                        other.el.querySelector('.vm-options').hidden = true;
-                        other.go.setAttribute('aria-expanded', 'false');
-                    }
-                const body = section.closest('.ts-body');
-                body.scrollTop += el.getBoundingClientRect().top - body.getBoundingClientRect().top - 6;
-            }
-        };
+        row.go.onclick = () => reveal(key);
         updateRow(row);
     }
+    // Options: one section per mode, in the order of the rows (Raster Basemap
+    // is a source, so its few settings stay with the others under Sources).
+    const sections = {};
+    const panels = {};
+    for (const [key] of definitions) {
+        if (key === 'base') continue;
+        const opt = document.createElement('details');
+        opt.className = 'vm-opt';
+        opt.id = 'vm-opt-' + key;
+        opt.dataset.mode = key;
+        opt.hidden = true;
+        opt.innerHTML = `<summary><span></span>${
+            ADVANCED.includes(key) ? `<button type="button" class="vm-adv" aria-pressed="false">${ADV_ICON}</button>` : ''
+        }</summary><div class="vm-options" id="vm-${key}"></div>`;
+        optionsFold.append(opt);
+        sections[key] = opt;
+        panels[key] = opt.querySelector('.vm-options');
+        // A button in the summary acts; it does not unfold the section.
+        opt.querySelector('summary').addEventListener('click', (event) => {
+            if (event.target.closest('button')) event.preventDefault();
+        });
+        const advanced = opt.querySelector('.vm-adv');
+        if (advanced) {
+            const paint = () => {
+                const on = advancedOn[key] !== false;
+                const tip = t(on ? strings.basic : strings.advanced);
+                advanced.setAttribute('aria-pressed', String(!on));
+                advanced.title = tip;
+                advanced.setAttribute('aria-label', tip);
+            };
+            advanced.onclick = () => {
+                advancedOn[key] = advancedOn[key] === false;
+                options.setAdvanced(key, advancedOn[key]);
+                paint();
+            };
+            paintAdv[key] = paint;
+            paint();
+        }
+        opt.addEventListener('toggle', () => rows[key].go.setAttribute('aria-expanded', String(opt.open)));
+    }
+    const baseFold = document.createElement('details');
+    baseFold.className = 'ts-src-sub vm-base-fold';
+    baseFold.id = 'vm-base-fold';
+    baseFold.hidden = true;
+    baseFold.innerHTML = '<summary><span></span></summary><div class="vm-options" id="vm-base"></div>';
+    panels.base = baseFold.querySelector('.vm-options');
+    baseFold.addEventListener('toggle', () => rows.base.go.setAttribute('aria-expanded', String(baseFold.open)));
     const options = window.buildTerrainOptions(
         rows,
-        (key, param, target) => {
-            if (['azimuth', 'altitude'].includes(param) && target !== 'matcap') {
-                const related = key === 'shade' ? 'lighting' : 'shade';
-                if (rows[related].box.checked) commit(related, true);
-            }
+        panels,
+        // A setting changed. The light is shared, so the builder refreshes
+        // hillshade and lighting itself; the elevation source feeds every
+        // terrain layer; the iso-line may read the mode that changed.
+        (key, param, target, automatic) => {
+            if (key === 'base' && param === 'opacity') return commit('base');
             if (key === 'shade' && param === 'source') {
                 for (const id of ['hypsometry', 'relief', 'analysis', 'lighting', 'contours'])
                     if (rows[id].box.checked) commit(id, true);
             }
-            const row = rows[key];
-            row.box.checked = true;
-            commit(key, true);
+            if (rows[key]?.box.checked) commit(key, true, window._dlMap, automatic);
             const contours = options.settings.contours;
             if (
                 key !== 'contours' &&
                 rows.contours.box.checked &&
                 ((contours.reference === 'lrm' && key === 'relief') ||
-                    options.groups[key].includes(contours.metric))
+                    options.groups[key]?.includes(contours.metric))
             ) {
                 commit('contours', true);
             }
@@ -405,18 +519,20 @@ window.initVisualizationModes = function (section, openLayers) {
         for (const row of Object.values(rows)) {
             const name = row.name;
             row.el.querySelector('.vm-line span').textContent = name;
-            row.go.title = t(strings.settings) + ' · ' + name;
-            row.go.setAttribute('aria-label', row.go.title);
             row.range?.setAttribute('aria-label', t(strings.opacity) + ' · ' + name);
         }
+        for (const [key, opt] of Object.entries(sections)) {
+            opt.querySelector('summary span').textContent = rows[key].name;
+            paintAdv[key]?.();
+        }
+        baseFold.querySelector('summary span').textContent = rows.base.name;
+        syncSections();
         report('', false);
     }
     function sync() {
         const map = window._dlMap;
-        for (const row of Object.values(rows)) {
-            row.box.disabled = !map;
-            row.el.querySelectorAll('.vm-options input, .vm-options select').forEach((el) => (el.disabled = !map));
-        }
+        for (const row of Object.values(rows)) row.box.disabled = !map;
+        optionsFold.inert = baseFold.inert = !map;
         const gl = viewer?.isOpen() && viewer.getMap?.();
         if (was3D !== !!viewer?.isOpen()) {
             was3D = !!viewer?.isOpen();
@@ -442,6 +558,7 @@ window.initVisualizationModes = function (section, openLayers) {
             });
             if (dock.isHillshadeOn() && !rows.shade.layer) commit('shade', true);
         }
+        syncSections();
     }
     // The deck is up: hand it the lighting state (the sheet's body-class
     // watcher runs before the 3D map exists, so the first pass had no map).
@@ -479,20 +596,42 @@ window.initVisualizationModes = function (section, openLayers) {
             if (ground) backgrounds.set(map, true);
             else backgrounds.delete(map);
         }
+        // Background + Fog/Sky: the deck's own sky until the user takes it
+        // over. "Match Theme Colors" keeps DetectLab's colours and only lets
+        // the fog blend move; otherwise every colour and blend is theirs.
         if (!backgroundChanged) return;
-        const color = rows.background.box.checked ? options.settings.background.color : '';
-        if (skySettings.get(map) === color) return;
-        map.setSky?.(color ? { ...config.sky?.paint, 'sky-color': color, 'fog-color': color } : undefined);
-        skySettings.set(map, color);
+        const b = options.settings.background;
+        const theme = config.sky?.paint || {};
+        const sky = !rows.background.box.checked
+            ? null
+            : b.match
+              ? { ...theme, 'fog-ground-blend': b.fogBlend / 100 }
+              : {
+                    'sky-color': b.sky,
+                    'sky-horizon-blend': b.skyBlend / 100,
+                    'horizon-color': b.horizon,
+                    'horizon-fog-blend': b.horizonBlend / 100,
+                    'fog-color': b.fog,
+                    'fog-ground-blend': b.fogBlend / 100,
+                    'atmosphere-blend': theme['atmosphere-blend'] ?? 1
+                };
+        const stamp = JSON.stringify(sky);
+        if (skySettings.get(map) === stamp) return;
+        map.setSky?.(sky || undefined);
+        skySettings.set(map, stamp);
     }
     return {
         sync,
         translate,
         style3D,
+        // The Raster Basemap section: js/terrain-sheet.js hands it to Sources.
+        baseFold,
+        settings: options.settings,
+        light: options.light,
         hillshadeCredit: () => window.terrainRasterSources()[options.settings.shade.source].attribution,
         // The dock restores its flag before map-app publishes _dlMap.
         toggleHillshade(on, map) {
-            rows.shade.box.checked = on;
+            setMode('shade', on, true);
             commit('shade', false, map);
         }
     };

@@ -590,16 +590,20 @@ E.embedImageMetadata(new Blob([jpeg], { type: 'image/jpeg' }), meta).then(async 
     // ── wiring ────────────────────────────────────────────────────────────
     const html = read('index.html');
     const sw = read('sw.js');
-    for (const asset of ['js/terrain-export.js?v=2', 'js/terrain-export-ui.js?v=2', 'js/terrain-sheet.js?v=5', 'css/terrain-sheet.css?v=5',
+    for (const asset of ['js/terrain-export.js?v=2', 'js/terrain-export-ui.js?v=2', 'js/terrain-sheet.js?v=6', 'css/terrain-sheet.css?v=6',
         'js/layer-registry.js?v=20261216-layer-export', 'js/map3d-mirror.js?v=20261216-layer-export']) {
         assert.ok(html.includes(asset) && sw.includes(asset), `${asset} is tagged in index.html and precached`);
     }
     assert.ok(html.indexOf('js/terrain-export.js') < html.indexOf('js/terrain-sheet.js'), 'the engine loads before the sheet');
     assert.ok(html.indexOf('js/terrain-export-ui.js') < html.indexOf('js/terrain-sheet.js'), 'the fold loads before the sheet');
-    assert.ok(sw.includes("CACHE_NAME = 'detectlab-v466-sources'"), 'installed PWAs refetch the shell');
-    for (const asset of ['js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=1', 'js/terrain-options.js?v=4', 'js/terrain-tiles.js?v=6']) {
+    assert.ok(sw.includes("CACHE_NAME = 'detectlab-v467-options'"), 'installed PWAs refetch the shell');
+    for (const asset of ['js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=2', 'js/terrain-kernels.js?v=4',
+        'js/vendor/tz-lookup.js?v=1', 'js/terrain-ramps-library.js?v=1', 'js/terrain-ramps.js?v=1', 'js/terrain-options.js?v=5', 'js/terrain-tiles.js?v=7', 'js/visualization-modes.js?v=6']) {
         assert.ok(html.includes(asset) && sw.includes(asset), `${asset} is tagged in index.html and precached`);
     }
+    // Options reads the ramp library and the time-zone lookup as it builds.
+    for (const before of ['js/vendor/tz-lookup.js', 'js/terrain-ramps-library.js', 'js/terrain-ramps.js', 'js/terrain-kernels.js'])
+        assert.ok(html.indexOf(before) < html.indexOf('js/terrain-options.js'), `${before} loads before the Options builder`);
     assert.ok(html.indexOf('js/terrain-sources.js') < html.indexOf('js/terrain-sources-ui.js') && html.indexOf('js/terrain-sources-ui.js') < html.indexOf('js/terrain-sheet.js'), 'the Sources engine and section load before the sheet');
     assert.ok(sw.includes("'js/terrain-export.js?v=1'") && sw.includes("'js/terrain-export-ui.js?v=1'"), 'the previous tags stay precached for installed shells');
     assert.ok(read('js/terrain-sheet.js').includes('window.initTerrainExport(find(\'.ts-export\'))'), 'the sheet builds the fold');

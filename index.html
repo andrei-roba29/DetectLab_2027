@@ -978,7 +978,7 @@
         }
 
     </style>
-    <link rel="stylesheet" href="css/terrain-sheet.css?v=5">
+    <link rel="stylesheet" href="css/terrain-sheet.css?v=6">
     <script>
         // Standalone (installed PWA) layout. `?pwa=1` forces the same layout in a
         // normal browser tab so the mobile UI can be previewed/tested on desktop.
@@ -5550,19 +5550,24 @@
     <script src="js/vendor/lerc-3.min.js?v=1"></script>
     <script src="js/terrain-global.js?v=1"></script>
     <script src="js/terrain-reference.js?v=1"></script>
-    <script src="js/terrain-kernels.js?v=3"></script>
-    <script src="js/terrain-options.js?v=4"></script>
-    <script src="js/terrain-tiles.js?v=6"></script>
+    <script src="js/terrain-kernels.js?v=4"></script>
+    <!-- Options fold: the time zone of the map centre (CC0), the generated
+         colour ramp library and the few lines that resolve a ramp choice. -->
+    <script src="js/vendor/tz-lookup.js?v=1"></script>
+    <script src="js/terrain-ramps-library.js?v=1"></script>
+    <script src="js/terrain-ramps.js?v=1"></script>
+    <script src="js/terrain-options.js?v=5"></script>
+    <script src="js/terrain-tiles.js?v=7"></script>
     <!-- Sources section of the sheet: Terrain, Basemaps and Overlays, Sources
          Coverage. The library is generated (tools/build-source-library.mjs);
          the engine has no DOM in it; the section loads before the sheet. -->
     <script src="js/terrain-sources-library.js?v=1"></script>
     <script src="js/terrain-sources.js?v=1"></script>
-    <script src="js/visualization-modes.js?v=5"></script>
+    <script src="js/visualization-modes.js?v=6"></script>
     <script src="js/terrain-export.js?v=2"></script>
     <script src="js/terrain-export-ui.js?v=2"></script>
-    <script src="js/terrain-sources-ui.js?v=1"></script>
-    <script src="js/terrain-sheet.js?v=5"></script>
+    <script src="js/terrain-sources-ui.js?v=2"></script>
+    <script src="js/terrain-sheet.js?v=6"></script>
     <!-- LiDAR in the 3D view (js/lidar-3d-focus.js): a national LiDAR pyramid
          cannot be draped the way a historical sheet is, so pressing 3D with a
          LiDAR layer switched on asks first — HOW MUCH (the chosen layers in

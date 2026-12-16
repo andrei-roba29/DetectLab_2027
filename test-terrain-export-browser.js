@@ -242,7 +242,7 @@ function pageHtml(cross) {
     window.DetectLabGlobeGate = { open() {} };
     window.openMapTutorial = () => {};
 })();
-</script>` + ['vendor/lerc-3.min', 'terrain-global', 'terrain-reference', 'terrain-kernels', 'terrain-options', 'terrain-tiles',
+</script>` + ['vendor/lerc-3.min', 'terrain-global', 'terrain-reference', 'terrain-kernels', 'vendor/tz-lookup', 'terrain-ramps-library', 'terrain-ramps', 'terrain-options', 'terrain-tiles',
         'visualization-modes', 'terrain-export', 'terrain-export-ui', 'terrain-sheet'].map(name => `<script src="/js/${name}.js"></script>`).join('\n');
     return `<!doctype html><html><head><meta charset="utf-8">
 <link rel="stylesheet" href="/css/leaflet.css"><link rel="stylesheet" href="/css/styles.css"><link rel="stylesheet" href="/css/terrain-sheet.css">

@@ -1089,7 +1089,14 @@
 //   js/terrain-tiles.js (v6) read the elevation sources of your own, and the
 //   sheet (v5) with its stylesheet (v5) hosts the fold. Installed PWAs must
 //   refetch them.
-const CACHE_NAME = 'detectlab-v466-sources';
+// v467: the Options fold: the settings of every switched-on mode moved out of
+//   the rows into one section each after Sources. js/terrain-ramps-library.js,
+//   js/terrain-ramps.js and js/vendor/tz-lookup.js are new;
+//   js/terrain-kernels.js (v4), js/terrain-options.js (v5),
+//   js/terrain-tiles.js (v7), js/visualization-modes.js (v6),
+//   js/terrain-sources-ui.js (v2), js/terrain-sheet.js (v6) and its
+//   stylesheet (v6) changed. Installed PWAs must refetch them.
+const CACHE_NAME = 'detectlab-v467-options';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1440,6 +1447,7 @@ const PRECACHE_URLS = [
   'js/rvt-panel.js?v=20261030-area-first',
   'css/terrain-sheet.css?v=4',
   'css/terrain-sheet.css?v=5',
+  'css/terrain-sheet.css?v=6',
   'images/terrain/basic_1.jpg',
   'images/terrain/basic_2.jpg',
   'images/terrain/basic_dark.jpg',
@@ -1463,6 +1471,8 @@ const PRECACHE_URLS = [
   'js/vendor/lerc-3.min.js?v=1', 'js/terrain-reference.js?v=1',
   'js/terrain-kernels.js?v=3', 'js/terrain-options.js?v=3', 'js/terrain-tiles.js?v=5', 'js/visualization-modes.js?v=5', 'js/terrain-export.js?v=2', 'js/terrain-export-ui.js?v=2', 'js/terrain-export.js?v=1', 'js/terrain-export-ui.js?v=1', 'js/terrain-sheet.js?v=4',
   'js/terrain-options.js?v=4', 'js/terrain-tiles.js?v=6', 'js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=1', 'js/terrain-sheet.js?v=5',
+  'js/terrain-kernels.js?v=4', 'js/vendor/tz-lookup.js?v=1', 'js/terrain-ramps-library.js?v=1', 'js/terrain-ramps.js?v=1',
+  'js/terrain-options.js?v=5', 'js/terrain-tiles.js?v=7', 'js/visualization-modes.js?v=6', 'js/terrain-sources-ui.js?v=2', 'js/terrain-sheet.js?v=6', 'css/terrain-sheet.css?v=6',
   'js/map-window-dock.js?v=20261101-robust-train',
   'js/rvt-panel.js?v=20261101-settings-opacity',
   'js/rvt-panel.js?v=20261101-desktop-3d-hint',

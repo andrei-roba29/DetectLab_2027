@@ -6,7 +6,7 @@ const path = require('path');
 const read = file => fs.readFileSync(path.join(__dirname, file), 'utf8');
 async function main() {
     const html = read('index.html');
-    for (const asset of ['js/terrain-global.js?v=1','js/terrain-reference.js?v=1','js/vendor/lerc-3.min.js?v=1','js/terrain-kernels.js?v=3', 'js/terrain-options.js?v=4', 'js/terrain-tiles.js?v=6', 'js/visualization-modes.js?v=5', 'js/terrain-export.js?v=2', 'js/terrain-export-ui.js?v=2', 'js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=1', 'js/terrain-sheet.js?v=5', 'css/terrain-sheet.css?v=5']) {
+    for (const asset of ['js/terrain-global.js?v=1','js/terrain-reference.js?v=1','js/vendor/lerc-3.min.js?v=1','js/terrain-kernels.js?v=4','js/vendor/tz-lookup.js?v=1','js/terrain-ramps-library.js?v=1','js/terrain-ramps.js?v=1', 'js/terrain-options.js?v=5', 'js/terrain-tiles.js?v=7', 'js/visualization-modes.js?v=6', 'js/terrain-export.js?v=2', 'js/terrain-export-ui.js?v=2', 'js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=2', 'js/terrain-sheet.js?v=6', 'css/terrain-sheet.css?v=6']) {
         assert(html.includes(asset) && read('sw.js').includes(asset));
     }
     if (!process.env.PUPPETEER_MODULE_DIR) return console.log('Set PUPPETEER_MODULE_DIR for browser checks');
@@ -53,7 +53,7 @@ async function main() {
             window.openMapTutorial = () => window.guided = true;
             document.getElementById('transpTab').onclick = () => window.layerPanel = true;
         });
-        for (const script of ['vendor/lerc-3.min','terrain-global','terrain-reference','terrain-kernels','terrain-options','terrain-tiles','visualization-modes','terrain-export','terrain-export-ui','terrain-sheet']) await page.addScriptTag({content:read('js/'+script+'.js')});
+        for (const script of ['vendor/lerc-3.min','terrain-global','terrain-reference','terrain-kernels','vendor/tz-lookup','terrain-ramps-library','terrain-ramps','terrain-options','terrain-tiles','visualization-modes','terrain-export','terrain-export-ui','terrain-sheet']) await page.addScriptTag({content:read('js/'+script+'.js')});
         assert(await page.$eval('.ts-flat [type=file]', input=>typeof input.onchange==='function'), 'preset input must not use the basemap directory handler');
         const workerPixel=await page.evaluate(async source=>{
             const url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
@@ -95,17 +95,33 @@ async function main() {
         await page.click('[data-mode=base] input[type=checkbox]');
         assert.strictEqual(await page.evaluate(() => _dlMap.getPane('pane_satellite').style.opacity),'0');
         await page.click('[data-mode=base] input[type=checkbox]');
+        // With every mode off there is no Options fold to show.
+        assert(await page.$eval('.ts-options', el => el.hidden));
         await page.click('[data-mode=background] input[type=checkbox]');
+        assert(await page.$eval('.ts-options', el => !el.hidden && !el.open), 'the Options fold appears, folded, with the first mode on');
         await page.click('[data-mode=background] .vm-go');
-        await page.select('#vm-background select','#fafafa');
-        assert.strictEqual(await page.evaluate(() => {
+        assert(await page.$eval('.vm-opt[data-mode=background]', el => el.open && !el.hidden));
+        assert.strictEqual(await page.$eval('[data-mode=background] .vm-go', el => el.getAttribute('aria-expanded')), 'true');
+        assert.strictEqual(await page.$$eval('#vm-background select', els => els.length), 0, 'Background has swatches, not a select');
+        const sky3D = () => page.evaluate(() => {
             const map = {getLayer:()=>false, setPaintProperty() {}, setSky: sky => window.sky=sky};
-            DetectLabVisualization.style3D(map, [], {sky:{paint:{}}});
-            return window.sky['fog-color'];
-        }), '#fafafa');
-        await page.click('[data-mode=background] .vm-go');
-        assert(await page.evaluate(() => !!_dlMap.getContainer().style.backgroundColor));
+            DetectLabVisualization.style3D(map, [], {sky:{paint:{'fog-color':'#a8c6dd','fog-ground-blend':0.5}}});
+            return window.sky;
+        });
+        // Match Theme Colors (on by default): DetectLab's own sky, only the fog blend is the visitor's.
+        assert.deepStrictEqual(await sky3D(), {'fog-color':'#a8c6dd','fog-ground-blend':0.12});
+        await page.click('#vm-background [data-param=match]');
+        await page.evaluate(() => {
+            const row = Array.from(document.querySelectorAll('#vm-background .vm-setting')).find(line => line.querySelector('.vm-label')?.textContent === 'Fog Color');
+            const input = row.querySelector('input[type=color]');
+            input.value = '#fafafa';
+            input.dispatchEvent(new Event('input'));
+            input.dispatchEvent(new Event('change'));
+        });
+        assert.deepStrictEqual(await sky3D(), {'sky-color':'#80ccff','sky-horizon-blend':0.5,'horizon-color':'#ccddff','horizon-fog-blend':0.5,'fog-color':'#fafafa','fog-ground-blend':0.12,'atmosphere-blend':1});
         await page.click('[data-mode=background] input[type=checkbox]');
+        assert.strictEqual(await sky3D(), undefined, 'the mode off gives the deck its own sky back');
+        assert(await page.$eval('.ts-options', el => el.hidden));
         assert.strictEqual(await page.$eval('#vm-shade [data-param=source]',s=>s.value),'mapterhorn');
         assert.strictEqual(await page.$eval('#vm-shade [data-param=method]',s=>s.value),'combined');
         assert.strictEqual(await page.$$eval('[data-target=matcap][data-param=material] option',items=>items.length),20);
@@ -181,8 +197,14 @@ async function main() {
         assert(await page.evaluate(()=>window.shaded),'analysis still needs the shade');
         await tint('analysis');
         await page.evaluate(()=>_dlMap.getContainer().style.zIndex='-1');
+        // A mode that is off is not switched on by a setting: turn Hillshade on, then change its source.
+        await page.select('#vm-shade [data-param=source]','aws');
+        assert(!await page.evaluate(()=>window.shaded),'a setting does not switch a mode on');
+        await page.click('[data-mode=shade] .vm-line input');
+        await page.select('#vm-shade [data-param=source]','mapterhorn');
         await page.select('#vm-shade [data-param=source]','aws');
         assert(await page.evaluate(()=>window.shaded));
+        assert.strictEqual(await page.$eval('#vm-shade [data-param=source]',s=>s.value),'aws');
         await page.click('[data-mode=shade] .vm-line input');
         await page.evaluate(()=>{
             // The country dock restores the saved flag before _dlMap is assigned.
@@ -222,23 +244,42 @@ async function main() {
             if (mode === 'hypsometry') assert.strictEqual(result.pixel[0],70,'100 m on 2500 m ramp');
             await page.click(selector);
         }
-        // Each arrow must open real controls, not a read-only caption.
+        // Each arrow must open real controls, not a read-only caption — and only for a mode that is on.
         for (const mode of ['contours','shade','base','hypsometry','relief','analysis','lighting']) {
             const root=`[data-mode=${mode}]`;
-            await page.click(`${root} .vm-go`);
-            assert(await page.$eval(`${root} .vm-options`,el=>!el.hidden && el.querySelectorAll('[data-param]').length>0),mode);
-            if (mode==='analysis' || mode==='lighting' || mode==='relief') {
-                assert.strictEqual(await page.$$eval(`${root} .vm-sub`,els=>els.length),{analysis:10,lighting:4,relief:5}[mode]);
-                const effect={analysis:'aspect',lighting:'matcap',relief:'svf'}[mode];
-                await page.click(`[data-effect=${effect}] summary`);
-                assert(await page.$eval(`[data-effect=${effect}]`,el=>el.open),'expand '+effect);
-                await page.click(`[data-effect=${effect}] [data-param=enabled]`);
-                assert(await page.$eval(`${root} .vm-line input`,el=>el.checked),effect);
+            const home = mode === 'base' ? '#vm-base-fold' : `#vm-opt-${mode}`;
+            if (mode !== 'base') {
+                await page.click(`${root} .vm-go`);
+                assert(await page.$eval('.vm-toast', el => !el.hidden && /Turn the mode on first/.test(el.textContent)), 'off: ' + mode);
+                assert(await page.$eval(home, el => el.hidden), 'no section while off: ' + mode);
                 await page.click(`${root} .vm-line input`);
             }
+            await page.click(`${root} .vm-go`);
+            assert(await page.$eval(home, el => !el.hidden && el.open), mode);
+            await new Promise(resolve => setTimeout(resolve, 250));   // the arrow scrolls to the section 120 ms later
+            assert.strictEqual(await page.$eval(`${root} .vm-go`, el => el.getAttribute('aria-expanded')), 'true', mode);
+            assert(await page.$eval(`${home} .vm-options`, el => el.querySelectorAll('[data-param]').length > 0), mode);
+            if (mode==='analysis' || mode==='lighting' || mode==='relief') {
+                assert.strictEqual(await page.$$eval(`${home} .vm-sub`,els=>els.length),{analysis:10,lighting:4,relief:5}[mode]);
+                const effect={analysis:'aspect',lighting:'matcap',relief:'svf'}[mode];
+                await page.$eval(`[data-effect=${effect}] summary`, el => el.click());
+                assert(await page.$eval(`[data-effect=${effect}]`,el=>el.open),'expand '+effect);
+                await page.click(`[data-effect=${effect}] [data-param=enabled]`);
+                assert(await page.$eval(`[data-effect=${effect}]`,el=>el.querySelector('[data-param=enabled]').checked && el.open && !el.classList.contains('is-bare')),effect);
+                // The Basic/Advanced switch: pressed means collapsed to basic.
+                const adv = `${home} .vm-adv`;
+                assert.strictEqual(await page.$eval(adv, el => el.getAttribute('aria-pressed')), 'false');
+                await page.click(adv);
+                assert.strictEqual(await page.$eval(adv, el => el.getAttribute('aria-pressed')), 'true');
+                assert(await page.$$eval(`${home} .vm-sub.is-bare`, els => els.length > 0) && await page.$$eval(`${home} .vm-advanced`, els => els.every(el => el.hidden)), 'basic ' + mode);
+                await page.click(adv);
+                assert.strictEqual(await page.$eval(adv, el => el.getAttribute('aria-pressed')), 'false');
+                assert(await page.$$eval(`${home} .vm-advanced`, els => els.every(el => !el.hidden)), 'advanced ' + mode);
+            }
             if (mode==='shade') {
+                // One light for hillshade, Phong and both kinds of shadow.
                 await page.$eval('#vm-shade [data-param=azimuth]',el=>{el.value='95';el.dispatchEvent(new Event('change'));});
-                for(const effect of ['phong','shadow','buildings'])assert.strictEqual(await page.$eval(`[data-target=${effect}][data-param=azimuth]`,el=>el.value),'95');
+                assert.deepStrictEqual(await page.evaluate(() => ['shade','phong','shadow','buildings'].map(k => DetectLabVisualization.settings[k].azimuth)), [95,95,95,95]);
                 await page.select('#vm-shade [data-param=method]','standard');
                 assert(await page.evaluate(()=>{
                     let found=false;
@@ -247,14 +288,17 @@ async function main() {
                 }));
                 await page.select('#vm-shade [data-param=method]','combined');
                 assert(await page.evaluate(()=>window.shaded));
-                await page.click('[data-mode=shade] .vm-line input');
             }
-            await page.click(`${root} .vm-go`);
+            if (mode !== 'base') {
+                await page.click(`${root} .vm-line input`);
+                assert(await page.$eval(home, el => el.hidden), 'the section goes with the mode: ' + mode);
+            }
         }
         await page.click('[data-mode=shade] input[type=checkbox]');
         assert(await page.evaluate(() => window.shaded));
         await click('fold');
-        assert.strictEqual(await page.$$eval('details[open]', els => els.length),0);
+        // Everything on show is folded; a section that is hidden keeps the folds it comes with.
+        assert.strictEqual(await page.$$eval('details[open]', els => els.filter(el => el.checkVisibility()).length),0);
         await click('fold');
         await click('layers');
         assert(await closed() && await page.evaluate(() => window.layerPanel));
