@@ -1112,7 +1112,15 @@
 //   js/map3d-mirror.js and js/map3d-terrain.js changed, js/terrain-tiles.js
 //   (v9) fetches its elevation tiles, js/terrain-kernels.js (v5) hands over CPU
 //   bitmaps. Installed PWAs must refetch them.
-const CACHE_NAME = 'detectlab-v470-bitmap-tiles';
+// v471: the Tools section of the sheet (Drawing, Elevation Picker, Sun Shadow
+//   Calculator, Animation). js/tools.js is new and loads before the sheet;
+//   js/terrain-sheet.js (v7) builds the four folds; js/terrain-options.js (v7)
+//   and js/visualization-modes.js (v9) expose the light the Sun Shadow
+//   Calculator drives; js/map3d-terrain.js reports its sync passes and can
+//   hold the camera height while a keyframe flight owns it;
+//   js/terrain-export.js (v3) takes an optional tile zoom. The tools' own
+//   files are fetched on first use and precached here so a cold PWA has them.
+const CACHE_NAME = 'detectlab-v471-tools';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1494,6 +1502,24 @@ const PRECACHE_URLS = [
   // v470: bitmaps instead of PNG, CPU tile canvases, a cache of finished tiles.
   'js/map3d-mirror.js?v=20261216-bitmap-tiles', 'js/map3d-terrain.js?v=20261216-bitmap-tiles',
   'js/terrain-kernels.js?v=5', 'js/terrain-tiles.js?v=9',
+  // v471: the Tools section (js/tools.js loads the tools-*.js files below when
+  // one of the four folds is first opened; Terra Draw, its adapters and
+  // FlatGeobuf load with the Drawing tool).
+  'js/tools.js?v=1', 'css/tools.css?v=1', 'js/terrain-sheet.js?v=7',
+  'js/terrain-options.js?v=7', 'js/visualization-modes.js?v=9', 'js/terrain-export.js?v=3',
+  'js/map3d-terrain.js?v=20261217-tools',
+  'js/tools-store.js?v=20261217-tools', 'js/tools-ui.js?v=20261217-tools',
+  'js/tools-solar.js?v=20261217-tools', 'js/tools-elevation.js?v=20261217-tools',
+  'js/tools-routing.js?v=20261217-tools', 'js/tools-drawing-format.js?v=20261217-tools',
+  'js/tools-map.js?v=20261217-tools', 'js/tools-profile-chart.js?v=20261217-tools',
+  'js/tools-drawing.js?v=20261217-tools', 'js/tools-drawing-ui.js?v=20261217-tools',
+  'js/tools-elevation-ui.js?v=20261217-tools', 'js/tools-solar-ui.js?v=20261217-tools',
+  'js/tools-animation.js?v=20261217-tools', 'js/tools-animation-ui.js?v=20261217-tools',
+  'js/vendor/terra-draw.umd.js', 'js/vendor/terra-draw-maplibre-gl-adapter.umd.js',
+  'js/vendor/terra-draw-leaflet-adapter.umd.js', 'js/vendor/flatgeobuf-geojson.min.js',
+  // MediaBunny (MP4 export) is an ES module the Animation tool imports on its
+  // first export: precached so that export also works on a later offline visit.
+  'js/vendor/mediabunny.min.mjs',
   'js/map-window-dock.js?v=20261101-robust-train',
   'js/rvt-panel.js?v=20261101-settings-opacity',
   'js/rvt-panel.js?v=20261101-desktop-3d-hint',

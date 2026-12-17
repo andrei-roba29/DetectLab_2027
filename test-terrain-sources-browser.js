@@ -15,10 +15,10 @@ const root = __dirname;
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 for (const asset of ['js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=2',
     'js/terrain-kernels.js?v=5', 'js/vendor/tz-lookup.js?v=1', 'js/terrain-ramps-library.js?v=1', 'js/terrain-ramps.js?v=1',
-    'js/terrain-options.js?v=6', 'js/terrain-tiles.js?v=9', 'js/visualization-modes.js?v=8', 'js/terrain-sheet.js?v=6', 'css/terrain-sheet.css?v=6']) {
+    'js/terrain-options.js?v=7', 'js/terrain-tiles.js?v=9', 'js/visualization-modes.js?v=9', 'js/terrain-sheet.js?v=7', 'css/terrain-sheet.css?v=6']) {
     assert(read('index.html').includes(asset) && read('sw.js').includes(asset), 'missing asset ' + asset);
 }
-assert(read('sw.js').includes("CACHE_NAME = 'detectlab-v470-bitmap-tiles'"), 'the service worker cache name');
+assert(read('sw.js').includes("CACHE_NAME = 'detectlab-v471-tools'"), 'the service worker cache name');
 for (const old of ['js/terrain-options.js?v=3', 'js/terrain-tiles.js?v=5', 'js/terrain-sheet.js?v=4', 'css/terrain-sheet.css?v=4',
     'js/terrain-options.js?v=4', 'js/terrain-tiles.js?v=6', 'js/terrain-sheet.js?v=5', 'css/terrain-sheet.css?v=5']) {
     assert(read('sw.js').includes(old), 'installed PWAs still fetch ' + old);

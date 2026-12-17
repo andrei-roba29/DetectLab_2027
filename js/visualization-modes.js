@@ -684,6 +684,10 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
         baseFold,
         settings: options.settings,
         light: options.light,
+        setLight: options.setLight,
+        sunToLight: options.sunToLight,
+        applyLight: options.applyLight,
+        onLightSync: options.onSync,
         hillshadeCredit: () => window.terrainRasterSources()[options.settings.shade.source].attribution,
         // The dock restores its flag before map-app publishes _dlMap.
         toggleHillshade(on, map) {

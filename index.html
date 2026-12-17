@@ -979,6 +979,7 @@
 
     </style>
     <link rel="stylesheet" href="css/terrain-sheet.css?v=6">
+    <link rel="stylesheet" href="css/tools.css?v=1">
     <script>
         // Standalone (installed PWA) layout. `?pwa=1` forces the same layout in a
         // normal browser tab so the mobile UI can be previewed/tested on desktop.
@@ -5546,7 +5547,7 @@
          itself is downloaded only when 3D is opened (js/map3d-terrain.js). -->
     <script src="js/map3d-mirror.js?v=20261216-bitmap-tiles"></script>
     <script src="js/map3d-live-lighting.js?v=1"></script>
-    <script src="js/map3d-terrain.js?v=20261216-bitmap-tiles"></script>
+    <script src="js/map3d-terrain.js?v=20261217-tools"></script>
     <script src="js/vendor/lerc-3.min.js?v=1"></script>
     <script src="js/terrain-global.js?v=1"></script>
     <script src="js/terrain-reference.js?v=1"></script>
@@ -5556,18 +5557,22 @@
     <script src="js/vendor/tz-lookup.js?v=1"></script>
     <script src="js/terrain-ramps-library.js?v=1"></script>
     <script src="js/terrain-ramps.js?v=1"></script>
-    <script src="js/terrain-options.js?v=6"></script>
+    <script src="js/terrain-options.js?v=7"></script>
     <script src="js/terrain-tiles.js?v=9"></script>
     <!-- Sources section of the sheet: Terrain, Basemaps and Overlays, Sources
          Coverage. The library is generated (tools/build-source-library.mjs);
          the engine has no DOM in it; the section loads before the sheet. -->
     <script src="js/terrain-sources-library.js?v=1"></script>
     <script src="js/terrain-sources.js?v=1"></script>
-    <script src="js/visualization-modes.js?v=8"></script>
-    <script src="js/terrain-export.js?v=2"></script>
+    <script src="js/visualization-modes.js?v=9"></script>
+    <script src="js/terrain-export.js?v=3"></script>
     <script src="js/terrain-export-ui.js?v=2"></script>
     <script src="js/terrain-sources-ui.js?v=2"></script>
-    <script src="js/terrain-sheet.js?v=6"></script>
+    <!-- Tools: Drawing, Elevation Picker, Sun Shadow Calculator, Animation.
+         The folds of the sheet; their own files (js/tools-*.js) are fetched
+         when one of them is first opened. Must load before the sheet. -->
+    <script src="js/tools.js?v=1"></script>
+    <script src="js/terrain-sheet.js?v=7"></script>
     <!-- LiDAR in the 3D view (js/lidar-3d-focus.js): a national LiDAR pyramid
          cannot be draped the way a historical sheet is, so pressing 3D with a
          LiDAR layer switched on asks first — HOW MUCH (the chosen layers in

@@ -697,6 +697,10 @@
      * @param {{tiles: string[], encoding: 'terrarium'|'mapbox', tileSize: number, maxzoom: number, urlFor?: Function}} source
      * @param {[number, number, number, number]} bbox  [west, south, east, north] in degrees
      * @param {{width: number, height: number}} size
+     * @param {number} [zoom]  read at this zoom instead of the smallest one that
+     *                         covers `size` pixels (the Tools read the tiles
+     *                         that are on screen; a whole-pixel bbox then gives
+     *                         the tiles' own values). Clamped to the source.
      * @returns {Promise<{data: Float32Array, width: number, height: number, bbox: number[], zoom: number,
      *                    resolutionLimited: boolean, filled: number, missing: number}>}
      */
@@ -710,7 +714,10 @@
          * with alpha 0 or 254). */
         var decodePixel = function (r, g, b, a) { return a < 255 ? NaN : decodeRgb(r, g, b); };
         var minzoom = Math.max(0, Math.floor(Number(source.minzoom) || 0));
-        var zoom = Math.max(minzoom, Math.min(maxzoom, pickZoom(bbox, width, height, tileSize, maxzoom)));
+        var wanted = params.zoom === undefined || params.zoom === null
+            ? pickZoom(bbox, width, height, tileSize, maxzoom)
+            : Math.floor(params.zoom);
+        var zoom = Math.max(minzoom, Math.min(maxzoom, wanted));
         var a = lonLatToTileXY(bbox[0], bbox[3], zoom), b = lonLatToTileXY(bbox[2], bbox[1], zoom);
         var xMin = Math.floor(a[0]), yMin = Math.floor(a[1]);
         var xMax = Math.max(xMin, Math.ceil(b[0]) - 1), yMax = Math.max(yMin, Math.ceil(b[1]) - 1);
