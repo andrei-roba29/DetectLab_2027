@@ -615,7 +615,10 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
     }
     // The deck is up: hand it the lighting state (the sheet's body-class
     // watcher runs before the 3D map exists, so the first pass had no map).
-    document.addEventListener('detectlab:3d-ready', () => {
+    // The viewer announces it on window (js/map3d-terrain.js announce(), like
+    // detectlab:3d-closed): a listener on document never hears it, and the
+    // lighting then stayed off in 3D until something else changed it.
+    window.addEventListener('detectlab:3d-ready', () => {
         if (rows.lighting.box.checked) commit('lighting', true);
     });
     // Reapply after a deck refresh, including desktop registry basemaps.

@@ -1101,7 +1101,11 @@
 //   js/terrain-options.js (v6), js/terrain-tiles.js (v8),
 //   js/visualization-modes.js (v7) and js/map3d-mirror.js changed.
 //   Installed PWAs must refetch them.
-const CACHE_NAME = 'detectlab-v468-live-light';
+// v469: Lighting Effects switched on before the 3D view opens now reaches the
+//   3D map: js/visualization-modes.js (v8) listens for detectlab:3d-ready where
+//   the viewer announces it (window, not document). Installed PWAs must
+//   refetch it.
+const CACHE_NAME = 'detectlab-v469-3d-lighting';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1479,6 +1483,7 @@ const PRECACHE_URLS = [
   'js/terrain-kernels.js?v=4', 'js/vendor/tz-lookup.js?v=1', 'js/terrain-ramps-library.js?v=1', 'js/terrain-ramps.js?v=1',
   'js/terrain-options.js?v=5', 'js/terrain-tiles.js?v=7', 'js/visualization-modes.js?v=6', 'js/terrain-sources-ui.js?v=2', 'js/terrain-sheet.js?v=6', 'css/terrain-sheet.css?v=6',
   'js/terrain-options.js?v=6', 'js/terrain-tiles.js?v=8', 'js/visualization-modes.js?v=7', 'js/map3d-mirror.js?v=20261216-live-light',
+  'js/visualization-modes.js?v=8',
   'js/map-window-dock.js?v=20261101-robust-train',
   'js/rvt-panel.js?v=20261101-settings-opacity',
   'js/rvt-panel.js?v=20261101-desktop-3d-hint',
