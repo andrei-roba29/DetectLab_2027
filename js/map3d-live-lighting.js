@@ -302,6 +302,63 @@
         });
     }
 
+    /** An n×n grid stretched over 2^levels times its own extent (bilinear, the
+     *  texels without data left out of the interpolation). */
+    function resampleGrid(grid, n, levels) {
+        var s = Math.pow(2, levels);
+        var src = grid.data;
+        var out = new Float32Array(n * n);
+        var max = -Infinity;
+        for (var j = 0; j < n; j++) {
+            var fy = (j + 0.5) / s - 0.5;
+            var y0 = Math.floor(fy);
+            var ty = fy - y0;
+            for (var i = 0; i < n; i++) {
+                var fx = (i + 0.5) / s - 0.5;
+                var x0 = Math.floor(fx);
+                var tx = fx - x0;
+                var sum = 0;
+                var weight = 0;
+                for (var dy = 0; dy < 2; dy++) {
+                    var yy = Math.min(n - 1, Math.max(0, y0 + dy));
+                    for (var dx = 0; dx < 2; dx++) {
+                        var v = src[yy * n + Math.min(n - 1, Math.max(0, x0 + dx))];
+                        if (v <= NODATA / 2) continue;
+                        var w = (dx ? tx : 1 - tx) * (dy ? ty : 1 - ty);
+                        sum += v * w;
+                        weight += w;
+                    }
+                }
+                var value = weight > 0 ? sum / weight : NODATA;
+                out[j * n + i] = value;
+                if (value > max) max = value;
+            }
+        }
+        return { data: out, max: max };
+    }
+
+    /** A tile for the shadow mosaics — or, when the provider does not serve it
+     *  at that zoom (past the real coverage of the DEM, a hole in a sparse
+     *  pyramid), the nearest ancestor it does serve, resampled to this tile's
+     *  grid. Without it the mosaic slot stayed “no data” for ever and the
+     *  shadows were not drawn at all. */
+    function fetchTileGridDeep(dem, z, x, y, signal) {
+        var minzoom = dem.minzoom || 0;
+        var step = function (k) {
+            if (k > MAX_FALLBACK_DEPTH || z - k < minzoom) return Promise.resolve(null);
+            var s = Math.pow(2, k);
+            var tz = z - k;
+            var tx = Math.floor(x / s);
+            var ty = Math.floor(y / s);
+            if (isMissingTile(dem, tz, tx, ty)) return step(k + 1);
+            return fetchTileGrid(dem, tz, tx, ty, signal).then(function (grid) {
+                if (!grid) return step(k + 1);
+                return k ? resampleGrid(grid, dem.tileSize, k) : grid;
+            });
+        };
+        return step(0);
+    }
+
     /* ═══════════════════════════════════════════════════════════════════════
      *  GL — programs, and leaving the context as MapLibre handed it over
      * ═══════════════════════════════════════════════════════════════════════ */
@@ -332,55 +389,25 @@
         return program;
     }
 
-    /** Everything a draw touches, so MapLibre finds the context as it left it. */
-    function saveState(gl, units) {
-        var state = {
-            program: gl.getParameter(gl.CURRENT_PROGRAM),
-            vao: gl.getParameter(gl.VERTEX_ARRAY_BINDING),
-            active: gl.getParameter(gl.ACTIVE_TEXTURE),
-            units: {},
-            blend: [
-                gl.getParameter(gl.BLEND_SRC_RGB),
-                gl.getParameter(gl.BLEND_DST_RGB),
-                gl.getParameter(gl.BLEND_SRC_ALPHA),
-                gl.getParameter(gl.BLEND_DST_ALPHA)
-            ]
-        };
-        (units || [0]).forEach(function (unit) {
-            gl.activeTexture(gl.TEXTURE0 + unit);
-            state.units[unit] = gl.getParameter(gl.TEXTURE_BINDING_2D);
-        });
-        gl.activeTexture(state.active);
-        return state;
+    /** What a draw leaves behind. MapLibre re-applies its own state after a
+     *  custom layer (context.setDirty() right after the call, and again at the
+     *  start of every frame), so nothing is read back here. A getParameter is a
+     *  synchronous round trip to the GPU process: the four blend queries this
+     *  used to make before every terrain tile stalled the main thread for as
+     *  long as the GPU was busy with the frame before it — 12 s of a 6 s
+     *  rotation in the headless probe — which is what made looking around with
+     *  the light on feel stuck. terrain-viewer's layers never query state. */
+    function leaveDrawState(gl) {
+        gl.bindVertexArray(null);
+        gl.useProgram(null);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     }
 
-    function restoreState(gl, state) {
-        Object.keys(state.units).forEach(function (unit) {
-            gl.activeTexture(gl.TEXTURE0 + Number(unit));
-            gl.bindTexture(gl.TEXTURE_2D, state.units[unit]);
-        });
-        gl.activeTexture(state.active);
-        gl.bindVertexArray(state.vao);
-        gl.useProgram(state.program);
-        gl.blendFuncSeparate(state.blend[0], state.blend[1], state.blend[2], state.blend[3]);
-    }
-
-    function saveUnpack(gl) {
-        var state = [
-            gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL),
-            gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL),
-            gl.getParameter(gl.UNPACK_ALIGNMENT)
-        ];
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-        return state;
-    }
-
-    function restoreUnpack(gl, state) {
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, state[0]);
-        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, state[1]);
-        gl.pixelStorei(gl.UNPACK_ALIGNMENT, state[2]);
+    /** True while a tile that answered “no tile” (or failed) is still remembered
+     *  as such: asking for it again would only repeat the answer. */
+    function isMissingTile(dem, z, x, y) {
+        var at = missing.get(dem.encoding + '|' + tileUrl(dem.template, z, wrapX(x, z), y));
+        return !!at && Date.now() - at < RETRY_MS;
     }
 
     /* ═══════════════════════════════════════════════════════════════════════
@@ -595,6 +622,9 @@ void main() {
     DemTextures.prototype.touch = function (entry) {
         entry.lastUsed = this.clock;
     };
+    DemTextures.prototype.isMissing = function (t) {
+        return isMissingTile(this.dem, t.z, t.x, t.y);
+    };
     DemTextures.prototype.request = function (t, layer) {
         /* Registered even when the tile is already being fetched for another
          * layer: it draws from the texture too, so it must hear when it lands. */
@@ -609,21 +639,15 @@ void main() {
                 if (self.disposed) return;
                 var gl = self.gl;
                 var texture = gl.createTexture();
-                var state = saveState(gl, [0]);
-                var unpack = saveUnpack(gl);
-                try {
-                    gl.activeTexture(gl.TEXTURE0);
-                    gl.bindTexture(gl.TEXTURE_2D, texture);
-                    // NEAREST: the shader texelFetches and does its own bilinear.
-                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-                    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, grid.stride, grid.stride, 0, gl.RED, gl.FLOAT, grid.padded);
-                } finally {
-                    restoreUnpack(gl, unpack);
-                    restoreState(gl, state);
-                }
+                gl.activeTexture(gl.TEXTURE0);
+                gl.bindTexture(gl.TEXTURE_2D, texture);
+                // NEAREST: the shader texelFetches and does its own bilinear.
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+                gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, grid.stride, grid.stride, 0, gl.RED, gl.FLOAT, grid.padded);
                 var lat = tileRowToLatRad(t.y + 0.5, t.z) * RAD_TO_DEG;
                 self.entries.set(key, {
                     texture: texture,
@@ -829,22 +853,39 @@ void main() {
         }
 
         /** The texture to draw for tile w: its own, else (while it loads) the
-         *  nearest loaded ancestor. Marks what it returns as used this frame. */
+         *  nearest loaded ancestor. Marks what it returns as used this frame.
+         *
+         *  A tile the provider does not serve never arrives — past the real
+         *  coverage of the DEM (Mapterhorn declares z18 everywhere, but many
+         *  places have real tiles only down to z15–z17, and z12 where it falls
+         *  back to GLO-30; the AWS pyramid ends at z15) or in a hole of a
+         *  sparse pyramid. Asking for it again on every frame repeated the same
+         *  answer, and since no ancestor was ever loaded either, nothing was
+         *  drawn at all: the light stayed invisible at exactly the zooms a site
+         *  is looked at. So the nearest ancestor the provider does serve is
+         *  asked for instead, and its sub-rectangle is drawn — the stand-in
+         *  MapLibre's own terrain uses for the same tile. */
         resolve(w) {
-            var key = keyOf(w);
-            var own = this.store.get(key);
+            var store = this.store;
+            var own = store.get(keyOf(w));
             if (own) {
-                this.store.touch(own);
+                store.touch(own);
                 return { entry: own, a: w };
             }
-            this.store.request(w, this);
-            var minzoom = this.store.dem.minzoom || 0;
-            for (var k = 1; k <= MAX_FALLBACK_DEPTH && w.z - k >= minzoom; k++) {
-                var a = { z: w.z - k, x: Math.floor(w.x / Math.pow(2, k)), y: Math.floor(w.y / Math.pow(2, k)) };
-                var entry = this.store.get(keyOf(a));
+            var minzoom = store.dem.minzoom || 0;
+            var asked = false;
+            for (var k = 0; k <= MAX_FALLBACK_DEPTH && w.z - k >= minzoom; k++) {
+                var a = k
+                    ? { z: w.z - k, x: Math.floor(w.x / Math.pow(2, k)), y: Math.floor(w.y / Math.pow(2, k)) }
+                    : w;
+                var entry = store.get(keyOf(a));
                 if (entry) {
-                    this.store.touch(entry);
+                    store.touch(entry);
                     return { entry: entry, a: a };
+                }
+                if (!asked && !store.isMissing(a)) {
+                    store.request(a, this);
+                    asked = true;
                 }
             }
             return null;
@@ -931,12 +972,10 @@ void main() {
             var program = this.terrainProgram;
             if (!program || !this.emptyVao) return;
             var terrain = this.map && this.map.terrain;
-            var state = null;
             try {
                 if (!this.ready(gl)) return;
                 var draws = this.terrainDraws(input.tileID.canonical, input.width, (terrain && terrain.qualityFactor) || 2);
                 if (!draws.length) return;
-                state = saveState(gl, [0, 2]);
                 gl.useProgram(program);
                 gl.bindVertexArray(this.emptyVao);
                 this.setCommonUniforms(gl, program);
@@ -956,7 +995,7 @@ void main() {
             } catch (err) {
                 this.logOnce('renderToTerrainTile()', err);
             } finally {
-                if (state) restoreState(gl, state);
+                leaveDrawState(gl);
             }
         }
 
@@ -965,7 +1004,6 @@ void main() {
             var gl = glArg;
             var map = this.map;
             if (!map || !this.meshVao) return;
-            var state = null;
             try {
                 if (!this.ready(gl)) return;
                 var program = this.mapProgram(gl, args.shaderData);
@@ -984,7 +1022,6 @@ void main() {
                     var hit = this.resolve(w);
                     if (hit) draws.push({ tileID: tileID, entry: hit.entry, uv: quadFor(w, w, hit.a).uv });
                 }
-                state = saveState(gl, [0, 2]);
                 gl.useProgram(program);
                 gl.bindVertexArray(this.meshVao);
                 // Covering tiles never overlap, so no depth is needed.
@@ -1019,7 +1056,7 @@ void main() {
             } catch (err) {
                 this.logOnce('render()', err);
             } finally {
-                if (state) restoreState(gl, state);
+                leaveDrawState(gl);
             }
         }
     }
@@ -1070,21 +1107,16 @@ void main() {
                         return;
                     }
                     var texture = gl.createTexture();
-                    var state = saveState(gl, [2]);
-                    var unpack = saveUnpack(gl);
-                    try {
-                        gl.activeTexture(gl.TEXTURE2);
-                        gl.bindTexture(gl.TEXTURE_2D, texture);
-                        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
-                        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-                        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-                        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-                        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-                    } finally {
-                        restoreUnpack(gl, unpack);
-                        restoreState(gl, state);
-                        if (bitmap.close) bitmap.close();
-                    }
+                    gl.activeTexture(gl.TEXTURE2);
+                    gl.bindTexture(gl.TEXTURE_2D, texture);
+                    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+                    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+                    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+                    if (bitmap.close) bitmap.close();
                     if (self.matcapTexture) gl.deleteTexture(self.matcapTexture);
                     self.matcapTexture = texture;
                     self.matcapUrl = url;
@@ -1562,6 +1594,8 @@ void main() {
             this.maxSide = SHADOW_MOSAIC_MAX_SIDE;
             this.grids = new Map();
             this.pending = new Set();
+            /* Slots whose tile and ancestors hold no data at all (key → when). */
+            this.absent = new Map();
             this.view = new MosaicTexture(store.dem.tileSize);
             this.far = new MosaicTexture(store.dem.tileSize);
             this.nodataTile = null;
@@ -1652,10 +1686,13 @@ void main() {
         fetchGrid(z, x, y) {
             var key = z + '/' + x + '/' + y;
             if (this.pending.has(key) || this.grids.has(key)) return;
+            var gone = this.absent.get(key);
+            if (gone && Date.now() - gone < RETRY_MS) return;
+            this.absent.delete(key);
             this.pending.add(key);
             var self = this;
             var signal = this.store.signal && this.store.signal.signal;
-            fetchTileGrid(this.store.dem, z, x, y, signal)
+            fetchTileGridDeep(this.store.dem, z, x, y, signal)
                 .then(function (grid) {
                     self.pending.delete(key);
                     if (self.disposed) return;
@@ -1665,8 +1702,10 @@ void main() {
                         /* The mosaic is uploaded in prerender(); bumping here makes
                          * the frame that uploads it redraw the draped tiles too. */
                         self.changed();
-                    } else if (!self.loggedFetchError) {
-                        self.loggedFetchError = true;
+                    } else {
+                        /* Neither this tile nor an ancestor has data: a mosaic
+                         * slot that is empty for good, not one still loading. */
+                        self.absent.set(key, Date.now());
                     }
                 })
                 .catch(function (err) {
@@ -1722,48 +1761,51 @@ void main() {
             var n = dem.tileSize;
             if (!this.nodataTile || this.nodataTile.length !== n * n) this.nodataTile = new Float32Array(n * n).fill(NODATA);
             var self = this;
-            var state = saveState(gl, [0, 1]);
-            var unpack = saveUnpack(gl);
-            try {
-                if (!this.view.layout || !layoutContains(this.view.layout, needed)) {
-                    // A second tile of slack where it fits, so small pans keep the mosaic.
-                    var roomy = chooseMosaicLayout(bounds, map.getZoom(), dem.tileSize, Object.assign({}, opts, { margin: 2, preferZ: needed.z }));
-                    this.view.setLayout(gl, roomy && roomy.z === needed.z ? roomy : needed, this.nodataTile, function (key) {
+            /* The mosaics are uploaded exactly as stored. The reference sets
+             * these three flags, reads the old ones back and puts them back;
+             * nothing is read back here, because MapLibre marks its cached state
+             * dirty after prerender() and at the start of every frame, and a
+             * state query is a synchronous round trip to the GPU process. */
+            gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+            gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+            gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+            /* Every upload here follows a revision bump made before this frame
+             * (a new layout, or a tile arriving between frames), so the draped
+             * tiles were already released for it — no further bump. */
+            if (!this.view.layout || !layoutContains(this.view.layout, needed)) {
+                // A second tile of slack where it fits, so small pans keep the mosaic.
+                var roomy = chooseMosaicLayout(bounds, map.getZoom(), dem.tileSize, Object.assign({}, opts, { margin: 2, preferZ: needed.z }));
+                this.view.setLayout(gl, roomy && roomy.z === needed.z ? roomy : needed, this.nodataTile, function (key) {
+                    return self.hasGrid(key);
+                });
+                this.revision++;
+            }
+            this.view.update(gl, this.grids, function (z, x, y) {
+                self.fetchGrid(z, x, y);
+            });
+            // The far field, around the view mosaic as laid out: kept while it
+            // still holds a one-tile margin around it, else laid out anew.
+            var farOpts = { minzoom: dem.minzoom || 0, maxSide: this.maxSide, maxTiles: this.options.farMaxTiles };
+            var farNeeded = this.options.farField === false ? null : chooseFarLayout(this.view.layout, dem.tileSize, farOpts);
+            if (!farNeeded) {
+                if (this.far.layout) {
+                    this.far.dispose(gl);
+                    this.revision++;
+                }
+            } else {
+                var farMin = chooseFarLayout(this.view.layout, dem.tileSize, Object.assign({}, farOpts, { margin: 1 }));
+                if (!this.far.layout || !farMin || !layoutContains(this.far.layout, farMin)) {
+                    this.far.setLayout(gl, farNeeded, this.nodataTile, function (key) {
                         return self.hasGrid(key);
                     });
                     this.revision++;
                 }
-                this.view.update(gl, this.grids, function (z, x, y) {
+                this.far.update(gl, this.grids, function (z, x, y) {
                     self.fetchGrid(z, x, y);
                 });
-                // The far field, around the view mosaic as laid out: kept while it
-                // still holds a one-tile margin around it, else laid out anew.
-                var farOpts = { minzoom: dem.minzoom || 0, maxSide: this.maxSide, maxTiles: this.options.farMaxTiles };
-                var farNeeded = this.options.farField === false ? null : chooseFarLayout(this.view.layout, dem.tileSize, farOpts);
-                if (!farNeeded) {
-                    if (this.far.layout) {
-                        this.far.dispose(gl);
-                        this.revision++;
-                    }
-                } else {
-                    var farMin = chooseFarLayout(this.view.layout, dem.tileSize, Object.assign({}, farOpts, { margin: 1 }));
-                    if (!this.far.layout || !farMin || !layoutContains(this.far.layout, farMin)) {
-                        this.far.setLayout(gl, farNeeded, this.nodataTile, function (key) {
-                            return self.hasGrid(key);
-                        });
-                        this.revision++;
-                    }
-                    this.far.update(gl, this.grids, function (z, x, y) {
-                        self.fetchGrid(z, x, y);
-                    });
-                }
-            } finally {
-                restoreUnpack(gl, unpack);
-                restoreState(gl, state);
             }
-            /* Every upload here follows a revision bump made before this frame
-             * (a new layout, or a tile arriving between frames), so the draped
-             * tiles were already released for it — no further bump. */
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, null);
         }
 
         /** View-mosaic uv of the NW and SE corners of tile (z, x unwrapped, y). */
@@ -1834,11 +1876,9 @@ void main() {
         renderToTerrainTile(gl, input) {
             var program = this.terrainProgram;
             if (!program || !this.emptyVao || !this.isReady()) return;
-            var state = null;
             try {
                 var c = input.tileID.canonical;
                 var x = c.x + (input.tileID.wrap || 0) * Math.pow(2, c.z);
-                state = saveState(gl, [0, 1]);
                 gl.useProgram(program);
                 gl.bindVertexArray(this.emptyVao);
                 this.setShadingUniforms(gl, program);
@@ -1848,14 +1888,24 @@ void main() {
             } catch (err) {
                 this.logOnce('renderToTerrainTile()', err);
             } finally {
-                if (state) restoreState(gl, state);
+                gl.bindVertexArray(null);
+                gl.useProgram(null);
+                this.unbindTextures(gl);
+                gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
             }
+        }
+
+        /** The mosaics are bound on units 0 and 1 for the march: leave them. */
+        unbindTextures(gl) {
+            gl.activeTexture(gl.TEXTURE1);
+            gl.bindTexture(gl.TEXTURE_2D, null);
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, null);
         }
 
         /** Terrain off: the view mosaic's loaded tiles, flat. */
         render(gl, args) {
             if (!this.meshVao || !this.isReady()) return;
-            var state = null;
             try {
                 var self = this;
                 var program = this.mapPrograms.get(args.shaderData.variantName);
@@ -1872,7 +1922,6 @@ void main() {
                 var s = Math.pow(2, l.z);
                 // A whole-world mosaic (x0 = 0) is drawn on the world copy under the view's centre.
                 var wrapShift = l.nx === s && this.map ? Math.floor(lngLatToMercator(this.map.getCenter().lng, 0)[0]) : 0;
-                state = saveState(gl, [0, 1]);
                 gl.useProgram(program);
                 gl.bindVertexArray(this.meshVao);
                 gl.disable(gl.DEPTH_TEST);
@@ -1902,7 +1951,10 @@ void main() {
             } catch (err) {
                 this.logOnce('render()', err);
             } finally {
-                if (state) restoreState(gl, state);
+                gl.bindVertexArray(null);
+                gl.useProgram(null);
+                this.unbindTextures(gl);
+                gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
             }
         }
     }

@@ -1120,7 +1120,13 @@
 //   hold the camera height while a keyframe flight owns it;
 //   js/terrain-export.js (v3) takes an optional tile zoom. The tools' own
 //   files are fetched on first use and precached here so a cold PWA has them.
-const CACHE_NAME = 'detectlab-v471-tools';
+// v472: the live lighting layers draw again where the DEM has no tile at the
+//   zoom they ask for (the nearest ancestor that does exist is used, as the
+//   terrain itself does), and no longer read the GL state back before every
+//   terrain tile — that synchronous round trip is what made turning the camera
+//   with the light on crawl. js/map3d-live-lighting.js (v2) changed.
+//   Installed PWAs must refetch it.
+const CACHE_NAME = 'detectlab-v472-live-lighting';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -2409,7 +2415,7 @@ const PRECACHE_URLS = [
   // offset covers). See HISTORICAL_MAP_SHIFT.md §5.
   'js/hist-shift.js?v=20261106-hist-shift-3d',
   'js/map3d-mirror.js?v=20261106-hist-shift-3d',
-  'js/map3d-live-lighting.js?v=1',
+  'js/map3d-live-lighting.js?v=2',
   'js/map3d-terrain.js?v=20261215-live-lighting',
   // v422: Denmark's Heritage / Historical maps / Ortophoto sections start
   // open (three collapsed headers made the whole Dataforsyningen catalogue

@@ -596,7 +596,11 @@ E.embedImageMetadata(new Blob([jpeg], { type: 'image/jpeg' }), meta).then(async 
     }
     assert.ok(html.indexOf('js/terrain-export.js') < html.indexOf('js/terrain-sheet.js'), 'the engine loads before the sheet');
     assert.ok(html.indexOf('js/terrain-export-ui.js') < html.indexOf('js/terrain-sheet.js'), 'the fold loads before the sheet');
-    assert.ok(sw.includes("CACHE_NAME = 'detectlab-v471-tools'"), 'installed PWAs refetch the shell');
+    /* The shell cache is bumped whenever a precached asset changes; this
+     * suite only needs to know that the Tools shell (v471) or a later one is
+     * in place, so the exact name is not pinned here. */
+    const shellCache = Number((sw.match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1]);
+    assert.ok(shellCache >= 471, 'installed PWAs refetch the shell');
     for (const asset of ['js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=2', 'js/terrain-kernels.js?v=5',
         'js/vendor/tz-lookup.js?v=1', 'js/terrain-ramps-library.js?v=1', 'js/terrain-ramps.js?v=1', 'js/terrain-options.js?v=7', 'js/terrain-tiles.js?v=9', 'js/visualization-modes.js?v=9']) {
         assert.ok(html.includes(asset) && sw.includes(asset), `${asset} is tagged in index.html and precached`);
