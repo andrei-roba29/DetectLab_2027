@@ -49,7 +49,7 @@ async function testCountryRace() {
         resolveTerrain: () => Promise.resolve({}),
         registerProtocols: noop, REGISTRY: { config: () => ({}) },
         focusCamera: x => x, cameraFrom2D: noop, deviceProfile: () => ({}),
-        buildMapOptions: noop, watchContextLoss: noop, watchResume: noop, settleOpeningView: noop, refreshBarCopy: noop, root: { setTimeout: () => 1 },
+        buildMapOptions: noop, watchContextLoss: noop, watchResume: noop, settleOpeningView: noop, settleCameraElevation: noop, refreshBarCopy: noop, root: { setTimeout: () => 1 },
         fail3D() { failures++; }, console });
     const start = source.indexOf('    function openNow()');
     vm.runInContext(source.slice(start, source.indexOf('\n    /**', start)), ctx);
@@ -96,8 +96,8 @@ function testOpeningSettle() {
     frames[0]();
     assert.strictEqual(calls.length, 6, 'replacement map is not touched');
     assert(source.includes('settleOpeningView(map, generation);'));
-    assert(fs.readFileSync('index.html', 'utf8').includes('js/map3d-terrain.js?v=20261215-live-lighting'));
-    assert(fs.readFileSync('sw.js', 'utf8').includes('js/map3d-terrain.js?v=20261215-live-lighting'));
+    assert(fs.readFileSync('index.html', 'utf8').includes('js/map3d-terrain.js?v=20261216-bitmap-tiles'));
+    assert(fs.readFileSync('sw.js', 'utf8').includes('js/map3d-terrain.js?v=20261216-bitmap-tiles'));
 }
 (async () => {
     await testLoader(0);

@@ -108,8 +108,11 @@
          * next sync is what made 3D crawl (§6 of MAP_3D_TERRAIN.md). */
         sourceData: {},                  /* sourceId → the GeoJSON already uploaded */
         sourceTiles: {},                 /* sourceId → the tile template already loaded */
-        blendCache: {},                  /* url → repainted tile bytes             */
+        blendCache: {},                  /* url → repainted tile (bitmap or bytes)  */
         blendWarned: false,              /* the repaint failure was already reported */
+        /* Finished tiles of layers that draw themselves (Iconem's terrain-viewer:
+         * lib/tile-result-cache.ts). dl2d:// URL → an ImageBitmap of our own. */
+        renderCache: { entries: new Map(), bytes: 0, hits: 0, misses: 0 },
         /* Historical maps moved in 2D (js/hist-shift.js): a shifted tile is
          * composed from its neighbours, and the result is kept here under the
          * offset-carrying dl2d:// URL so a pan back costs no repaint. */
@@ -464,6 +467,18 @@
                     var ns = root[cfg.namespace || 'maplibregl'];
                     if (ns && typeof ns.Map === 'function') {
                         MAPLIBRE = ns;
+                        /* MapLibre fetches every tile — DEM, base map, and each
+                         * derived tile — through one FIFO queue that allows 16
+                         * requests at a time (8 while the camera moves). A
+                         * derived tile is slow (it is drawn, not downloaded), so
+                         * the DEM tiles the relief needs queue up behind it and
+                         * the zoom shows holes until they arrive. Iconem's
+                         * terrain-viewer raises the cap for exactly that reason
+                         * (TerrainViewer.tsx: maplibregl.config
+                         * .MAX_PARALLEL_IMAGE_REQUESTS = 48); phones get half. */
+                        try {
+                            if (ns.config) ns.config.MAX_PARALLEL_IMAGE_REQUESTS = isMobile() ? 24 : 48;
+                        } catch (e) { /* an SDK without the knob keeps its default */ }
                         resolve(ns);
                     } else {
                         reject(error || new Error('MapLibre GL did not expose maplibregl.Map'));
@@ -651,6 +666,8 @@
     function primeBytesOf(data) {
         if (!data) return 0;
         if (typeof data.byteLength === 'number') return data.byteLength;
+        /* An ImageBitmap: what it holds, not what it is worth. */
+        if (typeof data.width === 'number' && typeof data.height === 'number') return data.width * data.height * 4;
         return 0;
     }
 
@@ -839,6 +856,70 @@
      *  pans back over it is what made these layers feel like they never load.
      * ═══════════════════════════════════════════════════════════════════════ */
     var BLEND_CACHE_MAX = 160;
+    /* A repainted tile is kept as an ImageBitmap when the browser can make one
+     * (0.1 ms against a median 99 ms for the PNG round trip — see
+     * js/map3d-mirror.js tileBitmap), so the cache is budgeted in bytes: 256 px
+     * tiles are 262 KB each, 512 px ones a megabyte. */
+    var BLEND_CACHE_BYTES = { desktop: 32 * 1024 * 1024, mobile: 12 * 1024 * 1024 };
+
+    /** An ImageBitmap (the browser closes it for us only when we say so). */
+    function isBitmapData(data) {
+        return !!(data && typeof data.width === 'number' && typeof data.close === 'function');
+    }
+
+    /** What a finished tile holds in memory. */
+    function tileDataBytes(data) {
+        if (!data) return 0;
+        if (typeof data.byteLength === 'number') return data.byteLength;
+        if (typeof data.width === 'number' && typeof data.height === 'number') return data.width * data.height * 4;
+        return 0;
+    }
+
+    /**
+     * An independent copy of a finished tile, or null when there can be none.
+     *
+     * MapLibre takes a tile over: it uploads a bitmap, and older versions
+     * transferred a protocol response's ArrayBuffer to their worker (detached).
+     * So a cache keeps a copy of its own and hands out another one on every
+     * hit: whatever the map does with a tile never reaches the cache.
+     */
+    function cloneTileData(data) {
+        if (isBitmapData(data)) {
+            if (typeof root.createImageBitmap !== 'function') return Promise.resolve(null);
+            try { return Promise.resolve(root.createImageBitmap(data)).catch(function () { return null; }); }
+            catch (e) { return Promise.resolve(null); }
+        }
+        if (data && typeof data.slice === 'function') return Promise.resolve(data.slice(0));
+        return Promise.resolve(null);
+    }
+
+    function releaseTileData(data) {
+        if (!isBitmapData(data)) return;
+        try { data.close(); } catch (e) { /* already closed */ }
+    }
+
+    /** Keep the newest repainted tiles up to the budget. */
+    function blendCachePut(url, data) {
+        /* Two requests for one tile can finish in any order: the one that
+         * arrives second replaces the first, which is released here. */
+        if (state.blendCache[url]) releaseTileData(state.blendCache[url]);
+        var keys = Object.keys(state.blendCache);
+        if (keys.length >= BLEND_CACHE_MAX) {
+            releaseTileData(state.blendCache[keys[0]]);
+            delete state.blendCache[keys[0]];
+        }
+        state.blendCache[url] = data;
+        var budget = isMobile() ? BLEND_CACHE_BYTES.mobile : BLEND_CACHE_BYTES.desktop;
+        keys = Object.keys(state.blendCache);
+        var total = 0;
+        for (var i = 0; i < keys.length; i += 1) total += tileDataBytes(state.blendCache[keys[i]]);
+        /* The newest entry (the last key) always stays. */
+        for (var k = 0; total > budget && k < keys.length - 1; k += 1) {
+            total -= tileDataBytes(state.blendCache[keys[k]]);
+            releaseTileData(state.blendCache[keys[k]]);
+            delete state.blendCache[keys[k]];
+        }
+    }
 
     function blendedTile(layer, url, payload) {
         var blend = typeof MIRROR.blendOf === 'function' ? MIRROR.blendOf(layer) : null;
@@ -850,24 +931,108 @@
          * must be served from memory, not recomputed on the first pan. */
         var prefetched = prefetchedForLayer(url, layer, blend);
         if (prefetched) return Promise.resolve(prefetched);
+        function repaint() {
+            return MIRROR.retintTile(payload, size, blend).then(function (data) {
+                state.retintedTiles += 1;
+                return cloneTileData(data).then(function (kept) {
+                    if (kept) blendCachePut(url, kept);
+                    return data;
+                });
+            }, function (error) {
+                /* An un-repainted tile is wrong but visible, and it beats a hole in
+                 * the terrain: keep it, and say so once. */
+                if (!state.blendWarned) {
+                    state.blendWarned = true;
+                    pushError('could not repaint the blended tiles of ' + url.slice(0, 120) + ': ' +
+                        ((error && error.message) || error));
+                }
+                return payload;
+            });
+        }
         var hit = state.blendCache[url];
-        if (hit) return Promise.resolve(hit.slice(0));      /* never the cached buffer itself */
-        return MIRROR.retintTile(payload, size, blend).then(function (bytes) {
-            var keys = Object.keys(state.blendCache);
-            if (keys.length >= BLEND_CACHE_MAX) delete state.blendCache[keys[0]];
-            state.blendCache[url] = bytes;
-            state.retintedTiles += 1;
-            return bytes;
-        }, function (error) {
-            /* An un-repainted tile is wrong but visible, and it beats a hole in
-             * the terrain: keep it, and say so once. */
-            if (!state.blendWarned) {
-                state.blendWarned = true;
-                pushError('could not repaint the blended tiles of ' + url.slice(0, 120) + ': ' +
-                    ((error && error.message) || error));
-            }
-            return payload;
+        if (!hit) return repaint();
+        /* Never the cached tile itself (see cloneTileData). */
+        return cloneTileData(hit).then(function (copy) {
+            if (copy) return copy;
+            /* No copy, no share: MapLibre takes a tile over, so the kept one
+             * is dropped and this tile repainted. */
+            if (state.blendCache[url] === hit) delete state.blendCache[url];
+            releaseTileData(hit);
+            return repaint();
         });
+    }
+
+    /* ── finished tiles of the layers that draw themselves ─────────────────
+     * (Iconem's terrain-viewer: lib/tile-result-cache.ts, withTileResultCache)
+     *
+     * MapLibre drops a source's tiles when its layer is hidden, when the
+     * source is reloaded and when its own cache makes room — then asks for
+     * them again. A tile of a canvas layer costs a DEM fetch and a worker
+     * render every time, so zooming back out, or switching a mode off and on,
+     * used to redraw the whole view. The dl2d:// URL already carries
+     * the layer (its Leaflet stamp), the tile and the revision of its pixels
+     * (?r=…), so what came out of it can be kept under it: a rebuilt layer or
+     * a turned light is a different key, never a stale tile. */
+    var RENDER_CACHE_BYTES = { desktop: 48 * 1024 * 1024, mobile: 16 * 1024 * 1024 };
+
+    /** Forget one kept tile (the oldest by age when no URL is given). */
+    function renderCacheDrop(cache, url) {
+        var key = url === undefined ? cache.entries.keys().next().value : url;
+        if (key === undefined || !cache.entries.has(key)) return;
+        var entry = cache.entries.get(key);
+        cache.entries.delete(key);
+        cache.bytes -= tileDataBytes(entry);
+        releaseTileData(entry);
+    }
+
+    /** Draw one tile through its layer and keep a copy of what came out. */
+    function drawRenderedTile(layer, templateUrl, z, x, y, abortController, budget) {
+        var cache = state.renderCache;
+        var signal = abortController && abortController.signal;
+        return MIRROR.renderTile(layer, z, x, y, 15000, signal).then(function (data) {
+            state.renderedTiles += 1;
+            var bytes = tileDataBytes(data);
+            /* Nothing to keep for a tile nobody will see, and nothing worth a
+             * quarter of the budget. */
+            if (!bytes || bytes > budget / 4 || (signal && signal.aborted)) return data;
+            return cloneTileData(data).then(function (kept) {
+                if (!kept) return data;
+                /* Another request for this tile may have finished first. */
+                renderCacheDrop(cache, templateUrl);
+                cache.entries.set(templateUrl, kept);
+                cache.bytes += bytes;
+                while (cache.bytes > budget && cache.entries.size > 1) renderCacheDrop(cache);
+                return data;
+            });
+        });
+    }
+
+    function renderedTile(layer, templateUrl, z, x, y, abortController) {
+        var cache = state.renderCache;
+        var budget = isMobile() ? RENDER_CACHE_BYTES.mobile : RENDER_CACHE_BYTES.desktop;
+        var hit = cache.entries.get(templateUrl);
+        if (!hit) {
+            cache.misses += 1;
+            return drawRenderedTile(layer, templateUrl, z, x, y, abortController, budget);
+        }
+        cache.hits += 1;
+        cache.entries.delete(templateUrl);                  /* refresh its age */
+        cache.entries.set(templateUrl, hit);
+        /* Never the kept tile itself (see cloneTileData). */
+        return cloneTileData(hit).then(function (copy) {
+            if (copy) return copy;
+            /* No copy, no share: MapLibre takes a tile over (it may close a
+             * bitmap), so the kept one is dropped and the tile drawn again. */
+            renderCacheDrop(cache, templateUrl);
+            return drawRenderedTile(layer, templateUrl, z, x, y, abortController, budget);
+        });
+    }
+
+    function clearRenderCache() {
+        var cache = state.renderCache;
+        cache.entries.forEach(function (entry) { releaseTileData(entry); });
+        cache.entries = new Map();
+        cache.bytes = 0;
     }
 
     /* ═══════════════════════════════════════════════════════════════════════
@@ -1459,12 +1624,14 @@
             /* No URL: the layer draws its own tiles (canvas / custom plugin).
              * Ask the 2D layer for these pixels instead of re-implementing it. */
             if (typeof MIRROR.renderTile === 'function') {
-                return MIRROR.renderTile(layer, z, x, y).then(function (data) {
-                    state.renderedTiles += 1;
+                return renderedTile(layer, templateUrl, z, x, y, abortController).then(function (data) {
                     /* renderTile already repainted a CSS-blended layer, so only
                      * the disc clip is left to apply here. */
                     return clipFocusedTile(key, templateUrl, data, coords).then(function (bytes) { return { data: bytes }; });
                 }).catch(function (error) {
+                    /* A tile MapLibre cancelled — the camera zoomed past it — is
+                     * not a failure to report. */
+                    if (abortController && abortController.signal && abortController.signal.aborted) throw error;
                     pushError(key + ' could not draw tile ' + z + '/' + x + '/' + y + ': ' +
                         ((error && error.message) || error));
                     throw error;
@@ -2610,6 +2777,13 @@
      *  RENDERERS — one per descriptor kind
      * ═══════════════════════════════════════════════════════════════════════ */
     function fadeDuration() { return (REGISTRY.config().perf || {}).fadeDuration || 120; }
+    /* Mirrored tiles never fade in (Iconem's terrain-viewer draws every raster
+     * layer over a protocol source with "raster-fade-duration": 0 and
+     * "raster-resampling": "linear"). A derived tile arrives late by nature —
+     * it is drawn, not downloaded — and a fade spends the next frames blending
+     * in a tile the camera may already have left; drawn at once, and filtered
+     * rather than blocky while it is overzoomed, a zoom reads as one motion. */
+    var MIRRORED_RASTER_PAINT = { 'raster-fade-duration': 0, 'raster-resampling': 'linear' };
 
     /* ═══════════════════════════════════════════════════════════════════════
      *  THE HISTORICAL-MAP OFFSET (js/hist-shift.js) — the same spot in 3D
@@ -2844,7 +3018,7 @@
             minzoom: item.minzoom == null ? 0 : item.minzoom,
             maxzoom: item.maxzoom == null ? 22 : item.maxzoom,
             attribution: item.attribution || '',
-            fadeDuration: fadeDuration()
+            fadeDuration: 0
         };
         if (item.bounds) spec.bounds = item.bounds;
         /* The focused LiDAR layer is limited to the disc the user prepared: a
@@ -2889,7 +3063,7 @@
                 id: layerId,
                 type: 'raster',
                 source: sourceId,
-                paint: { 'raster-opacity': rasterOpacity, 'raster-fade-duration': fadeDuration() }
+                paint: Object.assign({ 'raster-opacity': rasterOpacity }, MIRRORED_RASTER_PAINT)
             });
         } else {
             map.setPaintProperty(layerId, 'raster-opacity', rasterOpacity);
@@ -3639,7 +3813,7 @@
                 id: layerId,
                 type: 'raster',
                 source: sourceId,
-                paint: { 'raster-opacity': item.opacity == null ? 1 : item.opacity, 'raster-fade-duration': fadeDuration() }
+                paint: Object.assign({ 'raster-opacity': item.opacity == null ? 1 : item.opacity }, MIRRORED_RASTER_PAINT)
             });
         } else if (map.getLayer(layerId)) {
             map.setPaintProperty(layerId, 'raster-opacity', item.opacity == null ? 1 : item.opacity);
@@ -4808,6 +4982,7 @@
             map.on('styledata', function () { if (!state.firstSyncDone) { state.firstSyncDone = true; firstSync(); } });
             map.on('load', firstSync);
             map.on('idle', function () { if (generation === openGeneration) hideVeil(); });
+            map.on('idle', settleCameraElevation);
             /* No sync on moveend. The deck mirrors the 2D map, not the 3D
              * camera, so a camera move changes nothing in it — and a sync pass
              * used to re-assert the whole layer order, which made MapLibre drop
@@ -4953,6 +5128,7 @@
         state.sourceTiles = {};
         state.blendCache = {};
         state.blendWarned = false;
+        clearRenderCache();
         state.cappedSeen = {};
         popup = null;
         hideVeil();
@@ -5095,6 +5271,60 @@
      *  throws “cannot load terrain, because there exists no source with ID”).
      * ═══════════════════════════════════════════════════════════════════════ */
     var exagApply = null;
+
+    /* ═══════════════════════════════════════════════════════════════════════
+     *  CAMERA HEIGHT — handed over once, then settled on idle
+     * ═══════════════════════════════════════════════════════════════════════
+     * With `centerClampedToGround` (MapLibre's default) the height of the
+     * camera's target is re-read from the DEM as tiles arrive: every finer
+     * tile that lands during a zoom moves the target up or down a little, and
+     * with it the whole view — the bob and climb Iconem's terrain-viewer turned
+     * off (TerrainViewer.tsx: “Live ground-clamping … re-solves the camera's
+     * height from the DEM on EVERY rendered frame”). So the clamp is handed
+     * off at the first idle where it has written the real ground height, and
+     * from then on the height is re-anchored only when it is stale: on idle,
+     * with a 1 m epsilon so it converges (their ELEVATION_SETTLE_EPSILON_M).
+     *
+     * The re-anchor keeps the camera where it is and re-derives the target on
+     * the ground under the screen centre — MapLibre's own gesture-end path, an
+     * elevation-frozen ease of zero duration with the clamp on for that one
+     * call — so the picture does not lurch the way a plain elevation change
+     * would. It never calls setTerrain(), which would rebuild the Terrain and
+     * RenderToTexture pair and throw every render target away. */
+    var ELEVATION_SETTLE_EPSILON_M = 1;
+
+    function settleCameraElevation() {
+        if (!map || !state.open) return;
+        if (typeof map.getTerrain !== 'function' || !map.getTerrain()) return;
+        if (typeof map.getCenterClampedToGround !== 'function' ||
+            typeof map.setCenterClampedToGround !== 'function' ||
+            typeof map.queryTerrainElevation !== 'function' ||
+            typeof map.getCenterElevation !== 'function') return;
+        if (typeof map.isMoving === 'function' && map.isMoving()) return;
+        var ground;
+        try { ground = map.queryTerrainElevation(map.getCenter()); } catch (e) { return; }
+        if (ground == null || !isFinite(ground)) return;
+        var current = map.getCenterElevation();
+        if (!isFinite(current)) return;
+        if (map.getCenterClampedToGround()) {
+            /* Hand off only once the clamp has written a real height: the
+             * first idle can land before it does, and re-anchoring from 0
+             * would solve a different view than the one that was asked for. */
+            if (Math.abs(ground - current) < ELEVATION_SETTLE_EPSILON_M) {
+                try { map.setCenterClampedToGround(false); } catch (e) { /* keep the clamp */ }
+            }
+            return;
+        }
+        if (Math.abs(ground - current) < ELEVATION_SETTLE_EPSILON_M) return;
+        try {
+            map.setCenterClampedToGround(true);
+            map.easeTo({ duration: 0, freezeElevation: true });
+        } catch (e) {
+            /* Nothing to re-anchor with: the height stays as it is. */
+        } finally {
+            try { map.setCenterClampedToGround(false); } catch (e2) { /* ignore */ }
+        }
+    }
 
     function applyExaggeration() {
         exagApply = null;
@@ -5240,8 +5470,20 @@
                 center: [map.getCenter().lng, map.getCenter().lat],
                 zoom: map.getZoom(),
                 bearing: bearingFlip(map.getBearing()),
-                pitch: map.getPitch()
+                pitch: map.getPitch(),
+                /* false once the view has handed the camera height over to the
+                 * idle settle (see settleCameraElevation). */
+                clampedToGround: typeof map.getCenterClampedToGround === 'function'
+                    ? !!map.getCenterClampedToGround() : null,
+                elevation: typeof map.getCenterElevation === 'function' ? map.getCenterElevation() : null
             } : null,
+            /* Finished tiles of the canvas layers, kept for the next request. */
+            renderCache: {
+                entries: state.renderCache.entries.size,
+                bytes: state.renderCache.bytes,
+                hits: state.renderCache.hits,
+                misses: state.renderCache.misses
+            },
             terrain: terrainSource(),
             engine: state.engine,
             hillshade: REGISTRY.config().hillshade,

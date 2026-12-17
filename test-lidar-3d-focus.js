@@ -51,8 +51,8 @@ const focusSource = read('js/lidar-3d-focus.js');
 
 /* Every build that changes the LiDAR 3D focus path bumps its own tag. */
 const TAG = '20261118-all-lidar-sublayers';
-const TAG_MIRROR = '20261216-live-light';
-const TAG_VIEWER = '20261215-live-lighting';
+const TAG_MIRROR = '20261216-bitmap-tiles';
+const TAG_VIEWER = '20261216-bitmap-tiles';
 const TAG_CSS = '20261102-report-lidar-window';
 
 /* One real event-loop turn: the viewer runs its entry gate through a promise,
@@ -290,7 +290,19 @@ FakeDocument.prototype.dispatchEvent = function (event) {
 FakeDocument.prototype._register = function (id, node) { this._byId[id] = node; return node; };
 
 /* ── image decoding, the way MapLibre's own path does it ────────────────── */
-function fakeImageDecoder() {
+function fakeImageDecoder(source) {
+    /* What a browser hands back: the pixels of the source, at its size — a
+     * canvas, an ImageData or another bitmap. A Blob (the PNG route's decode)
+     * carries none to copy, so it gets a small opaque square. */
+    const given = source && (source._pixels || source.data);
+    if (given && given.length) {
+        const side = Math.round(Math.sqrt(given.length / 4));
+        return Promise.resolve({
+            width: source.width || side,
+            height: source.height || side,
+            _pixels: new Uint8ClampedArray(given)
+        });
+    }
     const size = 16;
     const pixels = new Uint8ClampedArray(size * size * 4);
     for (let i = 0; i < pixels.length; i += 4) {
@@ -1086,10 +1098,28 @@ function runViewerSuite() {
             'the dl2d:// and dl3d:// protocol handlers are registered');
         fetchCount = 0;
         const servedPlaceholder = mirror.disc.blankTile();
+        /* A finished tile reaches MapLibre as an ImageBitmap when the browser
+         * can make one and as PNG bytes otherwise (js/map3d-mirror.js,
+         * tileBitmap): either is the tile, the transparent placeholder is
+         * neither. */
+        const isTile = (answer) => !!(answer && answer.data &&
+            (typeof answer.data.byteLength === 'number'
+                ? answer.data.byteLength > servedPlaceholder.byteLength
+                : typeof answer.data.width === 'number' && answer.data.width > 0));
+        /* The pixels of a finished tile, whichever form it is handed over in. */
+        const pixelsOf = (tile) => tile && tile._pixels ? tile._pixels : new Uint8ClampedArray(tile);
+        const hasAlpha = (pixels) => pixels.some(function (value, at) { return at % 4 === 3 && value > 0; });
+        /* The same tile again with no createImageBitmap in the window: the
+         * mirror then falls back to PNG bytes (js/map3d-mirror.js tileBitmap). */
+        const withoutBitmaps = async (run) => {
+            const decoder = windowStub.createImageBitmap;
+            delete windowStub.createImageBitmap;
+            try { return await run(); } finally { windowStub.createImageBitmap = decoder; }
+        };
         for (const item of entries) {
             const answer = await protocols.dl2d(
                 { url: 'dl2d://2d.R1/' + item.z + '/' + item.x + '/' + item.y }, null);
-            assert(answer && answer.data && answer.data.byteLength > servedPlaceholder.byteLength,
+            assert(isTile(answer),
                 'the tile ' + item.z + '/' + item.x + '/' + item.y +
                 ' is served its prepared pixels in 3D, not the transparent placeholder');
         }
@@ -1227,7 +1257,7 @@ function runViewerSuite() {
             for (const item of entries) {
                 const answer = await protocols.dl2d(
                     { url: 'dl2d://2d.R1/' + item.z + '/' + item.x + '/' + item.y }, null);
-                assert(answer && answer.data && answer.data.byteLength > servedPlaceholder.byteLength,
+                assert(isTile(answer),
                     'on the opened map, tile ' + item.z + '/' + item.x + '/' + item.y +
                     ' still serves its prepared pixels');
             }
@@ -1348,7 +1378,7 @@ function runViewerSuite() {
                     'status() reports both as drawn (' + viewer.status().lidar.drawn.length + ')');
                 fetchCount = 0;
                 const farTile = await protocols.dl2d({ url: 'dl2d://2d.R1/10/0/0' }, null);
-                assert(farTile && farTile.data && farTile.data.byteLength > servedPlaceholder.byteLength,
+                assert(isTile(farTile),
                     'a tile on the other side of the world is drawn as the service sent it — nothing clips it');
                 assert(fetchCount === 1, 'and it is fetched live, once, because nothing was prepared for it');
                 /* Back to the disc the rest of this block shares. */
@@ -1485,7 +1515,7 @@ function runViewerSuite() {
             const centreC = entriesC[Math.floor(entriesC.length / 2)];
             const servedC = await protocols.dl2d(
                 { url: 'dl2d://2d.C1/' + centreC.z + '/' + centreC.x + '/' + centreC.y }, null);
-            assert(servedC && servedC.data && servedC.data.byteLength > servedPlaceholder.byteLength,
+            assert(isTile(servedC),
                 'and the opened view is handed the rendered tile, not the placeholder');
 
             /* A def-backed canvas layer (the nine country products) is
@@ -1534,7 +1564,7 @@ function runViewerSuite() {
             const centreD = entriesD[Math.floor(entriesD.length / 2)];
             const servedD = await protocols.dl3d(
                 { url: 'dl3d://lidar.nl-ahn/' + centreD.z + '/' + centreD.x + '/' + centreD.y }, null);
-            assert(servedD && servedD.data && servedD.data.byteLength > servedPlaceholder.byteLength,
+            assert(isTile(servedD),
                 'dl3d serves the tile the canvas prefetch prepared');
             assert(fetchCount === 0,
                 'without asking the provider again — the prepared disc is the one that is drawn');
@@ -1583,11 +1613,15 @@ function runViewerSuite() {
                 }
             };
             const direct = await mirror.renderTile(asyncCanvasLayer, 17, 70000, 40000);
-            const directPixels = new Uint8ClampedArray(direct);
+            const directPixels = pixelsOf(direct);
             assert(directPixels.length === 8 * 8 * 4,
                 'a canvas tile is read back at the layer’s own size (' + directPixels.length + ' bytes)');
-            assert(directPixels.some(function (value, at) { return at % 4 === 3 && value > 0; }),
+            assert(hasAlpha(directPixels),
                 'renderTile waits for the canvas the layer says is finished, instead of snapshotting it blank');
+            assert(direct && direct._pixels, 'and it is handed over as a bitmap when the browser can make one');
+            const directBytes = await withoutBitmaps(() => mirror.renderTile(asyncCanvasLayer, 17, 70000, 40000));
+            assert(directBytes.byteLength > 0 && hasAlpha(new Uint8ClampedArray(directBytes)),
+                '…and as PNG bytes with the same pixels when it cannot');
 
             /* …and the single-argument case still settles at once (Leaflet’s
              * own next-frame rule): a canvas that never calls done is not made
@@ -1605,11 +1639,13 @@ function runViewerSuite() {
                 }
             };
             const startedAt = Date.now();
-            const syncBytes = await mirror.renderTile(syncCanvasLayer, 12, 2300, 1400);
-            assert(new Uint8ClampedArray(syncBytes).some(function (value, at) { return at % 4 === 3 && value > 0; }),
+            const syncTile = await mirror.renderTile(syncCanvasLayer, 12, 2300, 1400);
+            assert(hasAlpha(pixelsOf(syncTile)),
                 'a synchronously painted canvas (one-argument createTile) is read as it is');
             assert(Date.now() - startedAt < 5000,
                 'and it does not wait for a done() that will never come');
+            assert(hasAlpha(new Uint8ClampedArray(await withoutBitmaps(() => mirror.renderTile(syncCanvasLayer, 12, 2300, 1400)))),
+                '…as bytes too when there is no createImageBitmap');
 
             /* …and a layer that declares done but never calls it (a vector
              * renderer whose fetch failed) is handed over as it is when the
@@ -1628,8 +1664,10 @@ function runViewerSuite() {
                 }
             };
             const stuck = await mirror.renderTile(stuckLayer, 14, 8800, 5400, 40);
-            assert(new Uint8ClampedArray(stuck).some(function (value, at) { return at % 4 === 3 && value > 0; }),
+            assert(hasAlpha(pixelsOf(stuck)),
                 'a canvas whose done() never arrives is still read back at the tile deadline (not rejected)');
+            assert(hasAlpha(new Uint8ClampedArray(await withoutBitmaps(() => mirror.renderTile(stuckLayer, 14, 8800, 5400, 40)))),
+                '…as bytes too when there is no createImageBitmap');
 
             /* The field symptom, end to end: the disc the dialog reports as
              * prepared must be the pixels, not transparent placeholders — and
@@ -1657,8 +1695,7 @@ function runViewerSuite() {
                 const url = 'dl2d://' + entryK.key + '/' + entry.z + '/' + entry.x + '/' + entry.y;
                 const bytes = viewer.preparedTile(url, entryK.key);
                 if (!bytes) return true;
-                const pixels = new Uint8ClampedArray(bytes);
-                return !pixels.some(function (value, at) { return at % 4 === 3 && value > 0; });
+                return !hasAlpha(pixelsOf(bytes));
             });
             assert(transparent.length === 0,
                 'none of the prepared tiles is a transparent placeholder (' + transparent.length + ' blank, e.g. ' +
@@ -1667,9 +1704,9 @@ function runViewerSuite() {
             const sampleK = entriesK[Math.floor(entriesK.length / 2)];
             const servedK = await protocolsK.dl2d(
                 { url: 'dl2d://2d.C3/' + sampleK.z + '/' + sampleK.x + '/' + sampleK.y }, null);
-            assert(servedK && servedK.data && servedK.data.byteLength > 0,
+            assert(isTile(servedK),
                 'the 3D view is handed the painted Danish tile');
-            assert(new Uint8ClampedArray(servedK.data).some(function (value, at) { return at % 4 === 3 && value > 0; }),
+            assert(hasAlpha(pixelsOf(servedK.data)),
                 '…with pixels in it, not the transparent canvas that was on screen when the tile was requested');
             lidarGroup.removeLayer(asyncCanvasLayer);
             map.removeLayer(asyncCanvasLayer);

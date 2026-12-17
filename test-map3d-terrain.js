@@ -79,8 +79,8 @@ const mirrorSource = read('js/map3d-mirror.js');
 const skin = read('css/map3d-terrain.css');
 
 const TAG = '20261215-live-lighting';           /* MapLibre itself (6.22.0)             */
-const TAG_3D = '20261216-live-light';       /* mirror (canvas tiles)          */
-const TAG_VIEWER = '20261215-live-lighting'; /* viewer (js)                     */
+const TAG_3D = '20261216-bitmap-tiles';       /* mirror (canvas tiles)          */
+const TAG_VIEWER = '20261216-bitmap-tiles'; /* viewer (js)                     */
 const TAG_CSS = '20261102-report-lidar-window';  /* viewer skin (css)              */
 const TAG_FOCUS = '20261118-all-lidar-sublayers'; /* LiDAR focus (3D, one disc)   */
 const TAG_REGISTRY = '20261216-layer-export'; /* shared registry (Mapterhorn DEM + live lighting) */
@@ -978,6 +978,17 @@ const TAG_REGISTRY = '20261216-layer-export'; /* shared registry (Mapterhorn DEM
         'closing 3D announces the hand-off so the LiDAR area can be reset');
     assert(/function announce3dClosed\(\) \{[\s\S]*?detectlab:3d-closed[\s\S]*?\n    \}/.test(viewer),
         'the hand-off is a detectlab:3d-closed event (js/lidar-photo-filter.js, js/rvt-panel.js reset on it)');
+    /* Lighting Effects switched on before the 3D view opens has to reach the
+     * 3D map. announce() dispatches detectlab:3d-ready on window, so the
+     * Visualization Modes listener has to sit on window too: one on document
+     * never hears it, and only the other enabled layers showed in 3D. */
+    assert(/function announce3dReady\(\) \{[\s\S]*?detectlab:3d-ready[\s\S]*?\n    \}/.test(viewer),
+        'the deck announces detectlab:3d-ready once it can take live layers');
+    const modes = read('js/visualization-modes.js');
+    assert(/window\.addEventListener\('detectlab:3d-ready'/.test(modes),
+        'Visualization Modes hands the lighting to the deck on detectlab:3d-ready');
+    assert(!/document\.addEventListener\('detectlab:3d-ready'/.test(modes),
+        'the listener is not on document: an event dispatched at window never reaches it');
     console.log('  ✓ the 3D view keeps the 2D chrome usable and hides only the 2D-only controls');
 
     console.log('\n✅ test-map3d-terrain.js passed all checks successfully.');

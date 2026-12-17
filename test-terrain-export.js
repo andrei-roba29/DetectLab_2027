@@ -591,14 +591,14 @@ E.embedImageMetadata(new Blob([jpeg], { type: 'image/jpeg' }), meta).then(async 
     const html = read('index.html');
     const sw = read('sw.js');
     for (const asset of ['js/terrain-export.js?v=2', 'js/terrain-export-ui.js?v=2', 'js/terrain-sheet.js?v=6', 'css/terrain-sheet.css?v=6',
-        'js/layer-registry.js?v=20261216-layer-export', 'js/map3d-mirror.js?v=20261216-live-light']) {
+        'js/layer-registry.js?v=20261216-layer-export', 'js/map3d-mirror.js?v=20261216-bitmap-tiles']) {
         assert.ok(html.includes(asset) && sw.includes(asset), `${asset} is tagged in index.html and precached`);
     }
     assert.ok(html.indexOf('js/terrain-export.js') < html.indexOf('js/terrain-sheet.js'), 'the engine loads before the sheet');
     assert.ok(html.indexOf('js/terrain-export-ui.js') < html.indexOf('js/terrain-sheet.js'), 'the fold loads before the sheet');
-    assert.ok(sw.includes("CACHE_NAME = 'detectlab-v468-live-light'"), 'installed PWAs refetch the shell');
-    for (const asset of ['js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=2', 'js/terrain-kernels.js?v=4',
-        'js/vendor/tz-lookup.js?v=1', 'js/terrain-ramps-library.js?v=1', 'js/terrain-ramps.js?v=1', 'js/terrain-options.js?v=6', 'js/terrain-tiles.js?v=8', 'js/visualization-modes.js?v=7']) {
+    assert.ok(sw.includes("CACHE_NAME = 'detectlab-v470-bitmap-tiles'"), 'installed PWAs refetch the shell');
+    for (const asset of ['js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=2', 'js/terrain-kernels.js?v=5',
+        'js/vendor/tz-lookup.js?v=1', 'js/terrain-ramps-library.js?v=1', 'js/terrain-ramps.js?v=1', 'js/terrain-options.js?v=6', 'js/terrain-tiles.js?v=9', 'js/visualization-modes.js?v=8']) {
         assert.ok(html.includes(asset) && sw.includes(asset), `${asset} is tagged in index.html and precached`);
     }
     // Options reads the ramp library and the time-zone lookup as it builds.

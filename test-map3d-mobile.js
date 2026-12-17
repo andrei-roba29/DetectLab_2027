@@ -291,7 +291,7 @@ assert(shellVersion >= 196,
  * upgrade with the live lighting layers. */
 const TAGS = {
     'js/layer-registry.js': '20261215-live-lighting',
-    'js/map3d-terrain.js': '20261215-live-lighting',
+    'js/map3d-terrain.js': '20261216-bitmap-tiles',
     'css/map3d-terrain.css': '20261102-report-lidar-window',
     // Re-tagged whenever the catalogue changes: take the live one.
     'js/danish-layers.config.js': (indexHtml.match(/src="js\/danish-layers\.config\.js\?v=([^"]+)"/) || [])[1],

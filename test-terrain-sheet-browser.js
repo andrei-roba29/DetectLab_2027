@@ -6,7 +6,7 @@ const path = require('path');
 const read = file => fs.readFileSync(path.join(__dirname, file), 'utf8');
 async function main() {
     const html = read('index.html');
-    for (const asset of ['js/terrain-global.js?v=1','js/terrain-reference.js?v=1','js/vendor/lerc-3.min.js?v=1','js/terrain-kernels.js?v=4','js/vendor/tz-lookup.js?v=1','js/terrain-ramps-library.js?v=1','js/terrain-ramps.js?v=1', 'js/terrain-options.js?v=6', 'js/terrain-tiles.js?v=8', 'js/visualization-modes.js?v=7', 'js/terrain-export.js?v=2', 'js/terrain-export-ui.js?v=2', 'js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=2', 'js/terrain-sheet.js?v=6', 'css/terrain-sheet.css?v=6']) {
+    for (const asset of ['js/terrain-global.js?v=1','js/terrain-reference.js?v=1','js/vendor/lerc-3.min.js?v=1','js/terrain-kernels.js?v=5','js/vendor/tz-lookup.js?v=1','js/terrain-ramps-library.js?v=1','js/terrain-ramps.js?v=1', 'js/terrain-options.js?v=6', 'js/terrain-tiles.js?v=9', 'js/visualization-modes.js?v=8', 'js/terrain-export.js?v=2', 'js/terrain-export-ui.js?v=2', 'js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=2', 'js/terrain-sheet.js?v=6', 'css/terrain-sheet.css?v=6']) {
         assert(html.includes(asset) && read('sw.js').includes(asset));
     }
     if (!process.env.PUPPETEER_MODULE_DIR) return console.log('Set PUPPETEER_MODULE_DIR for browser checks');
@@ -235,10 +235,21 @@ async function main() {
                     (error,tile) => error ? reject(error) : resolve(tile)));
                 const pixel = Array.from(canvas.getContext('2d').getImageData(100,100,1,1).data);
                 const desc = DetectLabMirror.describe(layer, _dlMap);
-                const bytes = await DetectLabMirror.renderTile(layer,12,2048,2048,3000);
-                return {pixel, render:desc.render, length:bytes.byteLength};
+                const tile = await DetectLabMirror.renderTile(layer,12,2048,2048,3000);
+                /* What the 3D view is handed: a bitmap when the browser can
+                 * make one (js/map3d-mirror.js tileBitmap), PNG bytes otherwise
+                 * — and either way the pixels the layer drew. */
+                const isBitmap = !!(tile && typeof tile.close === 'function');
+                const handed = isBitmap ? tile : await createImageBitmap(new Blob([tile], { type: 'image/png' }));
+                const probe = document.createElement('canvas');
+                probe.width = probe.height = 256;
+                const probeCtx = probe.getContext('2d', { willReadFrequently: true });
+                probeCtx.drawImage(handed, 0, 0);
+                const handedPixel = Array.from(probeCtx.getImageData(100,100,1,1).data);
+                return {pixel, render:desc.render, kind:isBitmap ? 'bitmap' : 'bytes', handedPixel};
             },mode);
-            assert((mode==='analysis' ? result.pixel[3]===0 : result.pixel[3]>0) && result.render === 'canvas' && result.length > 0, mode);
+            const samePixel = result.handedPixel.every((value, at) => Math.abs(value - result.pixel[at]) <= 2);
+            assert((mode==='analysis' ? result.pixel[3]===0 : result.pixel[3]>0) && result.render === 'canvas' && samePixel, mode);
             if (mode === 'relief') assert.deepStrictEqual(result.pixel,[178,24,43,255],'fine minus coarser XYZ tile exceeds the LRM range');
             if(mode==='lighting')assert.deepStrictEqual(await page.evaluate(()=>['lighting','highlights'].map(k=>_dlMap.getPane('dl-viz-'+k).style.mixBlendMode)),['multiply','plus-lighter']);
             if (mode === 'hypsometry') assert.strictEqual(result.pixel[0],70,'100 m on 2500 m ramp');

@@ -359,8 +359,13 @@
             var ctx = canvas.getContext('2d');
             var frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
             maskPixels(frame, canvas.width, tile, spec);
-            ctx.putImageData(frame, 0, 0);
-            return canvasToBytes(canvas);
+            /* A bitmap when the browser can make one — the PNG round trip cost
+             * more than the clip itself (see tileBitmap). */
+            return tileBitmap(frame).then(function (bitmap) {
+                if (bitmap) return bitmap;
+                ctx.putImageData(frame, 0, 0);
+                return canvasToBytes(canvas);
+            });
         });
     }
 
@@ -1080,6 +1085,59 @@
      * resulting pixels to MapLibre, so such a layer drapes with the same look it
      * has in 2D — no re-implementation, no data-format knowledge needed.
      * ─────────────────────────────────────────────────────────────────────── */
+    /* ── finished pixels, in the cheapest form MapLibre accepts ────────────
+     * Iconem's terrain-viewer measured the two ways of handing a finished tile
+     * to MapLibre over 15 runs on a 256 px tile (lib/tile-image.ts):
+     *
+     *   convertToBlob → PNG   median 99 ms, and about half the runs ~1000 ms
+     *   createImageBitmap     median 0.1 ms
+     *
+     * and MapLibre decodes the PNG again at once (its image request calls
+     * arrayBufferToImageBitmap on whatever bytes a protocol returns), so the
+     * encode existed only to be undone. That request takes an ImageBitmap as
+     * it is — `response.data instanceof HTMLImageElement || isImageBitmap(
+     * response.data)` — so every tile drawn here is handed over as a bitmap
+     * when the browser has createImageBitmap, and as PNG bytes only when it
+     * does not (the headless suites stub it out).
+     *
+     * `premultiplyAlpha: 'premultiply'` is what the PNG round trip produced
+     * (raster sources are premultiplied by default), spelled out so both paths
+     * upload the same pixels. */
+    var BITMAP_OPTIONS = { premultiplyAlpha: 'premultiply', colorSpaceConversion: 'none' };
+
+    /* A 2D context for a canvas that exists only to be read back (getImageData,
+     * toBlob, createImageBitmap). On the GPU each of those is a synchronous
+     * round trip to the GPU process, and it waits for whatever the 3D map has
+     * queued there: 0.4 s to 28 s per tile in the headless probe while the map
+     * was drawing (software GL, two cores). On the CPU it is a copy — 6 ms at
+     * worst in the same run. */
+    var READBACK_CONTEXT = { willReadFrequently: true };
+
+    /** The source as an ImageBitmap, or null when this browser cannot make one. */
+    function tileBitmap(source) {
+        if (!source || typeof root.createImageBitmap !== 'function') return Promise.resolve(null);
+        try {
+            return Promise.resolve(root.createImageBitmap(source, BITMAP_OPTIONS))
+                .catch(function () { return null; });
+        } catch (e) { return Promise.resolve(null); }
+    }
+
+    /**
+     * Can these canvas pixels be read back — and so uploaded to a texture?
+     *
+     * A canvas that drew a cross-origin image without CORS is tainted: toBlob()
+     * still encodes it, but an ImageBitmap made from it can never reach a
+     * WebGL texture. Those keep the PNG route.
+     */
+    function exportable(canvas) {
+        try {
+            var ctx = canvas && typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
+            if (!ctx || typeof ctx.getImageData !== 'function') return true;
+            ctx.getImageData(0, 0, 1, 1);
+            return true;
+        } catch (e) { return false; }
+    }
+
     function canvasToBytes(canvas) {
         return new Promise(function (resolve, reject) {
             try {
@@ -1103,6 +1161,13 @@
         });
     }
 
+    /** The rejection for a render MapLibre cancelled (it never draws it). */
+    function abortError() {
+        var error = new Error('tile request aborted');
+        error.name = 'AbortError';
+        return error;
+    }
+
     function dataUrlToBytes(url) {
         var base64 = String(url).split(',')[1] || '';
         var binary = '';
@@ -1123,7 +1188,7 @@
         if (!canvas) return Promise.reject(new Error('cannot rasterise the rendered tile (no canvas)'));
         canvas.width = size;
         canvas.height = size;
-        var ctx = canvas.getContext('2d');
+        var ctx = canvas.getContext('2d', READBACK_CONTEXT);
         try { ctx.drawImage(image, 0, 0, size, size); } catch (e) { return Promise.reject(e); }
         return canvasToBytes(canvas);
     }
@@ -1188,12 +1253,17 @@
             var height = image.naturalHeight || image.height || fallback;
             var canvas = newCanvas(width, height);
             if (!canvas) return Promise.reject(new Error('cannot repaint the tile (no canvas)'));
-            var ctx = canvas.getContext('2d');
+            var ctx = canvas.getContext('2d', READBACK_CONTEXT);
             try { ctx.drawImage(image, 0, 0, width, height); }
             catch (e) { return Promise.reject(e); }
             return canvas;
         }
-        if (source && (source.naturalWidth || source.width)) return Promise.resolve(draw(source));
+        if (source && (source.naturalWidth || source.width)) {
+            /* Never a synchronous throw out of a promise: a caller that only
+             * handles rejections (the disc clip, which then keeps the tile as
+             * it is) must not lose the tile to a canvas that cannot be made. */
+            try { return Promise.resolve(draw(source)); } catch (e) { return Promise.reject(e); }
+        }
         var bytes = source;
         if (bytes && bytes.data !== undefined) bytes = bytes.data;      /* {data: ArrayBuffer} */
         if (!bytes) return Promise.reject(new Error('no tile pixels to repaint'));
@@ -1231,19 +1301,35 @@
             var ctx = canvas.getContext('2d');
             var frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
             blendPixels(frame, blend);
-            ctx.putImageData(frame, 0, 0);
-            return canvasToBytes(canvas);
+            /* The repainted pixels go straight to a bitmap: no putImageData
+             * back into the canvas, no PNG (see tileBitmap). */
+            return tileBitmap(frame).then(function (bitmap) {
+                if (bitmap) return bitmap;
+                ctx.putImageData(frame, 0, 0);
+                return canvasToBytes(canvas);
+            });
         });
     }
 
     /**
      * Render one tile through the Leaflet layer itself.
-     * Resolves with the PNG bytes, exactly as the 2D map would have drawn them.
+     * Resolves with the pixels exactly as the 2D map would have drawn them: an
+     * ImageBitmap when the browser can make one, PNG bytes otherwise (see
+     * tileBitmap).
+     *
+     * `signal` (MapLibre's AbortSignal for this tile) ends a render nobody is
+     * waiting for any more — the user zoomed past this level — and tells the
+     * layer to drop the tile from its own queue (a `tileunload` for it), so a
+     * long queue of derived tiles does not keep workers busy on tiles that
+     * will never be drawn.
      */
-    function renderTile(layer, z, x, y, timeoutMs) {
+    function renderTile(layer, z, x, y, timeoutMs, signal) {
         var Leaflet = L();
         if (!Leaflet || !layer || typeof layer.createTile !== 'function') {
             return Promise.reject(new Error('this layer cannot render its own tiles'));
+        }
+        if (signal && signal.aborted) {
+            return Promise.reject(abortError());
         }
         var size = 256;
         try { if (layer.getTileSize) size = layer.getTileSize().x || 256; } catch (e) { size = 256; }
@@ -1278,20 +1364,57 @@
                 if (settled) return;
                 if (pendingCanvas) { finish(pendingCanvas); return; }
                 settled = true;
+                detach();
                 reject(new Error('the 2D layer did not finish drawing this tile in time'));
             }, timeoutMs || 15000);
+
+            function detach() {
+                root.clearTimeout(timer);
+                if (signal && typeof signal.removeEventListener === 'function') {
+                    signal.removeEventListener('abort', onAbort);
+                }
+            }
+
+            function onAbort() {
+                if (settled) return;
+                settled = true;
+                detach();
+                /* The layer's own bookkeeping: a tile it still has queued or
+                 * is drawing is dropped (js/terrain-tiles.js listens for
+                 * `tileunload` and never starts a cancelled canvas). */
+                try {
+                    if (tile && typeof layer.fire === 'function') layer.fire('tileunload', { tile: tile, coords: coords });
+                } catch (e) { /* the layer has no such bookkeeping */ }
+                reject(abortError());
+            }
 
             function finish(tile) {
                 if (settled) return;
                 settled = true;
-                root.clearTimeout(timer);
+                detach();
                 if (!tile) { reject(new Error('the 2D layer produced no tile')); return; }
                 try {
                     var blend = blendOf(layer);
                     if (blend) { retintTile(tile, size, blend).then(resolve, reject); return; }
-                    if (tile.getContext) { canvasToBytes(tile).then(resolve, reject); return; }
-                    imageToBytes(tile, size).then(resolve, reject);
+                    if (tile.getContext) {
+                        /* A tainted canvas keeps the PNG route: only bytes can
+                         * be handed to a texture then (see exportable). */
+                        (exportable(tile) ? tileBitmap(tile) : Promise.resolve(null)).then(function (bitmap) {
+                            return bitmap || canvasToBytes(tile);
+                        }).then(resolve, reject);
+                        return;
+                    }
+                    /* An <img> tile: a bitmap straight from the element when it
+                     * is same-origin or CORS-approved, the canvas round trip
+                     * when it is not. */
+                    tileBitmap(tile).then(function (bitmap) {
+                        return bitmap || imageToBytes(tile, size);
+                    }).then(resolve, reject);
                 } catch (e) { reject(e); }
+            }
+
+            if (signal && typeof signal.addEventListener === 'function') {
+                signal.addEventListener('abort', onAbort);
             }
 
             var tile = null;
@@ -1302,7 +1425,7 @@
             try {
                 tile = layer.createTile.call(shim, coords, function (error) {
                     if (error) {
-                        if (!settled) { settled = true; root.clearTimeout(timer); reject(error); }
+                        if (!settled) { settled = true; detach(); reject(error); }
                         return;
                     }
                     doneCalled = true;
@@ -1310,7 +1433,7 @@
                 });
             } catch (e) {
                 settled = true;
-                root.clearTimeout(timer);
+                detach();
                 reject(e);
                 return;
             }
@@ -2056,7 +2179,7 @@
         var px = Math.max(1, Math.round(Number(size) || 256));
         var canvas = newCanvas(px, px);
         if (!canvas) return Promise.reject(new Error('cannot compose the shifted tile (no canvas)'));
-        var ctx = canvas.getContext('2d');
+        var ctx = canvas.getContext('2d', READBACK_CONTEXT);
         if (!ctx) return Promise.reject(new Error('cannot compose the shifted tile (no 2d context)'));
         try { ctx.clearRect(0, 0, px, px); } catch (e) { /* a fresh canvas is already clear */ }
         var list = (parts || []).slice();
@@ -2149,6 +2272,8 @@
         errors: function () { return Object.assign({}, failures); },
         renderTile: renderTile,
         retintTile: retintTile,
+        /* Exposed for the suite: a finished tile as MapLibre wants it. */
+        tileBitmap: tileBitmap,
         blendPixels: blendPixels,
         invalidate: invalidate,
         blendOf: blendOf,
