@@ -146,6 +146,13 @@
         pendingImages: {},
         supported: {},                   /* resolved host policy cache           */
         lastSync: 0,
+        /* Passes of syncLayers() that ran to the end: the Animation tool waits
+         * for the next one after it changes what the 2D map shows (the
+         * satellite period), so a frame is not captured on the old tiles. */
+        syncCount: 0,
+        /* The Animation tool holds the camera's target height while it flies
+         * between keyframes: the idle settle below must not re-anchor it. */
+        cameraHold: false,
         syncTimer: null,
         healthTimers: [],
         pollTimer: null,
@@ -4417,6 +4424,7 @@
             refreshFocusRow();
         } catch (e) { ok = false; pushError('sync finish: ' + String((e && e.message) || e)); }
         state.lastSync = Date.now();
+        state.syncCount++;
         return ok;
     }
 
@@ -5294,7 +5302,7 @@
     var ELEVATION_SETTLE_EPSILON_M = 1;
 
     function settleCameraElevation() {
-        if (!map || !state.open) return;
+        if (!map || !state.open || state.cameraHold) return;
         if (typeof map.getTerrain !== 'function' || !map.getTerrain()) return;
         if (typeof map.getCenterClampedToGround !== 'function' ||
             typeof map.setCenterClampedToGround !== 'function' ||
@@ -5630,6 +5638,9 @@
         isOpen: function () { return state.open; },
         getMap: function () { return map; },
         getEngine: function () { return state.engine; },
+        getSyncCount: function () { return state.syncCount; },
+        /* true while a keyframe flight owns the camera height (js/tools-animation.js). */
+        setCameraHold: function (on) { state.cameraHold = !!on; },
         syncLayers: syncLayers,
         /* Live GL lighting (js/map3d-live-lighting.js), driven by
          * js/visualization-modes.js. */

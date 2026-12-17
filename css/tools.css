@@ -1,0 +1,323 @@
+/* ==========================================================================
+ * DetectLab Tools — the four folds of the terrain sheet (js/tools.js):
+ * Drawing, Elevation Picker, Sun Shadow Calculator, Animation.
+ *
+ * Inside the sheet the rules are scoped to #terrainSheet .ts-tools so they
+ * win over the sheet's own button / input / summary rules. The pins, the
+ * docked profile chart and the toast live on the map, outside the sheet.
+ * ========================================================================== */
+
+/* ── shared ──────────────────────────────────────────────────────────── */
+#terrainSheet .ts-tools [hidden] { display: none; }
+#terrainSheet .ts-tools > summary span { margin-right: auto; }
+#terrainSheet .ts-tools .tl-body { padding: 0 0 8px; }
+#terrainSheet .ts-tools .tl-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 38px;
+}
+#terrainSheet .ts-tools .tl-row-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 6px 0; }
+#terrainSheet .ts-tools .tl-row-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 4px 0; }
+#terrainSheet .ts-tools .tl-row-export { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(58px, 0.6fr) minmax(0, 1.5fr); gap: 6px; margin: 4px 0; }
+#terrainSheet .ts-tools .tl-grow { flex: 1; min-width: 0; }
+#terrainSheet .ts-tools .tl-setting {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 6px 0; min-height: 34px;
+}
+#terrainSheet .ts-tools .tl-setting > .tl-label { flex: 1 1 40%; min-width: 0; }
+#terrainSheet .ts-tools .tl-setting > output { color: #606060; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#terrainSheet .ts-tools .tl-setting > input[type=range] { flex: 1 0 100%; width: 100%; margin: 0; cursor: pointer; }
+#terrainSheet .ts-tools .tl-setting > select,
+#terrainSheet .ts-tools .tl-setting > input[type=number] {
+    flex: 0 1 60%; min-width: 0; max-width: 60%; border: 1px solid #ddd; border-radius: 6px; padding: 6px;
+    font: inherit; background: white; color: #181818;
+}
+#terrainSheet .ts-tools .tl-setting > input[type=number] { flex-basis: 85px; text-align: right; }
+#terrainSheet .ts-tools .tl-setting > .tl-seg,
+#terrainSheet .ts-tools .tl-setting > .tl-swatch { margin-left: auto; }
+#terrainSheet .ts-tools .tl-label { font-size: 13px; font-weight: 500; }
+#terrainSheet .ts-tools .tl-seg { display: inline-flex; flex: none; gap: 2px; padding: 2px; background: #f1f1f2; border-radius: 8px; }
+#terrainSheet .ts-tools .tl-seg button { min-width: 30px; min-height: 28px; padding: 0 9px; font-size: 12px; font-weight: 500; color: #515155; border-radius: 6px; }
+#terrainSheet .ts-tools .tl-seg button[aria-pressed=true] { color: #131313; background: white; box-shadow: 0 1px 4px #0002; }
+#terrainSheet .ts-tools .tl-hint { margin: 4px 0 6px; font-size: 12px; line-height: 1.4; color: #606060; overflow-wrap: anywhere; }
+#terrainSheet .ts-tools .tl-note {
+    margin: 4px 0 6px; padding: 6px 8px; font-size: 12px; line-height: 1.4; color: #515155;
+    background: #f5f5f6; border-radius: 6px; overflow-wrap: anywhere;
+}
+#terrainSheet .ts-tools .tl-note.is-error { color: #a32b18; background: #fdecea; }
+#terrainSheet .ts-tools .tl-note:empty { display: none; }
+#terrainSheet .ts-tools .tl-unit { color: #606060; font-size: 12px; }
+#terrainSheet .ts-tools .tl-result { margin-top: 6px; }
+#terrainSheet .ts-tools [role=status] { color: #515155; }
+
+/* A switch: the checkbox is there for the keyboard and the screen reader,
+   the <i> after it is what is seen. */
+#terrainSheet .ts-tools .tl-switch {
+    position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 36px;
+    font-size: 13px; cursor: pointer;
+}
+#terrainSheet .ts-tools .tl-switch input {
+    position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none;
+}
+#terrainSheet .ts-tools .tl-switch i {
+    position: relative; flex: none; width: 34px; height: 20px; border-radius: 10px; background: #d5d5d8;
+    transition: background .15s;
+}
+#terrainSheet .ts-tools .tl-switch i::after {
+    content: ''; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%;
+    background: white; box-shadow: 0 1px 3px #0003; transition: transform .15s;
+}
+#terrainSheet .ts-tools .tl-switch input:checked + i { background: #181818; }
+#terrainSheet .ts-tools .tl-switch input:checked + i::after { transform: translateX(14px); }
+#terrainSheet .ts-tools .tl-switch input:focus-visible + i { outline: 2px solid #181818; outline-offset: 2px; }
+#terrainSheet .ts-tools .tl-switch input:disabled + i { opacity: .5; }
+#terrainSheet .ts-tools .tl-switch:has(input:disabled) { cursor: default; color: #999; }
+/* Complete | Smooth: the side that is on is the dark one. */
+#terrainSheet .ts-tools .tl-switch:has(input:checked) > span:first-child { color: #8a8a8e; }
+#terrainSheet .ts-tools .tl-switch:has(input:not(:checked)) > span:last-child { color: #8a8a8e; }
+
+#terrainSheet .ts-tools .tl-btn {
+    flex: 1; min-width: 0; min-height: 36px; padding: 0 10px; border: 1px solid #ddd; border-radius: 8px;
+    background: white; color: #131313; font-size: 13px; font-weight: 500;
+}
+#terrainSheet .ts-tools .tl-btn:hover, #terrainSheet .ts-tools .tl-btn:active { background: #f7f7f8; }
+#terrainSheet .ts-tools .tl-btn.is-set { background: #f1f1f2; }
+#terrainSheet .ts-tools .tl-btn.is-on,
+#terrainSheet .ts-tools .tl-btn[aria-pressed=true] { background: #181818; border-color: #181818; color: white; box-shadow: none; }
+#terrainSheet .ts-tools .tl-btn:disabled { background: #fafafa; color: #a8a8ac; border-color: #e5e5e5; }
+#terrainSheet .ts-tools .tl-btn-wide { width: 100%; margin-top: 6px; }
+#terrainSheet .ts-tools .tl-text {
+    min-height: 30px; padding: 0 6px; color: #515155; font-size: 12px; background: none;
+    text-decoration: underline; text-underline-offset: 2px;
+}
+#terrainSheet .ts-tools .tl-text:disabled { color: #b5b5b9; text-decoration: none; }
+#terrainSheet .ts-tools .tl-icon {
+    flex: none; min-width: 30px; min-height: 30px; padding: 0; color: #515155; background: white;
+    border: 1px solid #ddd; border-radius: 6px;
+}
+#terrainSheet .ts-tools .tl-icon svg { width: 15px; height: 15px; }
+#terrainSheet .ts-tools .tl-icon[aria-pressed=true] { color: white; background: #181818; border-color: #181818; box-shadow: none; }
+#terrainSheet .ts-tools .tl-group {
+    padding: 12px 0 4px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: #515155;
+}
+#terrainSheet .ts-tools .tl-group-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#terrainSheet .ts-tools .tl-group-head > .tl-group { flex: 1; min-width: 0; padding-bottom: 0; }
+#terrainSheet .ts-tools .tl-spin { display: inline-flex; flex: none; color: #515155; }
+#terrainSheet .ts-tools .tl-spin svg { animation: tl-spin 1s linear infinite; }
+@keyframes tl-spin { to { transform: rotate(360deg); } }
+#terrainSheet .ts-tools .tl-input,
+#terrainSheet .ts-tools .tl-select {
+    width: 100%; min-width: 0; height: 34px; box-sizing: border-box; border: 1px solid #ddd; border-radius: 6px;
+    padding: 0 8px; font: inherit; font-size: 13px; background: white; color: #181818;
+}
+#terrainSheet .ts-tools .tl-input:disabled,
+#terrainSheet .ts-tools .tl-select:disabled { color: #a8a8ac; background: #fafafa; }
+#terrainSheet .ts-tools .tl-input-narrow { width: 64px; text-align: right; }
+#terrainSheet .ts-tools .tl-input-unit { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+#terrainSheet .ts-tools .tl-field { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+#terrainSheet .ts-tools .tl-field > .tl-label { font-size: 12px; color: #515155; }
+#terrainSheet .ts-tools .tl-narrow { flex: 0 0 70px; }
+#terrainSheet .ts-tools .tl-swatch {
+    flex: none; width: 26px; height: 26px; padding: 0; border: 1px solid #ddd; border-radius: 6px;
+    background: white; cursor: pointer;
+}
+#terrainSheet .ts-tools .tl-swatch::-webkit-color-swatch-wrapper { padding: 2px; }
+#terrainSheet .ts-tools .tl-swatch::-webkit-color-swatch { border: 0; border-radius: 4px; }
+#terrainSheet .ts-tools .tl-swatch::-moz-color-swatch { border: 0; border-radius: 4px; }
+#terrainSheet .ts-tools .tl-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer; }
+#terrainSheet .ts-tools .tl-check input { width: 17px; height: 17px; margin: 0; flex: none; cursor: pointer; }
+#terrainSheet .ts-tools .tl-sub { margin: 6px 0; border: 1px solid #e5e5e5; border-radius: 8px; }
+#terrainSheet .ts-tools .tl-sub > summary { min-height: 42px; padding: 0 8px; gap: 8px; font-size: 14px; }
+#terrainSheet .ts-tools .tl-sub-body { padding: 0 8px 8px; }
+
+/* A result table: label on the left, value on the right. */
+#terrainSheet .ts-tools .tl-trow {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-height: 26px;
+    padding: 1px 0; font-size: 13px; border-top: 1px solid #f0f0f1;
+}
+#terrainSheet .ts-tools .tl-trow > span:first-child { color: #515155; min-width: 0; }
+#terrainSheet .ts-tools .tl-trow.is-strong .tl-tval { font-weight: 600; }
+#terrainSheet .ts-tools .tl-tval { text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+#terrainSheet .ts-tools .tl-dot {
+    display: inline-block; flex: none; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px;
+    border-radius: 50%; border: 2px solid #fff; background: #ef4444; box-shadow: 0 0 0 1px #0003;
+}
+#terrainSheet .ts-tools .tl-dot.is-hollow { background: #fff; border-color: #ef4444; }
+
+/* ── Drawing ─────────────────────────────────────────────────────────── */
+#terrainSheet .ts-tools .tl-modes { display: flex; gap: 4px; margin: 4px 0 6px; }
+#terrainSheet .ts-tools .tl-modes button {
+    flex: 1; min-width: 0; min-height: 38px; padding: 0; border: 1px solid #ddd; border-radius: 8px; background: white; color: #515155;
+}
+#terrainSheet .ts-tools .tl-modes button svg { width: 18px; height: 18px; }
+#terrainSheet .ts-tools .tl-modes button[aria-pressed=true] { background: #181818; border-color: #181818; color: white; box-shadow: none; }
+#terrainSheet .ts-tools .tl-modes button:disabled { background: #fafafa; color: #b5b5b9; border-color: #e5e5e5; }
+#terrainSheet .ts-tools .tl-status { margin: 2px 0 4px; font-size: 12px; color: #515155; overflow-wrap: anywhere; }
+#terrainSheet .ts-tools .tl-status:empty { display: none; }
+#terrainSheet .ts-tools .tl-status[data-tone=error] { color: #a32b18; }
+#terrainSheet .ts-tools .tl-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px;
+    font-size: 13px; font-weight: 600;
+}
+#terrainSheet .ts-tools .tl-head-actions { display: inline-flex; gap: 4px; }
+#terrainSheet .ts-tools .tl-layers { display: grid; gap: 4px; margin: 4px 0 8px; }
+#terrainSheet .ts-tools .tl-layer {
+    display: flex; align-items: center; gap: 6px; min-height: 38px; padding: 2px 4px;
+    border: 1px solid #e5e5e5; border-radius: 8px; background: white;
+}
+#terrainSheet .ts-tools .tl-layer.is-active { border-color: #181818; box-shadow: inset 0 0 0 1px #181818; }
+#terrainSheet .ts-tools .tl-layer-name {
+    flex: 1; min-width: 0; min-height: 30px; padding: 0 4px; justify-content: flex-start; text-align: left;
+    font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#terrainSheet .ts-tools input.tl-layer-name {
+    border: 1px solid #ddd; border-radius: 6px; font: inherit; background: white; color: #181818;
+}
+#terrainSheet .ts-tools .tl-count { min-width: 20px; text-align: center; font-size: 12px; color: #606060; font-variant-numeric: tabular-nums; }
+#terrainSheet .ts-tools .tl-width { flex: 0 1 64px; width: 64px; min-width: 44px; margin: 0; }
+#terrainSheet .ts-tools .tl-iterator { margin: 6px 0; padding: 2px 8px 8px; border: 1px solid #e5e5e5; border-radius: 8px; background: #fafafa; }
+#terrainSheet .ts-tools .tl-iter-nav { justify-content: flex-start; gap: 6px; }
+#terrainSheet .ts-tools .tl-iter-pos { display: inline-flex; align-items: center; gap: 6px; flex: 1; min-width: 0; font-size: 12px; color: #606060; }
+#terrainSheet .ts-tools .tl-iter-pos input {
+    width: 56px; height: 30px; box-sizing: border-box; border: 1px solid #ddd; border-radius: 6px; padding: 0 6px;
+    font: inherit; text-align: right; background: white; color: #181818;
+}
+#terrainSheet .ts-tools .tl-count-line { font-size: 12px; color: #606060; }
+#terrainSheet .ts-tools .tl-io { gap: 8px; margin: 6px 0; }
+#terrainSheet .ts-tools .tl-split { position: relative; display: flex; flex: 1; min-width: 0; }
+#terrainSheet .ts-tools .tl-split-main {
+    flex: 1; min-width: 0; min-height: 38px; padding: 0 10px; border: 1px solid #ddd; border-radius: 8px 0 0 8px;
+    background: white; font-size: 13px;
+}
+#terrainSheet .ts-tools .tl-split-arrow {
+    min-width: 34px; min-height: 38px; padding: 0; border: 1px solid #ddd; border-left: 0; border-radius: 0 8px 8px 0; background: white;
+}
+#terrainSheet .ts-tools .tl-menu {
+    position: absolute; left: 0; top: calc(100% + 4px); z-index: 5; display: grid; min-width: max-content; padding: 4px;
+    background: white; border-radius: 10px; box-shadow: 0 4px 18px #0003, 0 0 0 1px #0000000f;
+}
+#terrainSheet .ts-tools .tl-menu button { justify-content: flex-start; min-height: 34px; padding: 0 10px; font-size: 13px; }
+#terrainSheet .ts-tools .tl-url { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; align-items: center; margin: 6px 0; }
+#terrainSheet .ts-tools .tl-url input[type=url] {
+    min-width: 0; height: 34px; box-sizing: border-box; border: 1px solid #ddd; border-radius: 6px; padding: 0 8px;
+    font: inherit; background: white; color: #181818;
+}
+#terrainSheet .ts-tools .tl-url button { min-height: 34px; padding: 0 12px; border: 1px solid #ddd; border-radius: 8px; background: white; font-size: 13px; }
+
+/* ── Elevation Picker ────────────────────────────────────────────────── */
+#terrainSheet .ts-tools .tl-table { margin: 4px 0; }
+#terrainSheet .ts-tools .tl-thead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 4px 0 2px; }
+#terrainSheet .ts-tools .tl-cap { font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: #515155; }
+#terrainSheet .ts-tools .tl-big { font-size: 26px; font-weight: 650; letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
+#terrainSheet .ts-tools .tl-big.is-empty { color: #a8a8ac; }
+#terrainSheet .ts-tools .tl-more { margin: 4px 0; }
+#terrainSheet .ts-tools .tl-more > summary { min-height: 32px; font-size: 13px; font-weight: 500; }
+#terrainSheet .ts-tools .tl-points { display: grid; gap: 2px; margin: 4px 0; }
+#terrainSheet .ts-tools .tl-point {
+    display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 6px; align-items: center;
+    min-height: 28px; font-size: 13px;
+}
+#terrainSheet .ts-tools .tl-coords {
+    color: #606060; font-size: 12px; font-variant-numeric: tabular-nums;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#terrainSheet .ts-tools .tl-metrics { margin: 2px 0 6px; }
+#terrainSheet .ts-tools .tl-chart-bar { display: flex; justify-content: flex-end; min-height: 28px; }
+#terrainSheet .ts-tools .tl-chart-slot { margin: 2px 0 6px; }
+#terrainSheet .ts-tools .tl-chart { position: relative; height: 150px; border-radius: 8px; background: #fafafa; overflow: hidden; }
+#terrainSheet .ts-tools .tl-chart-svg,
+.tl-dock .tl-chart-svg {
+    display: block; width: 100%; height: 150px; color: #131313; cursor: crosshair;
+    user-select: none; -webkit-user-select: none;
+}
+#terrainSheet .ts-tools .tl-legend { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 4px 0; font-size: 11px; color: #515155; }
+#terrainSheet .ts-tools .tl-legend-item { display: inline-flex; align-items: center; gap: 4px; }
+#terrainSheet .ts-tools .tl-legend-item i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+
+/* ── Sun Shadow Calculator: the light on a dome seen from above ──────── */
+#terrainSheet .ts-tools .tl-pad {
+    position: relative; width: min(100%, 200px); aspect-ratio: 1; margin: 8px auto 4px; border-radius: 50%;
+    touch-action: none; cursor: crosshair; color: #131313;
+}
+#terrainSheet .ts-tools .tl-pad svg { display: block; width: 100%; height: 100%; overflow: visible; }
+#terrainSheet .ts-tools .tl-pad-ring { fill: #f5f5f6; stroke: #d5d5d8; }
+#terrainSheet .ts-tools .tl-pad-hatch { color: #8a8a8e; }
+#terrainSheet .ts-tools .tl-pad-lens { fill: #ffffffb3; stroke: #c9c9ce; }
+#terrainSheet .ts-tools .tl-pad-labels text { font-size: 11px; fill: #606060; }
+#terrainSheet .ts-tools .tl-pad-ray { stroke: #131313; stroke-width: 1.5; stroke-linecap: round; }
+#terrainSheet .ts-tools .tl-pad-pill { fill: white; stroke: #131313; stroke-width: 2; }
+#terrainSheet .ts-tools .tl-pad-pill.is-unreachable { fill: #d5d5d8; stroke-dasharray: 2 2; }
+#terrainSheet .ts-tools .tl-pad:focus-visible { outline: 2px solid #181818; outline-offset: 4px; }
+
+/* ── Animation ───────────────────────────────────────────────────────── */
+#terrainSheet .ts-tools .tl-need3d { margin: 6px 0; padding: 8px; background: #f5f5f6; border-radius: 8px; }
+#terrainSheet .ts-tools .tl-need3d .tl-btn { width: 100%; }
+#terrainSheet .ts-tools .tl-poses {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; font-size: 12px; color: #606060;
+    font-variant-numeric: tabular-nums;
+}
+#terrainSheet .ts-tools .tl-poses:empty { display: none; }
+#terrainSheet .ts-tools .tl-poses > span:last-child { text-align: right; }
+#terrainSheet .ts-tools .tl-timeline { display: flex; align-items: center; gap: 8px; min-height: 34px; }
+#terrainSheet .ts-tools .tl-timeline > span { flex: none; width: 40px; font-size: 12px; color: #606060; font-variant-numeric: tabular-nums; }
+#terrainSheet .ts-tools .tl-timeline > span:last-child { text-align: right; }
+#terrainSheet .ts-tools .tl-timeline > input { flex: 1; min-width: 0; margin: 0; }
+#terrainSheet .ts-tools .tl-bar { flex: none; width: 64px; height: 6px; border-radius: 3px; background: #e5e5e5; overflow: hidden; }
+#terrainSheet .ts-tools .tl-bar > i { display: block; height: 100%; background: #181818; }
+#terrainSheet .ts-tools .tl-bar-text {
+    flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+#terrainSheet .ts-tools .tl-videos { margin-top: 8px; }
+#terrainSheet .ts-tools .tl-video {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; align-items: center; padding: 6px 0;
+    border-top: 1px solid #f0f0f1;
+}
+#terrainSheet .ts-tools .tl-video-name {
+    display: block; min-width: 0; min-height: 28px; padding: 0; font-size: 13px; font-weight: 500; text-align: left;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#terrainSheet .ts-tools .tl-video-meta { grid-column: 1; font-size: 11px; color: #606060; font-variant-numeric: tabular-nums; }
+#terrainSheet .ts-tools .tl-video .tl-head-actions { grid-column: 2; grid-row: 1 / span 2; }
+#terrainSheet .ts-tools .tl-video-rename { height: 28px; }
+
+/* ── on the map ──────────────────────────────────────────────────────── */
+/* A pin is a zero-size box on the point: the dot is centred on it, the label
+   hangs to the right (or to the left near the right edge). It never takes a
+   click: the click tools pick points through it. */
+.tl-pin { position: relative; width: 0; height: 0; pointer-events: none !important; }
+.tl-pin-icon { background: none; border: 0; }
+.tl-pin-dot {
+    position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%;
+    border: 2px solid #fff; box-shadow: 0 1px 4px #0006;
+}
+.tl-pin-label {
+    position: absolute; left: 12px; top: -11px; white-space: nowrap; padding: 2px 6px; border-radius: 6px;
+    background: #fffffff0; color: #131313; font: 600 12px/16px system-ui, sans-serif; box-shadow: 0 1px 4px #0003;
+}
+.tl-pin-left .tl-pin-label { left: auto; right: 12px; }
+
+/* The profile chart docked on the map (Elevation Picker → Dock). */
+.tl-dock {
+    position: absolute; left: 12px; bottom: 88px; z-index: 10050; width: min(420px, calc(100% - 24px)); box-sizing: border-box;
+    padding: 8px; background: #fffffffa; border-radius: 12px; box-shadow: 0 4px 18px #0003, 0 0 0 1px #0000000f;
+}
+.tl-dock[hidden] { display: none; }
+.tl-dock .tl-chart { position: relative; height: 150px; border-radius: 8px; background: #fafafa; overflow: hidden; }
+
+/* A crosshair while a shape is being drawn. */
+.tl-drawing-active, .tl-drawing-active.leaflet-grab, .tl-drawing-active .leaflet-grab,
+.tl-drawing-active .maplibregl-canvas-container.maplibregl-interactive,
+.tl-drawing-active .maplibregl-canvas { cursor: crosshair !important; }
+
+/* A short message at the bottom of the screen. */
+.tl-toast {
+    position: fixed; left: 50%; bottom: 96px; z-index: 10300; max-width: min(440px, calc(100% - 32px)); box-sizing: border-box;
+    padding: 10px 14px; border-radius: 10px; background: #181818; color: white; font: 500 13px/1.4 system-ui, sans-serif;
+    box-shadow: 0 4px 18px #0004; opacity: 0; transform: translate(-50%, 8px); pointer-events: none;
+    transition: opacity .18s, transform .18s; overflow-wrap: anywhere;
+}
+.tl-toast.is-on { opacity: 1; transform: translate(-50%, 0); }
+.tl-toast[data-tone=error] { background: #a32b18; }
+
+@media (prefers-reduced-motion: reduce) {
+    #terrainSheet .ts-tools .tl-switch i, #terrainSheet .ts-tools .tl-switch i::after, .tl-toast { transition: none; }
+    #terrainSheet .ts-tools .tl-spin svg { animation: none; }
+}

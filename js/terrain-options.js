@@ -3014,6 +3014,14 @@ window.buildTerrainOptions = function (rows, panels, refresh, openLayers) {
         update,
         translate,
         light,
+        /* The tools (Sun Shadow Calculator, Animation) drive the same light
+         * the pad above drives, and follow it when it is turned elsewhere. */
+        setLight,
+        sunToLight,
+        /* The light as it stands (azimuth / altitude written by hand, the way
+         * a keyframe flight interpolates it), applied without back-solving. */
+        applyLight,
+        onSync,
         resolveRamps,
         setAdvanced(id, value) {
             advanced[id] = value;

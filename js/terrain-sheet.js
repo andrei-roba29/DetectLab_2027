@@ -32,7 +32,11 @@
         view: ['2D map view', 'Vizualizare hartă 2D'], save: ['Export view', 'Exportă vizualizarea'],
         load: ['Import view', 'Importă vizualizarea'],
         bad: ['Choose a DetectLab view for the current country.', 'Alege o vizualizare DetectLab pentru țara curentă.'],
-        premium: ['3D requires Premium.', 'Modul 3D necesită Premium.']
+        premium: ['3D requires Premium.', 'Modul 3D necesită Premium.'],
+        toolDrawing: ['Drawing', 'Desenare'],
+        toolElevation: ['Elevation Picker', 'Selector de elevație'],
+        toolSun: ['Sun Shadow Calculator', 'Calculator de umbre solare'],
+        toolAnimation: ['Animation', 'Animație']
     };
     const text = key => labels[key][window._currentLang?.() === 'ro' ? 1 : 0];
     sheet.innerHTML = `
@@ -65,6 +69,12 @@
                 <input type="file" accept=".json,application/json" hidden>
                 <div role="status"></div>
             </details>
+            <!-- Tools (js/tools.js): the folds fill themselves in when one is
+                 first opened. Order as in terrain-viewer's Tools group. -->
+            <details class="ts-tools" id="tsToolsDrawing"><summary data-label="toolDrawing"></summary></details>
+            <details class="ts-tools" id="tsToolsElevation"><summary data-label="toolElevation"></summary></details>
+            <details class="ts-tools" id="tsToolsSun"><summary data-label="toolSun"></summary></details>
+            <details class="ts-tools" id="tsToolsAnimation"><summary data-label="toolAnimation"></summary></details>
         </div>`;
     const find = selector => sheet.querySelector(selector);
     const action = name => find(`[data-action="${name}"]`);
@@ -80,6 +90,9 @@
     /* Sources: Terrain, Basemaps and Overlays, Sources Coverage. */
     // An installed shell can hold the new sheet before the section's own file.
     const sources = window.initTerrainSources ? window.initTerrainSources(find('.ts-sources')) : { sync() {}, translate() {} };
+    /* Tools: Drawing, Elevation Picker, Sun Shadow Calculator, Animation. Their
+     * files load when one of the folds is first opened. */
+    const tools = window.initDetectLabTools ? window.initDetectLabTools(body) : { sync() {}, translate() {} };
     const height = find('#tsHeight');
     const file = find('.ts-flat [type=file]');
     const status = find('.ts-flat [role=status]');
@@ -117,6 +130,7 @@
         modes.sync();
         exports.sync();
         sources.sync();
+        tools.sync();
         syncFold();
     }
     function expand(open) {
@@ -133,6 +147,7 @@
         modes.translate();
         exports.translate();
         sources.translate();
+        tools.translate();
         sheet.setAttribute('aria-label', 'DetectLab · ' + text('settings'));
         sheet.querySelectorAll('[data-label]').forEach(el => el.textContent = text(el.dataset.label));
         ['switch','layers','guide','settings','globe','reset','home'].forEach(key => nameButton(key));
