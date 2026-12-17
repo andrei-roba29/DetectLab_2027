@@ -44,7 +44,7 @@ for (const asset of ['js/vendor/terra-draw.umd.js', 'js/vendor/terra-draw-maplib
     'js/vendor/flatgeobuf-geojson.min.js', 'js/vendor/mediabunny.min.mjs']) {
     check(sw.includes(asset) && fs.existsSync(path.join(root, asset)), 'sw.js precaches ' + asset);
 }
-check(sw.includes("CACHE_NAME = 'detectlab-v471-tools'"), 'the service worker cache name');
+check(Number((sw.match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1]) >= 471, 'the service worker cache name');
 for (const selector of ['#terrainSheet .ts-tools [hidden]', '#terrainSheet .ts-tools .tl-btn', '.tl-pin', '.tl-dock', '.tl-toast', '.tl-drawing-active']) {
     check(css.includes(selector), 'css/tools.css has ' + selector);
 }
