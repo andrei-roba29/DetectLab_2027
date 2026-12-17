@@ -1105,7 +1105,14 @@
 //   3D map: js/visualization-modes.js (v8) listens for detectlab:3d-ready where
 //   the viewer announces it (window, not document). Installed PWAs must
 //   refetch it.
-const CACHE_NAME = 'detectlab-v469-3d-lighting';
+// v470: the 3D view renders the way Iconem's terrain-viewer does: a finished
+//   tile is handed to MapLibre as a bitmap instead of PNG bytes, tile canvases
+//   stay on the CPU (no readback through the GPU process while the map draws),
+//   finished tiles are kept, and the camera height is settled on idle.
+//   js/map3d-mirror.js and js/map3d-terrain.js changed, js/terrain-tiles.js
+//   (v9) fetches its elevation tiles, js/terrain-kernels.js (v5) hands over CPU
+//   bitmaps. Installed PWAs must refetch them.
+const CACHE_NAME = 'detectlab-v470-bitmap-tiles';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1484,6 +1491,9 @@ const PRECACHE_URLS = [
   'js/terrain-options.js?v=5', 'js/terrain-tiles.js?v=7', 'js/visualization-modes.js?v=6', 'js/terrain-sources-ui.js?v=2', 'js/terrain-sheet.js?v=6', 'css/terrain-sheet.css?v=6',
   'js/terrain-options.js?v=6', 'js/terrain-tiles.js?v=8', 'js/visualization-modes.js?v=7', 'js/map3d-mirror.js?v=20261216-live-light',
   'js/visualization-modes.js?v=8',
+  // v470: bitmaps instead of PNG, CPU tile canvases, a cache of finished tiles.
+  'js/map3d-mirror.js?v=20261216-bitmap-tiles', 'js/map3d-terrain.js?v=20261216-bitmap-tiles',
+  'js/terrain-kernels.js?v=5', 'js/terrain-tiles.js?v=9',
   'js/map-window-dock.js?v=20261101-robust-train',
   'js/rvt-panel.js?v=20261101-settings-opacity',
   'js/rvt-panel.js?v=20261101-desktop-3d-hint',

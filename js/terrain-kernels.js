@@ -684,7 +684,14 @@
         self.onmessage = ({ data }) => {
             try {
                 const canvas = new OffscreenCanvas(N, N);
-                render(canvas.getContext('2d'), data);
+                /* A CPU canvas, so the bitmap handed on is CPU pixels. An
+                 * ordinary OffscreenCanvas is GPU-backed when the browser can
+                 * accelerate it, and the page then has to pull the bitmap back
+                 * from the GPU process to put it on a tile (a synchronous
+                 * round trip that waits for the map's own rendering): measured
+                 * here at 1,027 ms for the first tile of a layer, against 0 ms
+                 * with this option. */
+                render(canvas.getContext('2d', { willReadFrequently: true }), data);
                 const bitmap = canvas.transferToImageBitmap();
                 self.postMessage({ bitmap }, [bitmap]);
             } catch (error) {

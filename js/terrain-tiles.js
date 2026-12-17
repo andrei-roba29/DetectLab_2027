@@ -118,7 +118,8 @@
     }
     window.terrainRasterSources = sources;
     const textures = new Map();
-    async function imagePixels(url, n) {
+    /** One image through an <img> element — the fallback for imagePixels(). */
+    async function elementImage(url) {
         const img = new Image();
         img.crossOrigin = 'anonymous';
         img.src = url;
@@ -136,12 +137,73 @@
         } finally {
             clearTimeout(timer);
         }
+        return img;
+    }
+    /** One image as a decoded bitmap, fetched the way the 3D map fetches its
+     *  own tiles. */
+    async function fetchBitmap(url) {
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        let timer;
+        try {
+            const res = await Promise.race([
+                fetch(url, controller ? { signal: controller.signal } : undefined),
+                new Promise((_, reject) => {
+                    timer = setTimeout(() => {
+                        if (controller) controller.abort();
+                        reject(Error('Tile timeout'));
+                    }, 12000);
+                })
+            ]);
+            if (!res.ok) throw Error('Missing elevation tile');
+            /* No premultiplication and no colour conversion: these are data
+             * tiles, and a DEM packs its heights into the RGB of pixels that
+             * may be transparent. */
+            return await createImageBitmap(await res.blob(), {
+                premultiplyAlpha: 'none',
+                colorSpaceConversion: 'none'
+            });
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+    /** One image as n×n RGBA pixels. */
+    async function imagePixels(url, n) {
+        /* fetch + createImageBitmap, like every tile of the 3D view (Iconem's
+         * terrain-viewer decodes each tile from a fetch and hands the map a
+         * bitmap). An <img> that is not in the document is requested at the
+         * lowest priority the browser has, so under load — a zoom asking for a
+         * hundred tiles at once — the elevation tiles of an overlay queued up
+         * behind all of them, and in 3D the mirrored tiles gave up after 12 s
+         * (“Tile timeout”, a hole in the layer). fetch() is scheduled with the
+         * map's own tiles and decodes off the main thread. */
+        let bitmap = null;
+        if (typeof fetch === 'function' && typeof createImageBitmap === 'function') {
+            try {
+                bitmap = await fetchBitmap(url);
+            } catch (error) {
+                /* A 404 (sparse coverage) or a timeout is an answer: asking
+                 * again through an element would only wait twice. Anything
+                 * else (a connect-src policy, an offline browser) is retried
+                 * the old way. */
+                if (/^Missing|^Tile timeout/.test(String(error && error.message))) throw error;
+            }
+        }
         const canvas = document.createElement('canvas');
         canvas.width = canvas.height = n;
-        const ctx = canvas.getContext('2d');
+        /* This canvas exists to be read back once. Without willReadFrequently
+         * the browser keeps it on the GPU and getImageData() waits for every
+         * WebGL command the page has issued — in 3D that is the whole map
+         * frame, so decoding one elevation tile could stall the main thread
+         * for as long as a frame takes to draw. A CPU canvas is a memcpy. */
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(img, 0, 0, n, n);
-        return ctx.getImageData(0, 0, n, n).data;
+        try {
+            if (bitmap) ctx.drawImage(bitmap, 0, 0, n, n);
+            else ctx.drawImage(await elementImage(url), 0, 0, n, n);
+            return ctx.getImageData(0, 0, n, n).data;
+        } finally {
+            if (bitmap) bitmap.close();
+        }
     }
     function matcap(id) {
         const path =
@@ -497,7 +559,7 @@
     async function draw(slot, ctx, job) {
         if (!fallback) {
             try {
-                const worker = (slot.worker ||= new Worker('js/terrain-kernels.js?v=4'));
+                const worker = (slot.worker ||= new Worker('js/terrain-kernels.js?v=5'));
                 const bitmap = await new Promise((resolve, reject) => {
                     worker.onmessage = ({ data }) =>
                         data.error ? reject(Error(data.error)) : resolve(data.bitmap);
@@ -711,7 +773,12 @@
             const { canvas, coords } = entry;
             if (cancelled.has(canvas)) return;
             try {
-                const ctx = canvas.getContext('2d');
+                /* Drawn once, then handed on: to the 2D map as it is, and to
+                 * the 3D view as pixels (js/map3d-mirror.js snapshots this
+                 * canvas). On the GPU that snapshot is a synchronous readback
+                 * of whatever the map has drawn so far, so the tile canvas
+                 * stays on the CPU. */
+                const ctx = canvas.getContext('2d', { willReadFrequently: true });
                 if (local) await localTile(files, coords, null, ctx);
                 else {
                     const grid = gridOnly ? null : await padded(source, coords, halo);
@@ -742,7 +809,10 @@
                         // Paint the union once, so overlapping walls don't darken twice.
                         const mask = document.createElement('canvas');
                         mask.width = mask.height = size;
-                        drawShadows(mask.getContext('2d'), shapes, settings.buildings, coords);
+                        /* Drawn once into the tile canvas, which stays on the
+                         * CPU: a GPU-backed mask would be read back through
+                         * the GPU process (see the worker in terrain-kernels.js). */
+                        drawShadows(mask.getContext('2d', { willReadFrequently: true }), shapes, settings.buildings, coords);
                         ctx.globalAlpha = settings.buildings.opacity / 100;
                         ctx.drawImage(mask, 0, 0);
                     }
