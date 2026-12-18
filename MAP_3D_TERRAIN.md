@@ -105,6 +105,29 @@ Why MapLibre GL and not CesiumJS: every layer **is** available in EPSG:3857 (the
 EPSG:2180-only city plans are re-projected by the proxy), so a terrain-capable raster
 viewer is enough — no 3D-tiles/globe stack is needed for draping flat WMS imagery.
 
+### The deck's own hillshade needs a basemap
+
+`buildStyle()` puts a hillshade layer (`m3d-hillshade`, reading a second raster-dem
+source with the same tiles as the terrain) into the style whenever `hillshade.enabled`
+is on and the device is not in safe mode, and `computeDeckOrder()` keeps it directly
+above the base entry. Whether it is *drawn* is decided on every deck pass by
+`style3D()` in `js/visualization-modes.js`:
+
+- the user has not touched the Hillshade row and the country dock's hillshade is off
+  → the viewer's default relief is drawn **only while a basemap shows** (“Raster
+  Basemap” ticked, with a source and an opacity above 0). With none it is
+  `visibility: none` and its row is not ticked — otherwise a grey relief was the one
+  layer left on a map whose layers, basemap included, were all switched off;
+- the user ticked Hillshade (or the country dock / basemap switcher did) → that 2D
+  overlay is what the mirror drapes, and the native layer stays hidden, so there is
+  never a second hillshade;
+- an explicit “off” is persisted through the dock's flag
+  (`detectlab_world_hillshade_v1` = `0`) even when the dock already said off, so the
+  viewer's own tick does not come back after a reload.
+
+`test-hillshade-basemap-browser.js` drives all of it in a browser
+(`PUPPETEER_MODULE_DIR=/path/to/node_modules node test-hillshade-basemap-browser.js`).
+
 ### Uploading the DEM
 
 | Provider | Tiles | Encoding | Key |

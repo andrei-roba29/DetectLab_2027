@@ -1126,7 +1126,12 @@
 //   terrain tile — that synchronous round trip is what made turning the camera
 //   with the light on crawl. js/map3d-live-lighting.js (v2) changed.
 //   Installed PWAs must refetch it.
-const CACHE_NAME = 'detectlab-v472-live-lighting';
+// v473: the 3D view no longer leaves its own hillshade on an empty map: with
+//   every layer off, basemap included, the viewer's relief has nothing to read
+//   through and is not drawn (and its row is not ticked); an explicit "off"
+//   is remembered across reloads. js/visualization-modes.js (v10) changed.
+//   Installed PWAs must refetch it.
+const CACHE_NAME = 'detectlab-v473-hillshade-basemap';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -2417,6 +2422,8 @@ const PRECACHE_URLS = [
   'js/map3d-mirror.js?v=20261106-hist-shift-3d',
   'js/map3d-live-lighting.js?v=2',
   'js/map3d-terrain.js?v=20261215-live-lighting',
+  // v473: no stray hillshade on an empty 3D map (see the CACHE_NAME note).
+  'js/visualization-modes.js?v=10',
   // v422: Denmark's Heritage / Historical maps / Ortophoto sections start
   // open (three collapsed headers made the whole Dataforsyningen catalogue
   // look absent), the group ⓘ no longer throws on a strict `dataset`
