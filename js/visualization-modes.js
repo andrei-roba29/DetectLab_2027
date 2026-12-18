@@ -236,7 +236,11 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
                 shadeChanged = true;
                 automaticShade = false;
             }
-            if (row.box.checked !== dock.isHillshadeOn())
+            // An explicit decision is remembered even when the dock already
+            // agrees: the 3D viewer checks the row by itself, and unchecking
+            // it has to survive a reload — js/country-dock.js reads the flag
+            // back as "the user said no" and the row then stays off.
+            if (!automatic || row.box.checked !== dock.isHillshadeOn())
                 dock.toggleHillshade(row.box.checked, { fromSheet: true, persist: !automatic });
         } else if (key === 'base') {
             for (const name of ['pane_satellite', 'pane_sat_hist']) {
@@ -339,6 +343,25 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
         const source = options.settings.base.source;
         if (source === 'local' && !options.files.base?.size) return opacity(rows.base);
         return ['none', 'local', 'osm'].includes(source) ? 0 : opacity(rows.base);
+    }
+    // Is there a basemap under the overlays at all? "Raster Basemap" off,
+    // "None", an empty opacity or a Local XYZ folder that was never chosen
+    // all leave nothing to draw on. The 3D viewer's own hillshade is a tint
+    // that reads THROUGH a basemap, so with none it is not drawn either.
+    function baseShows() {
+        if (!rows.base.box.checked) return false;
+        const source = options.settings.base.source;
+        if (source === 'none') return false;
+        if (source === 'local') return !!options.files.base?.size && opacity(rows.base) > 0;
+        // OpenStreetMap is its own tile layer, not the satellite pane.
+        if (source === 'osm') return true;
+        return opacity(rows.base) > 0;
+    }
+    // The hillshade layers the 3D deck builds into its own style — as opposed
+    // to a 2D Hillshade overlay, which the mirror drapes like any other layer.
+    const OWN_SHADE = ['m3d-hillshade', 'm3d-hillshade-service'];
+    function ownShade(gl) {
+        return gl ? OWN_SHADE.filter((id) => gl.getLayer(id)) : [];
     }
     function updateRow(row) {
         if (!row.range) return;
@@ -591,10 +614,7 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
             was3D = !!viewer?.isOpen();
             if (rows.lighting.box.checked) commit('lighting', true);
         }
-        if (!shadeChanged)
-            rows.shade.box.checked = !!dock?.isHillshadeOn() || !!(gl && gl.getLayer('m3d-hillshade'));
         if (!backgroundChanged) rows.background.box.checked = !!(gl && gl.getSky?.());
-        updateRow(rows.shade);
         const base = options.settings.base;
         if (!['local', 'none', 'osm'].includes(base.source)) {
             base.source =
@@ -602,6 +622,10 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
                     ? window._satPeriod
                     : window.getArcgisBasemap?.() || 'imagery';
         }
+        // The deck's own hillshade ticks the row only while a basemap shows.
+        if (!shadeChanged)
+            rows.shade.box.checked = !!dock?.isHillshadeOn() || (ownShade(gl).length > 0 && baseShows());
+        updateRow(rows.shade);
         options.update();
         if (map && map !== observed) {
             observed = map;
@@ -635,15 +659,23 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
                 }
             }
         }
-        // Once the user controls the mirrored shade, avoid a second native hillshade.
-        if (map.getLayer('m3d-hillshade')) {
-            if (shadeChanged || dock?.isHillshadeOn())
-                map.setLayoutProperty('m3d-hillshade', 'visibility', 'none');
-            else {
-                if (map.getLayoutProperty?.('m3d-hillshade', 'visibility') === 'none')
-                    map.setLayoutProperty('m3d-hillshade', 'visibility', 'visible');
-                rows.shade.box.checked = true;
+        // The deck's own hillshade is the viewer's default relief: a tint that
+        // reads THROUGH a basemap. With none — every layer off, basemap
+        // included — it is not drawn and its row is not ticked, or a grey
+        // relief was the one layer left on an empty map. A hillshade the user
+        // asked for is the mirrored 2D overlay instead (no second one here).
+        const own = ownShade(map);
+        if (own.length) {
+            const byUser = shadeChanged || !!dock?.isHillshadeOn();
+            const show = !byUser && baseShows();
+            for (const id of own) {
+                const hidden = map.getLayoutProperty?.(id, 'visibility') === 'none';
+                if (show === hidden) map.setLayoutProperty(id, 'visibility', show ? 'visible' : 'none');
+            }
+            if (!byUser) {
+                rows.shade.box.checked = show;
                 updateRow(rows.shade);
+                syncSections();      // the row's options section follows it
             }
         }
         const ground = canvasColor();
