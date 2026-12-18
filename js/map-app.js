@@ -1619,10 +1619,10 @@
             }
 
             // Country dock (js/country-dock.js): the slide-down country
-            // switcher + World-hillshade checkbox glued under the search bar
-            // and the bottom-centre “Exit view” button of the locked country
-            // view. It reads the country list / lock state from the gate, so
-            // it must be attached after it.
+            // switcher glued under the search bar and the bottom-centre
+            // “Exit view” button of the locked country view. It reads the
+            // country list / lock state from the gate, so it must be
+            // attached after it.
             if (window.DetectLabCountryDock) {
                 window.DetectLabCountryDock.attach(map);
             }
@@ -3306,6 +3306,7 @@
             // the separate atlas page and in the lazy country gate; this 2D
             // stack is the engine that hosts the analytical layers. The retired
             // MapLibre 3D globe is gone — nothing else in the app references it.
+            // The sheet picks the sheet (window.setArcgisBasemap, below).
             var SATELLITE_LAST_NATIVE_Z =
                 (window.SATELLITE_MAX_NATIVE_Z !== undefined) ? window.SATELLITE_MAX_NATIVE_Z : 18;
             var SATELLITE_IMAGERY_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
@@ -3359,69 +3360,17 @@
                 if (_storedBasemap && ARCGIS_BASEMAPS[_storedBasemap]) _arcgisCurrentBasemap = _storedBasemap;
             } catch (e) {}
 
-            // One source of truth for the base-map names: the buttons of the
-            // retractable list AND the caption of the retracted header.
-            var ARCGIS_BASEMAP_LABELS = {
-                imagery: { ro: 'Imagery ArcGIS', en: 'Imagery ArcGIS' },
-                topographic: { ro: 'Topographic ArcGIS', en: 'Topographic ArcGIS' },
-                terrain: { ro: 'Terrain ArcGIS', en: 'Terrain ArcGIS' },
-                hillshade: { ro: 'Hillshade (relief)', en: 'Hillshade (terrain)' },
-                hint: { ro: 'Hartă de bază — click pentru a extinde', en: 'Base map — click to expand' }
-            };
-
-            function _arcgisBasemapUseRo() {
-                var lang = (typeof window._currentLang === 'function') ? window._currentLang() : 'en';
-                return String(lang).toLowerCase().indexOf('ro') === 0;
-            }
-
-            function _syncArcgisBasemapControl(key) {
-                var ctrl = document.getElementById('arcgisBasemapCtrl');
-                if (!ctrl) return;
-                var useRo = _arcgisBasemapUseRo();
-                Array.prototype.forEach.call(ctrl.querySelectorAll('[data-arcgis-basemap]'), function (btn) {
-                    var btnKey = btn.getAttribute('data-arcgis-basemap');
-                    var isCurrent = btnKey === key;
-                    btn.classList.toggle('active', isCurrent);
-                    btn.setAttribute('aria-pressed', isCurrent ? 'true' : 'false');
-                    var lbl = ARCGIS_BASEMAP_LABELS[btnKey];
-                    if (lbl) {
-                        btn.textContent = lbl[useRo ? 'ro' : 'en'];
-                        btn.title = btn.textContent;
-                    }
-                });
-                // Header is icon-only per requirement (no writing), but keep
-                // accessible name and tooltip with active basemap.
-                var headLabel = ctrl.querySelector('.arcgis-basemap-header-label');
-                if (headLabel) {
-                    var cur = ARCGIS_BASEMAP_LABELS[key] || ARCGIS_BASEMAP_LABELS.imagery;
-                    headLabel.textContent = cur[useRo ? 'ro' : 'en'];
-                }
-                var head = ctrl.querySelector('.arcgis-basemap-header');
-                if (head) {
-                    var cur2 = ARCGIS_BASEMAP_LABELS[key] || ARCGIS_BASEMAP_LABELS.imagery;
-                    var activeName = cur2[useRo ? 'ro' : 'en'];
-                    var hint = ARCGIS_BASEMAP_LABELS.hint[useRo ? 'ro' : 'en'];
-                    head.title = activeName + ' — ' + hint;
-                    head.setAttribute('aria-label', activeName + ' — ' + hint);
-                }
-                var hsText = ctrl.querySelector('.arcgis-basemap-hs-text');
-                if (hsText) hsText.textContent = ARCGIS_BASEMAP_LABELS.hillshade[useRo ? 'ro' : 'en'];
-                ctrl.setAttribute('aria-label', useRo ? 'Hartă de bază ArcGIS' : 'ArcGIS basemap');
-                var hsBox = document.getElementById('arcgisBasemapHillshade');
-                if (hsBox && window.DetectLabCountryDock) {
-                    try { hsBox.checked = !!window.DetectLabCountryDock.isHillshadeOn(); } catch (e) {}
-                }
-            }
-
+            /* The base map is chosen in the terrain sheet — Visualization ▸
+             * Raster Basemap, or Sources ▸ Basemaps — and these two functions
+             * are that choice's whole interface. There is no separate
+             * base-layer switcher on the map any more. */
             window.setArcgisBasemap = function (key) {
                 if (!ARCGIS_BASEMAPS[key]) return _arcgisCurrentBasemap;
                 Object.keys(ARCGIS_BASEMAPS).forEach(function (k) {
                     ARCGIS_BASEMAPS[k].layers.forEach(function (layer) {
                         /* One sheet failing to move must not abort the swap:
-                         * the 3D picker routes every choice through here, and a
-                         * throw mid-loop used to leave half a basemap behind —
-                         * the 3D handler's catch then snapped the select back
-                         * to the previous key. */
+                         * a throw mid-loop used to leave half a basemap
+                         * behind. */
                         try {
                             if (k === key && !map.hasLayer(layer)) layer.addTo(map);
                             else if (k !== key && map.hasLayer(layer)) map.removeLayer(layer);
@@ -3432,148 +3381,19 @@
                 });
                 _arcgisCurrentBasemap = key;
                 try { window.localStorage.setItem(ARCGIS_BASEMAP_STORAGE_KEY, key); } catch (e) {}
-                try { _syncArcgisBasemapControl(key); } catch (e) {
-                    console.warn('[ArcGIS] basemap control sync failed:', e);
-                }
                 return key;
             };
             window.getArcgisBasemap = function () { return _arcgisCurrentBasemap; };
 
             /* The stored choice IS the map's choice after a reload. The stack
              * above always boots on satellite imagery, so without this apply
-             * the layers, the control caption and the 3D picker all reported a
-             * basemap the map was not showing: the user's stored "terrain"
-             * made the selector claim terrain while imagery was on, and
-             * picking "Imagery" (already the visible sheet) was a layer no-op
-             * that read as "changing the basemap does nothing". */
+             * the sheet reported a basemap the map was not showing: the user's
+             * stored "terrain" made the selector claim terrain while imagery
+             * was on, and picking "Imagery" (already the visible sheet) was a
+             * layer no-op that read as "changing the basemap does nothing". */
             if (_arcgisCurrentBasemap && _arcgisCurrentBasemap !== 'imagery') {
                 try { window.setArcgisBasemap(_arcgisCurrentBasemap); } catch (e) {}
             }
-
-            // ── ArcGIS basemap switcher (bottom-left glass control) ──
-            // The three base maps (Imagery / Topographic / Terrain) live in a
-            // RETRACTABLE list: the control shows a single header row — the
-            // layers icon plus the name of the active base map — and the
-            // options unfold from it when the header is clicked. The list is
-            // folded by default, so the control occupies one line on the map
-            // (and on a phone) instead of a permanent block of buttons.
-            // Picking a base map folds the list again; so does a click
-            // elsewhere on the page or the Escape key.
-            // The World Hillshade checkbox drives the same overlay the country
-            // dock owns (window.toggleWorldHillshade) and stays in sync with
-            // the dock's checkbox. The control sits bottom-left, clear of the
-            // search bar (top-centre), the layer panel (right) and the PWA
-            // action dock (bottom-right), so it never covers the interface.
-            (function addArcgisBasemapControl() {
-                var container = L.DomUtil.create('div', 'arcgis-basemap-ctrl');
-                container.id = 'arcgisBasemapCtrl';
-                container.setAttribute('role', 'group');
-                container.setAttribute('aria-label', 'ArcGIS basemap');
-
-                /* ── the header: the only always-visible part ───────────── */
-                var header = L.DomUtil.create('button', 'arcgis-basemap-header', container);
-                header.type = 'button';
-                header.id = 'arcgisBasemapToggle';
-                header.setAttribute('aria-expanded', 'false');
-                header.setAttribute('aria-controls', 'arcgisBasemapList');
-                var headerIcon = L.DomUtil.create('span', 'arcgis-basemap-header-icon', header);
-                headerIcon.setAttribute('aria-hidden', 'true');
-                // Icon-only header per requirement: layer icon, no writing
-                headerIcon.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16" focusable="false">' +
-                    '<path d="M8 1.7 14.3 5 8 8.3 1.7 5 8 1.7Z" fill="none" stroke="currentColor" ' +
-                    'stroke-width="1.2" stroke-linejoin="round"/>' +
-                    '<path d="M1.7 8 8 11.3 14.3 8" fill="none" stroke="currentColor" stroke-width="1.2" ' +
-                    'stroke-linecap="round" stroke-linejoin="round"/>' +
-                    '<path d="M1.7 11 8 14.3 14.3 11" fill="none" stroke="currentColor" stroke-width="1.2" ' +
-                    'stroke-linecap="round" stroke-linejoin="round"/></svg>';
-                var headerLabel = L.DomUtil.create('span', 'arcgis-basemap-header-label', header);
-                var headerChevron = L.DomUtil.create('span', 'arcgis-basemap-chevron', header);
-                headerChevron.setAttribute('aria-hidden', 'true');
-                headerChevron.textContent = '▾';
-
-                /* ── the list of base maps (folded by default) ───────────── */
-                var list = L.DomUtil.create('div', 'arcgis-basemap-list', container);
-                list.id = 'arcgisBasemapList';
-                list.setAttribute('aria-hidden', 'true');
-                ['imagery', 'topographic', 'terrain'].forEach(function (key) {
-                    var btn = L.DomUtil.create('button', 'arcgis-basemap-btn', list);
-                    btn.type = 'button';
-                    btn.setAttribute('data-arcgis-basemap', key);
-                    btn.title = ARCGIS_BASEMAP_LABELS[key].en;
-                    btn.textContent = ARCGIS_BASEMAP_LABELS[key].en;
-                    btn.addEventListener('click', function () {
-                        if (typeof window.setArcgisBasemap === 'function') window.setArcgisBasemap(key);
-                        /* A chosen base map folds the list again — the control
-                         * goes back to its one-line state. */
-                        setListOpen(false);
-                    });
-                });
-                var hsLabel = L.DomUtil.create('label', 'arcgis-basemap-hs', list);
-                var hsBox = document.createElement('input');
-                hsBox.type = 'checkbox';
-                hsBox.id = 'arcgisBasemapHillshade';
-                hsLabel.appendChild(hsBox);
-                var hsText = document.createElement('span');
-                hsText.className = 'arcgis-basemap-hs-text';
-                hsText.textContent = ARCGIS_BASEMAP_LABELS.hillshade.en;
-                hsLabel.appendChild(hsText);
-                hsBox.addEventListener('change', function () {
-                    if (typeof window.toggleWorldHillshade === 'function') {
-                        try { window.toggleWorldHillshade(!!hsBox.checked); } catch (e) {}
-                    }
-                });
-                // Keep the dock's hillshade checkbox and this one in sync.
-                var dockHs = document.getElementById('countryDockHillshade');
-                if (dockHs) dockHs.addEventListener('change', function () {
-                    if (window.DetectLabCountryDock) {
-                        try { hsBox.checked = !!window.DetectLabCountryDock.isHillshadeOn(); } catch (e) {}
-                    }
-                });
-
-                /* ── folding / unfolding ─────────────────────────────────── */
-                function setListOpen(open) {
-                    var isOpen = !!open;
-                    container.classList.toggle('is-open', isOpen);
-                    header.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
-                    list.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
-                    return isOpen;
-                }
-                /* Scriptable, so the list can be opened from anywhere (tests,
-                 * a future “change the base map” action) and folded again. */
-                window.setArcgisBasemapListOpen = setListOpen;
-                window.toggleArcgisBasemapList = function () {
-                    return setListOpen(!container.classList.contains('is-open'));
-                };
-                header.addEventListener('click', function () {
-                    setListOpen(!container.classList.contains('is-open'));
-                });
-                // A click anywhere else on the page folds the list again.
-                document.addEventListener('click', function (e) {
-                    if (!container.classList.contains('is-open')) return;
-                    var node = e && e.target;
-                    if (node && container.contains(node)) return;
-                    setListOpen(false);
-                }, true);
-                // …and so does Escape.
-                document.addEventListener('keydown', function (e) {
-                    if (!container.classList.contains('is-open')) return;
-                    if (e.key === 'Escape' || e.keyCode === 27) setListOpen(false);
-                });
-
-                document.addEventListener('detectlab:langchange', function () {
-                    // Re-labels the buttons, the hillshade row and the header
-                    // caption (the active base map) in the new language.
-                    _syncArcgisBasemapControl(window.getArcgisBasemap());
-                });
-                var control = L.control({ position: 'bottomleft' });
-                control.onAdd = function () { return container; };
-                control.addTo(map);
-                /* The control must be IN the document before it is synced —
-                 * the sync paints the header caption and the active state by
-                 * id, and a control that is not mounted yet is not found. */
-                _syncArcgisBasemapControl(window.getArcgisBasemap());
-                setListOpen(false);
-            })();
 
             // ── SATELIT / ISTORIC — mozaicurile Copernicus VHR (EEA discomap) ──
             // Stratul „Satelit” are patru perioade, comutate din sliderul „Istoric”:

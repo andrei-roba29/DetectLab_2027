@@ -118,10 +118,11 @@ installed shell still finds the copy it references.
   API, stale key cleared, exactly two buttons in the column, the rose tracks
   the bearing, tap faces north, a 60px drag turns 33°, the click that ends a
   drag does not reset, keys nudge, the glass tokens are in the stylesheet.
-* `test-3d-switch-base-layer-column.js`, `test-country-exit-3d-stack.js`,
+* `test-3d-switch-anchor.js` (since v474; it replaced
+  `test-3d-switch-base-layer-column.js`), `test-country-exit-3d-stack.js`,
   `test-3d-basemap-picker-lidar.js`, `test-lidar-3d-focus.js` — the shorter
-  compass column (`100px` website / `146px + inset` PWA) and the re-tagged
-  3D skin.
+  compass column (`100px` website / `146px + inset` PWA, `56px` / `102px +
+  inset` once the base-layer button was gone) and the re-tagged 3D skin.
 * `test-map-control-spacing.js`, `test-mobile-fullscreen-controls.js`,
   `test-country-layer-filter.js`, `test-map3d-terrain.js`,
   `test-map3d-mobile.js`, `test-map3d-slider-layout.js`,

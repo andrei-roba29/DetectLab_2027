@@ -94,8 +94,8 @@ handy when a provider misbehaves. In production the same route is served by
 
 | Concern | Where it lives | Notes |
 | --- | --- | --- |
-| **Layer definitions (single source of truth)** | `js/layer-registry.js` | 91 layers: base imagery/relief, historical WMS sheets, R2/Supabase tile pyramids, LiDAR relief, CORONA, VEG-FP, city plans. Each entry carries URL, `LAYERS`, `FORMAT`, `VERSION`, transparency, custom params, bounds, attribution, tile size, zoom window, 2D pane z-index, the CORS/proxy policy and — for country layers whose URL builder needs a tile box — the `builder` that says which module builds it. |
-| **3D renderer** | `js/map3d-terrain.js` + `css/map3d-terrain.css` | MapLibre GL JS 5.24.0 (vendored in `js/maplibre-gl.js`, loaded lazily on first open). DEM + hillshade + sky, one `raster` source per active layer, stacked by the 2D pane z-index. |
+| **Layer definitions (single source of truth)** | `js/layer-registry.js` | 98 layers (v474: 99 minus the retired `base.hillshade`): base imagery/relief, historical WMS sheets, R2/Supabase tile pyramids, LiDAR relief, CORONA, VEG-FP, city plans. Each entry carries URL, `LAYERS`, `FORMAT`, `VERSION`, transparency, custom params, bounds, attribution, tile size, zoom window, 2D pane z-index, the CORS/proxy policy and — for country layers whose URL builder needs a tile box — the `builder` that says which module builds it. |
+| **3D renderer** | `js/map3d-terrain.js` + `css/map3d-terrain.css` | MapLibre GL JS 5.24.0 (vendored in `js/maplibre-gl.js`, loaded lazily on first open). DEM + sky, one `raster` source per active layer, stacked by the 2D pane z-index. |
 | **Same-origin tile proxy** | `netlify/lib/map3d-tile.mjs` (shared), `netlify/functions/map3d-tile.mjs` (production), `tools/map3d-dev-server.mjs` (local) | `GET /api/map3d/tile?layer=<id>&z=&x=&y=[&t=][&m=][&p=]`. The allow-list *is* the registry, so it cannot fetch anything else. Re-projects the tile bbox for layers that cannot answer Web Mercator, and runs the country-layer modules that build a URL per tile. |
 | **Per-tile URL protocol** | `dl3d://<layer id>/{z}/{x}/{y}` registered by `js/map3d-terrain.js` | Five country LiDAR layers (PL, ES, NL, NO, SE) can only build a URL from a *tile bbox* (WMS `GetMap`, ArcGIS `exportImage`), which no `{z}/{x}/{y}` template can express. MapLibre asks for `dl3d://…`, the handler calls `registry.tileUrlAt(def, z, x, y)` and fetches what the layer's own module returned — the same URL the 2D Leaflet layer uses, mode dropdown included. |
 | **Country-module sandbox** | `netlify/lib/map3d-country-modules.mjs` | The same `js/*-layer.js` modules, evaluated in `node:vm` with a minimal `L`/`document`, so the proxy can build those per-tile URLs server-side when a host turns out to have no CORS. A module that fails to evaluate leaves its layer reported as “module not loaded” — never silently dropped. |
@@ -105,28 +105,29 @@ Why MapLibre GL and not CesiumJS: every layer **is** available in EPSG:3857 (the
 EPSG:2180-only city plans are re-projected by the proxy), so a terrain-capable raster
 viewer is enough — no 3D-tiles/globe stack is needed for draping flat WMS imagery.
 
-### The deck's own hillshade needs a basemap
+### There is no hillshade in the deck (v474)
 
-`buildStyle()` puts a hillshade layer (`m3d-hillshade`, reading a second raster-dem
-source with the same tiles as the terrain) into the style whenever `hillshade.enabled`
-is on and the device is not in safe mode, and `computeDeckOrder()` keeps it directly
-above the base entry. Whether it is *drawn* is decided on every deck pass by
-`style3D()` in `js/visualization-modes.js`:
+The deck used to carry its own hillshade: `m3d-hillshade` (a `raster-dem` source
+with the terrain's tiles, shaded at 0.55) and, in `service` mode, an Esri
+`World_Hillshade` raster. Both are removed, with the registry's
+`base.hillshade`, the country dock's World hillshade and the bottom-left
+basemap switcher. The only hillshade is the terrain sheet's **Hillshade** row
+(`js/visualization-modes.js` → `window.createTerrainOverlay(map, 'shade', …)`),
+which the mirror drapes into the deck like any other 2D overlay.
 
-- the user has not touched the Hillshade row and the country dock's hillshade is off
-  → the viewer's default relief is drawn **only while a basemap shows** (“Raster
-  Basemap” ticked, with a source and an opacity above 0). With none it is
-  `visibility: none` and its row is not ticked — otherwise a grey relief was the one
-  layer left on a map whose layers, basemap included, were all switched off;
-- the user ticked Hillshade (or the country dock / basemap switcher did) → that 2D
-  overlay is what the mirror drapes, and the native layer stays hidden, so there is
-  never a second hillshade;
-- an explicit “off” is persisted through the dock's flag
-  (`detectlab_world_hillshade_v1` = `0`) even when the dock already said off, so the
-  viewer's own tick does not come back after a reload.
+The row is **off until ticked** (or until a tint mode — Elevation Hypso,
+Relief Visualization, Terrain Analysis, Lighting Effects — switches it on by
+itself). A tick or untick made in the row is remembered in
+`localStorage['dl.viz.shade']` and survives a reload; an automatic switch is
+not remembered. A flag left by the old dock checkbox
+(`detectlab_world_hillshade_v1`) is read once, copied and then deleted, so a
+choice made there is not lost.
 
-`test-hillshade-basemap-browser.js` drives all of it in a browser
-(`PUPPETEER_MODULE_DIR=/path/to/node_modules node test-hillshade-basemap-browser.js`).
+The base map is chosen in the terrain sheet — Visualization ▸ **Raster
+Basemap**, or Sources ▸ **Basemaps** — and the deck follows the 2D basemap
+through the mirror (`window.setArcgisBasemap` / `window.getArcgisBasemap` in
+`js/map-app.js` are the only state). `computeDeckOrder()` stacks
+`m3d-background` ▸ base map ▸ every 2D layer in its pane order.
 
 ### Uploading the DEM
 
@@ -147,7 +148,6 @@ window.DETECTLAB_MAP3D = {
     key: 'YOUR_MAPTILER_KEY',        // injected at deploy time — never committed
     exaggeration: 1.4                // fixed in the UI (0.5 … 4): no slider on web
   },
-  hillshade: { mode: 'dem' },        // 'dem' (from the DEM) | 'service' | 'off'
   sky: { enabled: true },
   camera: { pitch: 62, maxPitch: 80 },
   proxy: { base: '/api/map3d/tile' },
@@ -227,7 +227,6 @@ registry (`diagnostics()` + `proxyReport()`), so it cannot drift from the code.
 | `base.topographic` | Topographic (Esri World Topo) | base | xyz | EPSG:3857 | xyz tiles | 1–20 | `server.arcgisonline.com` | yes | direct | works directly |
 | `base.terrain-base` | Terrain base (Esri World Terrain Base) | base | xyz | EPSG:3857 | xyz tiles | 1–20 | `server.arcgisonline.com` | yes | direct | works directly |
 | `base.terrain-relief` | Shaded relief (Esri World Shaded Relief) | base | xyz | EPSG:3857 | xyz tiles | 1–20 | `server.arcgisonline.com` | yes | direct | works directly |
-| `base.hillshade` | World Hillshade (Esri) | base | xyz | EPSG:3857 | xyz tiles | 0–20 | `services.arcgisonline.com` | yes | direct | works directly |
 | `sat.vhr-2012` | Satellite 2012 (Copernicus VHR) | sat-hist | wms | EPSG:3857 | image/jpeg 1.1.1 opaque | 1–20 | `copernicus.discomap.eea.europa.eu` | no | proxied | works via proxy |
 | `sat.vhr-2018` | Satellite 2018 (Copernicus VHR) | sat-hist | wms | EPSG:3857 | image/jpeg 1.1.1 opaque | 1–20 | `image.discomap.eea.europa.eu` | no | proxied | works via proxy |
 | `sat.vhr-2021` | Satellite 2021 (Copernicus VHR) | sat-hist | wms | EPSG:3857 | image/jpeg 1.1.1 opaque | 1–20 | `image.discomap.eea.europa.eu` | no | proxied | works via proxy |
@@ -802,8 +801,7 @@ The refresh action sits beside the bottom-centre **2D** switch and snapshots the
 current MapLibre camera centre when tapped (it does not request GPS permission). It
 preloads all tile zooms supported by each active non-LiDAR raster source, from that
 source's `minzoom` through its native `maxzoom`, keeping only tiles that intersect a
-1 km ground-radius disc. The current basemap, DEM and configured service hillshade
-are included when present. LiDAR stays on §6.4's separate, chosen-disc flow; vectors,
+1 km ground-radius disc. The current basemap and the DEM are included when present. LiDAR stays on §6.4's separate, chosen-disc flow; vectors,
 markers, heatmaps and image overlays have no raster tile pyramid to preload.
 
 The planner counts the complete request set, emits one zoom level at a time, and
@@ -848,7 +846,7 @@ The user saw a flash; the console had the reason.
 | 1 | `deviceProfile()` → the phone's `pixelRatio`, `maxCanvasSize` and `canvasContextAttributes` are passed **into** `new maplibregl.Map()` | `setPixelRatio(1)` *after* construction could only resize a context that had already been allocated at ×3 — by which point WebKit had already said no |
 | 2 | Phones: `pixelRatio: 1`, canvas ceiling 2048², no MSAA, `powerPreference: 'low-power'`, tile cache 64 instead of 320 | 320 decoded tiles is ~80 MB of texture on top of the framebuffers; 4× MSAA quadruples the colour buffer |
 | 3 | `webglProbe()` runs before the 1 MB SDK download, and releases its context (`WEBGL_lose_context`) | A device that cannot do 3D gets an explanation instead of a flash — and the probe does not itself eat one of WebKit's handful of contexts |
-| 4 | A refused context is retried **once in safe mode**: `pixelRatio` 1, canvas 1024², cache 32, no stencil, no sky, no hillshade — **DEM kept** | The relief is the reason 3D exists; everything that is decoration, not map, is shed first |
+| 4 | A refused context is retried **once in safe mode**: `pixelRatio` 1, canvas 1024², cache 32, no stencil, no sky — **DEM kept** | The relief is the reason 3D exists; everything that is decoration, not map, is shed first |
 | 5 | `fail3D()` keeps `body.is-3d`, records `state.lastError`, and shows **Try again** + **Back to 2D** (44 px touch targets, scrollable detail) | The message can no longer hide itself; the exact WebGL reason is quotable in a bug report |
 | 6 | `webglcontextlost` / `webglcontextrestored` are handled | iOS reclaims the GPU context on backgrounding or memory pressure; MapLibre then painted a black canvas with no visible reason |
 | 7 | Phones get a 45 s SDK timeout instead of 15 s | 1 MB of JS on cellular; a timeout is indistinguishable from a crash |
@@ -882,9 +880,9 @@ cache).
 * On narrow viewports the MapLibre scale widget is hidden
   (`@media (max-width: 720px)`), the control bar moves under the search bar and keeps its
   own scroll, the device pixel ratio is capped *in the constructor* and the DEM zoom
-  ceiling is lowered; the 3D button stays reachable bottom-centre. Terrain + hillshade at
-  a 3× exaggeration is the expensive combination on old phones — the shipping
-  constant is 1.4×, which is in that range.
+  ceiling is lowered; the 3D button stays reachable bottom-centre. Terrain at a 3×
+  exaggeration is the expensive setting on old phones — the shipping constant is
+  1.4×, which is in that range.
   See §7 for the phone budget (pixel ratio, canvas ceiling, tile cache, MSAA).
 * Per-tile layers (`dl3d://`) cost one extra URL build per tile in the browser — a
   function call, no extra request. Through the proxy they are one hop like any other

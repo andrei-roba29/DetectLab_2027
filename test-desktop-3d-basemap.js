@@ -26,7 +26,8 @@ for (const key of ['imagery', 'topographic', 'terrain', 'imagery']) {
     assert.deepStrictEqual(Array.from(plan.entries.filter(e => e.def).map(e => e.id)), expected);
     assert(plan.entries.some(e => e.id === 'm3d-2d-overlay'), 'overlay retained');
     assert(!plan.entries.some(e => e.id === 'm3d-2d-old-topo'), 'stale mirror basemap excluded');
-    assert.strictEqual(plan.baseEntryId, expected.at(-1));
+    assert.strictEqual(plan.baseEntryId, undefined,
+        'the plan carries no hillshade anchor (the deck has no hillshade of its own since v474)');
 }
 mobile = true;
 assert(context.plan().entries.some(e => e.id === 'm3d-2d-old-topo'), 'mobile keeps existing mirror path');

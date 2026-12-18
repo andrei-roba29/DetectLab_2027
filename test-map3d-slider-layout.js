@@ -17,7 +17,10 @@ const attributionOption = viewer.match(/attributionControl: ([^\n]+),\n/)[1];
 assert(!viewer.includes('map3d-status') && !skin.includes('map3d-status'), 'layer/provider rows are removed, not just hidden');
 assert(/status: status/.test(viewer) && /report: report/.test(viewer), 'developer diagnostics are preserved');
 assert(/#map3d-bar\s*\{[^}]*background: transparent;/.test(skin), 'shared panel has no background');
-assert(/#map3d-bar \.m3d-row\s*\{[^}]*background: rgba\(6, 14, 30, 0\.48\)/.test(skin), 'each slider is its own translucent strip');
+/* The basemap row was the last row in the bar (v474): the bar is the camera
+ * shortcuts alone, so neither its markup nor the skin builds or styles rows. */
+assert(!/m3d-row/.test(ensureBar), 'the bar markup builds no row');
+assert(!/#map3d-bar \.m3d-row/.test(skin), 'and the skin styles no row that does not exist');
 /* Gesture-only camera: the exaggeration / pitch / bearing sliders are gone from
  * the desktop bar, and every rotation/pitch gesture handler is switched on. */
 for (const field of ['exag', 'pitch', 'bearing']) {
@@ -80,8 +83,8 @@ for (const pwa of [false, true]) {
 }
 assert(!/\.m3d-(exag-row|pitch-row|bearing-row)/.test(skin),
     'the skin no longer reserves or hides rows that do not exist');
-assert(/body\.is-pwa\.is-3d #map3d-bar \.m3d-head,\nbody\.is-pwa\.is-3d #map3d-bar \.m3d-basemap-row \{ display: none; \}/.test(skin),
-    'PWA hides the extra collapse button and the duplicate basemap row');
+assert(/body\.is-pwa\.is-3d #map3d-bar \.m3d-head \{ display: none; \}/.test(skin),
+    'PWA hides the extra collapse button (the bar carries no basemap row since v474)');
 assert(/body\.is-pwa\.is-3d #map3d-bar\.collapsed \.m3d-actions \{ display: flex; \}/.test(skin),
     'the PWA collapsed-bar override keeps the actions visible');
 assert(!/#map3d-surface \.maplibregl-ctrl-bottom-left \{ display: none; \}/.test(skin),
@@ -93,7 +96,7 @@ for (const action of ['reset', 'north', 'flat']) {
 }
 assert(!/\.m3d-lidar\b/.test(ensureBar) && !/\.m3d-lidar\b/.test(skin),
     'the duplicate .m3d-lidar box in #map3d-bar is removed from both desktop and PWA');
-const SLIDER_TAGS = { 'js/map3d-terrain.js': '20261216-bitmap-tiles', 'css/map3d-terrain.css': '20261031-lidar-dock-minimized' };
+const SLIDER_TAGS = { 'js/map3d-terrain.js': '20261218-terrain-viewer-only', 'css/map3d-terrain.css': '20261218-terrain-viewer-only' };
 for (const file of ['js/map3d-terrain.js', 'css/map3d-terrain.css']) {
     const url = file + '?v=' + SLIDER_TAGS[file];
     assert(html.includes(url) && sw.includes("'" + url + "'"), 'updated asset cache wiring: ' + file);
@@ -201,9 +204,7 @@ async function browserChecks() {
             });
             assert.strictEqual(geometry.bg, 'rgba(0, 0, 0, 0)');
             assert.strictEqual(geometry.filter, 'none');
-            assert.strictEqual(geometry.rows.length, 1, 'the basemap picker is the only row left');
-            assert(geometry.alpha.every(value => value.includes('0.48')), 'separate semi-transparent control strips');
-            assert(geometry.rows.filter(row => row.width > 0).every(row => row.width > row.height * 2), 'visible control rows stay horizontal');
+            assert.strictEqual(geometry.rows.length, 0, 'the bar carries no row (the basemap picker is gone)');
             assert.strictEqual(geometry.actions, 3, 'reset/north/flat actions remain available');
             assert.strictEqual(geometry.zoom, null, 'no duplicate +/- buttons');
             assert.strictEqual(geometry.compass, false, 'no duplicate compass');
@@ -212,7 +213,7 @@ async function browserChecks() {
             assert.strictEqual(await page.evaluate(() => document.querySelectorAll('#map3d-bar input[type="range"]').length), 0,
                 'no range slider is rendered, on web or in the PWA');
             if (pwa) {
-                assert.strictEqual(geometry.visibleRows, 1, 'only the basemap picker is visible');
+                assert.strictEqual(geometry.visibleRows, 0, 'no row is visible in the PWA');
                 assert.strictEqual(geometry.head, 'none', 'no extra PWA collapse control');
                 assert(Math.abs((geometry.bar.left + geometry.bar.right) / 2 - width / 2) < 1, 'PWA bar is centred');
                 assert(geometry.bar.top >= 56, 'PWA bar clears the top map controls');
@@ -232,7 +233,7 @@ async function browserChecks() {
                     await page.waitForFunction(() => document.getElementById('map3d-bar').scrollTop > 0, { timeout: 2000 });
                 }
             } else {
-                assert.strictEqual(geometry.visibleRows, 1, 'web keeps the basemap picker only — the camera is gesture-driven');
+                assert.strictEqual(geometry.visibleRows, 0, 'web keeps no row — the camera is gesture-driven and the basemap is chosen in the sheet');
             }
             assert.strictEqual(geometry.info, true, 'the compact source-credit button remains available');
             assert.strictEqual(geometry.creditControl, true, 'the compact attribution control stays bottom-left');

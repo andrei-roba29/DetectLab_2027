@@ -52,8 +52,8 @@ const focusSource = read('js/lidar-3d-focus.js');
 /* Every build that changes the LiDAR 3D focus path bumps its own tag. */
 const TAG = '20261118-all-lidar-sublayers';
 const TAG_MIRROR = '20261216-bitmap-tiles';
-const TAG_VIEWER = '20261217-tools';
-const TAG_CSS = '20261102-report-lidar-window';
+const TAG_VIEWER = '20261218-terrain-viewer-only';
+const TAG_CSS = '20261218-terrain-viewer-only';
 
 /* One real event-loop turn: the viewer runs its entry gate through a promise,
  * so the dialog is not in the DOM in the same tick as open(). */
@@ -372,14 +372,14 @@ const fakeCanvas = function () {
         'and the dialog builds no pill element either');
     const pwaToggleRule = (skin.match(/body\.is-pwa \.m3d-toggle-group \{[^}]*\}/) || [''])[0];
     /* The switch/refresh group heads the bottom-LEFT control column, directly
-     * above the base-layer button, placed by the anchor js/map3d-terrain.js
+     * above Leaflet's own corner, placed by the anchor js/map3d-terrain.js
      * measures (its installed-PWA fallback still rides the home-indicator
      * inset). With the pill gone it no longer has to share the bottom-centre
      * slot with anything. See MAP3D_SWITCH_BASE_LAYER_COLUMN.md. */
-    assert(/bottom: var\(--m3d-anchor-bottom, calc\(146px \+ var\(--map3d-safe-area-bottom, env\(safe-area-inset-bottom, 0px\)\)\)\)/.test(pwaToggleRule) &&
+    assert(/bottom: var\(--m3d-anchor-bottom, calc\(102px \+ var\(--map3d-safe-area-bottom, env\(safe-area-inset-bottom, 0px\)\)\)\)/.test(pwaToggleRule) &&
            /body\.is-pwa \{\s*--map3d-safe-area-bottom: env\(safe-area-inset-bottom, 0px\);/.test(skin) &&
            /padding: 10px 10px calc\(10px \+ var\(--map3d-safe-area-bottom, env\(safe-area-inset-bottom, 0px\)\)\)/.test(skin),
-        'the PWA switch still follows the measured base-layer anchor (safe-area inset in its fallback)');
+        'the PWA switch still follows the measured column anchor (safe-area inset in its fallback)');
     assert(/#map3d-focus\[hidden\] \{\s*display: none;/.test(skin) &&
            /#map3d-focus\.is-minimized \{\s*display: none;/.test(skin),
         'a folded-away host and a closed host stay gone');

@@ -1,4 +1,4 @@
-# Country dock — search-bar country switcher, World hillshade & “Exit view”
+# Country dock — search-bar country switcher & “Exit view”
 
 ## What changed
 
@@ -19,9 +19,9 @@ entirely. Now the choice *owns* the map:
   current 2-letter code and drops open the full list of country initials;
   hovering (or focusing) an initial prints the full country name, clicking it
   moves and re-locks the map to that country — no globe needed.
-- **A small “World hillshade” checkbox** lays the Esri World Hillshade tiles
-  (30 m terrain shading) over the flat 2D basemap and any selected historical
-  imagery overlay.
+- **No hillshade here.** The dock used to carry a “World hillshade” checkbox
+  (Esri World Hillshade tiles over the basemap). It was removed in v474: the
+  only hillshade left in the app is the terrain sheet's **Hillshade** row.
 - **“Exit view”** appears centred in the lower part of the screen once the
   locked country view is zoomed all the way out. It releases the lock, pulls
   back to the European overview and reopens the globe, so leaving a country
@@ -29,11 +29,11 @@ entirely. Now the choice *owns* the map:
 
 ## Files
 
-- `js/country-dock.js` — the whole UI: initials grid, hover names, hillshade
-  overlay, exit-view button. Talks to the globe only through
+- `js/country-dock.js` — the whole UI: initials grid, hover names,
+  exit-view button. Talks to the globe only through
   `window.DetectLabGlobeGate`.
-- `css/country-dock.css` — dock strip, slide-down panel, initials cells,
-  the compact checkbox and the exit pill.
+- `css/country-dock.css` — dock strip, slide-down panel, initials cells and
+  the exit pill.
 - `js/globe-country-picker.js` — new country-switching / lock API:
   `listCountries()`, `nameOf(iso)`, `selectCountry(iso)`, `prefetch()`,
   `isLocked()`, `unlock()`, `exitView()`, plus the tightened
@@ -49,7 +49,7 @@ entirely. Now the choice *owns* the map:
 - `index.html` — the dock markup (inside `#mapSearchWrap`), the exit-view
   button (inside `.map-frame`), the CSS/JS tags.
 - `js/translations.js` — `country_dock_title`, `country_dock_hint`,
-  `country_dock_hillshade`, `country_exit_view` (EN + RO).
+  `country_exit_view` (EN + RO).
 - `sw.js` — shell `v192`, precaches the dock, the local ArcGIS gate adapter,
   and the canvas fallback assets (not the remote ArcGIS SDK).
 - `tools/country-dock-preview.html` — dev harness: the dock on a real Leaflet
@@ -119,24 +119,15 @@ switch is instant.
 - Clicking a cell sets `is-busy` until the promise resolves (geometry load),
   then closes the panel and refreshes the chip.
 
-### 4. World hillshade
+### 4. Hillshade — removed in v474
 
-- `https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}`
-  at `opacity: 0.5`, `maxNativeZoom: 16` (the fused dataset ends there; Leaflet
-  overzooms instead of asking for empty placeholders).
-- Its own pane `pane_world_hillshade` at `z-index 400`: created at runtime, so
-  it is the *last* child at basemap level — it paints directly above the
-  satellite / Copernicus mosaics and below every data pane (OSM places 401,
-  UAT 402, LIDAR 610, historical maps 640+…). The basemap layers are never
-  touched.
-- Created lazily on the first tick (no tile requests for users who never enable
-  it) and remembered in `localStorage['detectlab_world_hillshade_v1']`, so the
-  overlay comes back on the next visit. `arcgisonline.com` is a
-  `PASSTHROUGH_HOST` in `sw.js`, so those tiles stay network-only.
-- `window.toggleWorldHillshade(on)` / `DetectLabCountryDock.toggleHillshade()`
-  drive it programmatically, and the small ⓘ next to the checkbox opens the
-  attribution popup (`showLayerInfo` → “© Esri, USGS, NOAA — 30 m terrain
-  shading”), since the app hides Leaflet's own attribution control.
+The dock's “World hillshade” overlay (`World_Hillshade` tiles in
+`pane_world_hillshade`, `localStorage['detectlab_world_hillshade_v1']`,
+`window.toggleWorldHillshade`) is gone, with its checkbox and its ⓘ. It was a
+base-layer hillshade from an earlier implementation; the terrain sheet's
+**Hillshade** row (`js/visualization-modes.js` → `window.createTerrainOverlay`)
+is the only hillshade. A stored flag is read once by the sheet and then deleted,
+so a choice made in the old checkbox is not lost.
 
 ### 5. “Exit view”
 
@@ -167,8 +158,7 @@ regression test: `PWA_EXIT_VIEW_3D_STACK.md` / `node test-country-exit-3d-stack.
   touching the country flow; `node test-globe-canvas-picker.js` continues to
   guard the no-WebGL fallback. The dock suite covers the initials grid, hover
   names, switch call, the hand-off frame (`countryHandoffFrame` / `fitZoom`),
-  hillshade layer (single instance, own pane, persistence) and every
-  exit-button transition.
+  and every exit-button transition.
 - The dock's UI is intentionally free of `querySelectorAll`: it keeps an
   `iso → element` map (`_test.state.buttons`) so the headless suite can drive
   it with the same minimal DOM stub the other suites use.
@@ -177,5 +167,5 @@ regression test: `PWA_EXIT_VIEW_3D_STACK.md` / `node test-country-exit-3d-stack.
   `CACHE_NAME` (currently `detectlab-v192-flat-hist-maps`). The SDK/theme CDN stays
   lazy and is not an app-shell precache entry.
 - Manual QA: `python3 -m http.server` at the repo root, open
-  `/tools/country-dock-preview.html`; the overlay status line reports the lock,
-  the zoom floor and the hillshade state while you click through.
+  `/tools/country-dock-preview.html`; the overlay status line reports the lock
+  and the zoom floor while you click through.

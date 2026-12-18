@@ -67,7 +67,6 @@
   "globe_gate_retry": "Retry",
   "country_dock_title": "Change country",
   "country_dock_hint": "Hover a code for the country name. Picking one moves and locks the flat 2D map view to it.",
-  "country_dock_hillshade": "World hillshade",
   "country_exit_view": "Exit view",
   "apm_score": "APM Score:",
   "how_label": "Process",

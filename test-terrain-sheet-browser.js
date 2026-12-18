@@ -6,7 +6,7 @@ const path = require('path');
 const read = file => fs.readFileSync(path.join(__dirname, file), 'utf8');
 async function main() {
     const html = read('index.html');
-    for (const asset of ['js/terrain-global.js?v=1','js/terrain-reference.js?v=1','js/vendor/lerc-3.min.js?v=1','js/terrain-kernels.js?v=5','js/vendor/tz-lookup.js?v=1','js/terrain-ramps-library.js?v=1','js/terrain-ramps.js?v=1', 'js/terrain-options.js?v=7', 'js/terrain-tiles.js?v=9', 'js/visualization-modes.js?v=10', 'js/terrain-export.js?v=3', 'js/terrain-export-ui.js?v=2', 'js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=2', 'js/terrain-sheet.js?v=7', 'css/terrain-sheet.css?v=6']) {
+    for (const asset of ['js/terrain-global.js?v=1','js/terrain-reference.js?v=1','js/vendor/lerc-3.min.js?v=1','js/terrain-kernels.js?v=5','js/vendor/tz-lookup.js?v=1','js/terrain-ramps-library.js?v=1','js/terrain-ramps.js?v=1', 'js/terrain-options.js?v=7', 'js/terrain-tiles.js?v=9', 'js/visualization-modes.js?v=11', 'js/terrain-export.js?v=3', 'js/terrain-export-ui.js?v=2', 'js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=2', 'js/terrain-sheet.js?v=8', 'css/terrain-sheet.css?v=6']) {
         assert(html.includes(asset) && read('sw.js').includes(asset));
     }
     if (!process.env.PUPPETEER_MODULE_DIR) return console.log('Set PUPPETEER_MODULE_DIR for browser checks');
@@ -43,7 +43,6 @@ async function main() {
             const url = tile.toDataURL();
             window.DetectLabLayers = {TERRAIN_PROVIDERS:{'aws-terrarium':{tiles:[url], minzoom:0,maxzoom:15}},terrainSource: () => ({provider:'aws-terrarium',tiles:[url], minzoom:0,maxzoom:15})};
             window._dlIsPremium = () => false;
-            window.DetectLabCountryDock = {isHillshadeOn: () => !!window.shaded, toggleHillshade: value => window.shaded = value};
             window.DetectLabMap3D = {
                 isOpen: () => document.body.classList.contains('is-3d'),
                 open: () => document.body.classList.add('is-3d'), close: () => document.body.classList.remove('is-3d'),
@@ -73,6 +72,8 @@ async function main() {
         },read('js/terrain-reference.js')+'\n'+read('js/terrain-kernels.js'));
         assert.deepStrictEqual(workerPixel,[0,0,0,255]);
         const click = name => page.click(`[data-action="${name}"]`);
+        // The Hillshade row is the only hillshade there is: its checkbox is the state.
+        const shaded = () => page.evaluate(() => DetectLabVisualization.isHillshadeOn());
         const closed = () => page.$eval('#terrainSettings', el => el.hidden);
         for (const width of [320,390,768,1280]) {
             await page.setViewport({width,height:800});
@@ -156,7 +157,7 @@ async function main() {
         },mode);
         for(const mode of ['hypsometry','relief','analysis']){
             await tint(mode);
-            assert(await page.evaluate(()=>window.shaded),'automatic hillshade for '+mode);
+            assert(await shaded(),'automatic hillshade for '+mode);
             assert.strictEqual(await page.evaluate(()=>getComputedStyle(_dlMap.getContainer()).backgroundColor),'rgb(255, 255, 255)');
             const order=await page.evaluate(()=>{
                 const stack=[];
@@ -174,7 +175,7 @@ async function main() {
             },png);
             assert(contrast>55,`${mode}: expected NW-lit ridge at full opacity, got ${contrast}`);
             await tint(mode);
-            assert(!await page.evaluate(()=>window.shaded),'temporary hillshade removed');
+            assert(!await shaded(),'temporary hillshade removed');
             assert.strictEqual(await page.evaluate(()=>getComputedStyle(_dlMap.getContainer()).backgroundColor),'rgb(6, 14, 30)');
         }
         // Independently transparent effects must remain interleaved when the
@@ -194,34 +195,35 @@ async function main() {
             return stack;
         }),[['dl-viz-analysis',.45],['dl-viz-relief',1],['dl-viz-roughness',.45],['dl-viz-shade',1]]);
         await tint('relief');
-        assert(await page.evaluate(()=>window.shaded),'analysis still needs the shade');
+        assert(await shaded(),'analysis still needs the shade');
         await tint('analysis');
         await page.evaluate(()=>_dlMap.getContainer().style.zIndex='-1');
         // A mode that is off is not switched on by a setting: turn Hillshade on, then change its source.
         await page.select('#vm-shade [data-param=source]','aws');
-        assert(!await page.evaluate(()=>window.shaded),'a setting does not switch a mode on');
+        assert(!await shaded(),'a setting does not switch a mode on');
         await page.click('[data-mode=shade] .vm-line input');
         await page.select('#vm-shade [data-param=source]','mapterhorn');
         await page.select('#vm-shade [data-param=source]','aws');
-        assert(await page.evaluate(()=>window.shaded));
+        assert(await shaded());
         assert.strictEqual(await page.$eval('#vm-shade [data-param=source]',s=>s.value),'aws');
         await page.click('[data-mode=shade] .vm-line input');
         await page.evaluate(()=>{
-            // The country dock restores the saved flag before _dlMap is assigned.
+            // A view preset restores the shade before _dlMap is assigned: it
+            // hands toggleHillshade the map it knows (js/terrain-sheet.js).
             const map=window._dlMap;
             delete window._dlMap;
             DetectLabVisualization.toggleHillshade(true,map);
             window._dlMap=map;
             let layer;
             map.eachLayer(item=>{if(item.options.pane==='dl-viz-shade')layer=item;});
-            if(!layer)throw Error('persisted hillshade not restored');
+            if(!layer)throw Error('the hillshade was not restored');
             DetectLabVisualization.toggleHillshade(false,map);
-            if(map.hasLayer(layer))throw Error('country dock failed to remove shade');
+            if(map.hasLayer(layer))throw Error('the hillshade was not removed');
         });
         for (const mode of ['contours','hypsometry','relief','analysis','lighting']) {
             const selector = `[data-mode=${mode}] .vm-line input[type=checkbox]`;
             await page.click(selector);
-            assert(!await page.evaluate(()=>window.shaded),'manual shade opt-out is respected');
+            assert(!await shaded(),'manual shade opt-out is respected');
             const result = await page.evaluate(async key => {
                 let layer;
                 _dlMap.eachLayer(item => { if (item.options.pane === 'dl-viz-' + key) layer = item; });
@@ -298,7 +300,7 @@ async function main() {
                     return found;
                 }));
                 await page.select('#vm-shade [data-param=method]','combined');
-                assert(await page.evaluate(()=>window.shaded));
+                assert(await shaded());
             }
             if (mode !== 'base') {
                 await page.click(`${root} .vm-line input`);
@@ -306,7 +308,7 @@ async function main() {
             }
         }
         await page.click('[data-mode=shade] input[type=checkbox]');
-        assert(await page.evaluate(() => window.shaded));
+        assert(await shaded());
         // ── the light pad: the wheel turns the light, a drag repaints in place ──
         await page.click('[data-mode=shade] .vm-go');
         await new Promise(resolve => setTimeout(resolve, 250));   // the arrow scrolls to the section 120 ms later

@@ -33,32 +33,19 @@ body.is-3d #detectlab-map .leaflet-pane { visibility: hidden; }
  * Leaflet pins them at z-index 1000 — above this canvas. Hidden while 3D is
  * on, so nobody clicks a button that moves a map they cannot see; MapLibre
  * contributes a compact source-credit control and the scale, both bottom-left
- * (no navigation or terrain toggle). The 3D bar keeps the shared basemap
- * picker, the reset/north/flat shortcuts and the LiDAR row: pitch, bearing and
- * terrain exaggeration are gesture-only / fixed on the web layout. The live location
- * control that the PWA appends to its own stack is hidden for the same reason
- * (it moves the 2D camera). */
+ * (no navigation or terrain toggle). The 3D bar keeps the reset/north/flat
+ * shortcuts: pitch, bearing and terrain exaggeration are gesture-only /
+ * fixed on the web layout, and the base map is chosen in the terrain sheet.
+ * The live location control that the PWA appends to its own stack is hidden
+ * for the same reason (it moves the 2D camera). */
 body.is-3d #detectlab-map .leaflet-control-container,
 body.is-3d #pwa-br-stack .leaflet-control { visibility: hidden; }
 
-/* …with ONE exception: the base-layer button (#arcgisBasemapCtrl). Switching
- * the base map must stay possible without leaving 3D — it is the same control
- * the 2D view uses (and the 3D bar's basemap picker reads/writes the same
- * state), so it keeps its bottom-left slot in the 3D view instead of leaving
- * the user to find the picker in the bar. Everything else in that corner still
- * drives the invisible 2D map and stays hidden; the compass is display:none so
- * it does not reserve the switch's slot in the column either. */
-body.is-3d #detectlab-map .leaflet-bottom.leaflet-left > .leaflet-control:not(#arcgisBasemapCtrl) {
+/* The bottom-left corner belongs to MapLibre while 3D is on: Leaflet's
+ * controls there drive the invisible 2D map, so they leave the flow too (the
+ * compass must not reserve the slot the 2D/3D switch sits in). */
+body.is-3d #detectlab-map .leaflet-bottom.leaflet-left > .leaflet-control {
     display: none !important;
-}
-body.is-3d #detectlab-map #arcgisBasemapCtrl {
-    visibility: visible;
-    /* MapLibre puts its own widgets in the same corner — the compact
-     * source-credit button (the ⓘ) and the scale bar. The base-layer button
-     * rides ABOVE them: the viewer measures that stack and publishes its height
-     * (+ the usual 8px gap) as --m3d-basemap-lift on .map-wrapper; the 58px
-     * fallback is the documented MapLibre stack (credit row + scale + margins). */
-    margin-bottom: var(--m3d-basemap-lift, 58px) !important;
 }
 
 body.is-3d #map3d-surface { display: block; }
@@ -151,7 +138,7 @@ body.is-pwa.is-3d #map3d-surface {
 /* ── the 2D/3D switch and nearby tile refresh action ─────────────────── */
 .m3d-toggle-group {
     /* Box model only. The 2D/3D switch's position is environment-specific:
-     * bottom-left above the base-layer button in the installed PWA
+     * bottom-left above Leaflet's control column in the installed PWA
      * (body.is-pwa .m3d-toggle-group, measured by js/map3d-terrain.js), and
      * bottom-centre on the website (body:not(.is-pwa) .m3d-toggle-group),
      * clear of the country “Exit view” pill and the analysis dock that share
@@ -164,13 +151,13 @@ body.is-pwa.is-3d #map3d-surface {
 }
 
 /* Installed PWA: the switch heads the bottom-left control column, directly
- * above the base-layer button (#arcgisBasemapCtrl). The offset is measured
- * and published by js/map3d-terrain.js (--m3d-anchor-*); the fallback is the
- * documented PWA column (146px + home-indicator inset: compass + Detect, the
- * base-layer button and Leaflet's own corner margins). */
+ * above Leaflet's own corner (the compass and the Detect button). The offset
+ * is measured and published by js/map3d-terrain.js (--m3d-anchor-*); the
+ * fallback is the documented PWA column (102px + home-indicator inset:
+ * compass + Detect and Leaflet's own corner margins). */
 body.is-pwa .m3d-toggle-group {
     position: absolute;
-    bottom: var(--m3d-anchor-bottom, calc(146px + var(--map3d-safe-area-bottom, env(safe-area-inset-bottom, 0px))));
+    bottom: var(--m3d-anchor-bottom, calc(102px + var(--map3d-safe-area-bottom, env(safe-area-inset-bottom, 0px))));
     left: var(--m3d-anchor-left, 10px);
 }
 
@@ -195,7 +182,7 @@ body:not(.is-pwa) .m3d-toggle-group {
  * measured anchor because this selector only matches with .is-3d. */
 body.is-pwa.is-3d .m3d-toggle-group {
     bottom: calc(96px + var(--map3d-safe-area-bottom, env(safe-area-inset-bottom, 0px)) + var(--country-exit-lift, 0px));
-    left: calc(50% - 22px);
+    left: 50%;
     transform: translateX(-50%);
 }
 
@@ -206,36 +193,6 @@ body.is-pwa.is-3d .m3d-toggle-group {
 body.is-3d .layer-action-dock,
 body.is-pwa.is-3d .layer-action-dock {
     bottom: var(--m3d-analysis-dock-bottom, calc(192px + var(--map3d-safe-area-bottom, env(safe-area-inset-bottom, 0px)) + var(--country-exit-lift, 0px))) !important;
-}
-
-/* In the installed 3D view the basemap control joins the 2D/refresh row.
- * Keep it in Leaflet's corner (and its existing event handlers), but position
- * the corner across the map so it shares the row's safe-area offset. */
-body.is-pwa.is-3d #detectlab-map .leaflet-bottom.leaflet-left {
-    width: 100%;
-    /* The regular PWA corner already adds the safe-area inset and bleed.
-       The row below is positioned relative to the wrapper and includes its
-       own inset; reset the corner or the basemap button is lifted twice. */
-    bottom: 0 !important;
-    pointer-events: none;
-}
-body.is-pwa.is-3d #detectlab-map #arcgisBasemapCtrl {
-    position: absolute;
-    left: calc(50% + 25px);
-    bottom: calc(98px + var(--map3d-safe-area-bottom, env(safe-area-inset-bottom, 0px)) + var(--country-exit-lift, 0px));
-    margin: 0 !important;
-    pointer-events: auto;
-    display: flex;
-    flex-direction: column-reverse;
-}
-/* Keep the icon beside refresh when the list opens upwards. */
-body.is-pwa.is-3d #arcgisBasemapCtrl .arcgis-basemap-header {
-    width: 38px;
-    align-self: flex-start;
-}
-body.is-pwa.is-3d #arcgisBasemapCtrl .arcgis-basemap-list {
-    border-top: 0;
-    border-bottom: 1px solid rgba(184, 216, 240, 0.14);
 }
 
 /* The 2D/3D switch rides the same glass material as the map icons
@@ -291,8 +248,8 @@ body.is-3d #map3d-refresh { display: inline-flex; }
 #map3d-refresh:disabled { opacity: 0.65; cursor: progress; }
 
 /* Installed PWA only: the switch and the refresh action are 38×38 icon-sized
-   squares, exactly like the compass, Detect and base-layer buttons they share
-   the bottom-left control column with (css/styles.css, index.html). The
+   squares, exactly like the compass and Detect buttons they share the
+   bottom-left control column with (css/styles.css, index.html). The
    website keeps the roomier text pill above — it has the whole bottom-centre
    slot. The id + body-class specificity here (1,1,1) beats both the shared
    pill rule and the 720px phone media query's 44px touch bump, so the column
@@ -380,7 +337,6 @@ body:not(.is-pwa).is-3d #map3d-bar {
 body.is-3d #map3d-bar { display: flex; }
 
 #map3d-bar > * { pointer-events: auto; flex-shrink: 0; }
-#map3d-bar.collapsed .m3d-row,
 #map3d-bar.collapsed .m3d-actions { display: none; }
 
 .m3d-head {
@@ -404,39 +360,6 @@ body.is-3d #map3d-bar { display: flex; }
     padding: 2px 4px;
 }
 
-#map3d-bar .m3d-row {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    padding: 6px 10px;
-    border-radius: 8px;
-    border: 1px solid rgba(184, 216, 240, 0.24);
-    background: rgba(6, 14, 30, 0.48);
-    backdrop-filter: blur(4px);
-}
-#map3d-bar .m3d-row > label { display: flex; justify-content: space-between; gap: 6px; }
-/* The bar's only row is the basemap picker: the exaggeration / pitch /
- * bearing sliders (and their `input[type="range"]` skin) are gone — the 3D
- * camera is moved by gestures, and the DEM exaggeration is a fixed constant. */
-#map3d-bar .m3d-basemap-select {
-    display: block;
-    width: 100%;
-    min-height: 36px;
-    margin: 0;
-    padding: 6px 8px;
-    border: 1px solid rgba(184, 216, 240, 0.24);
-    border-radius: 6px;
-    background: rgba(6, 14, 30, 0.86);
-    color: rgba(245, 240, 235, 0.94);
-    font: inherit;
-    cursor: pointer;
-}
-#map3d-bar .m3d-basemap-select:focus-visible {
-    outline: 2px solid #c8a96e;
-    outline-offset: 1px;
-}
-#map3d-bar .m3d-basemap-select option { background: #0a1526; color: #f5f0eb; }
-#map3d-bar .m3d-row:focus-within { border-color: #c8a96e; }
 #map3d-bar .m3d-head { text-shadow: 0 1px 3px #060e1e; }
 
 .m3d-actions { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -566,18 +489,15 @@ body.is-pwa.is-3d #map3d-surface .maplibregl-ctrl-attrib {
     overflow-wrap: anywhere;
 }
 
-/* In the installed PWA the separate layer button already provides the
- * basemap picker. Keep only the camera shortcuts in this bar, even if it was
- * collapsed before entering the PWA. The website keeps its own picker. */
-body.is-pwa.is-3d #map3d-bar .m3d-head,
-body.is-pwa.is-3d #map3d-bar .m3d-basemap-row { display: none; }
+/* The bar is only the camera shortcuts — the base map is chosen in the
+ * terrain sheet — so its heading is not shown, even if the bar was collapsed
+ * before entering the PWA. */
+body.is-pwa.is-3d #map3d-bar .m3d-head { display: none; }
 body.is-pwa.is-3d #map3d-bar.collapsed .m3d-actions { display: flex; }
 
-/* Desktop web 3D: the same compact controls as the installed PWA. The
- * existing Leaflet picker remains the single source of basemap state; only
- * its position changes, and its list opens upwards from the icon. */
+/* Desktop web 3D: the same compact controls as the installed PWA. */
 body:not(.is-pwa).is-3d .m3d-toggle-group {
-    left: calc(50% - 22px);
+    left: 50%;
     bottom: calc(96px + var(--country-exit-lift, 0px));
 }
 body:not(.is-pwa).is-3d #map3d-toggle,
@@ -590,36 +510,12 @@ body:not(.is-pwa).is-3d #map3d-refresh {
     gap: 3px;
 }
 body:not(.is-pwa).is-3d #map3d-refresh .m3d-refresh-count { display: none; }
-body:not(.is-pwa).is-3d #detectlab-map .leaflet-bottom.leaflet-left {
-    position: absolute !important;
-    width: 100%;
-    bottom: 0 !important;
-    pointer-events: none;
-}
-body:not(.is-pwa).is-3d #detectlab-map #arcgisBasemapCtrl {
-    position: absolute;
-    left: calc(50% + 25px);
-    bottom: calc(98px + var(--country-exit-lift, 0px));
-    margin: 0 !important;
-    pointer-events: auto;
-    display: flex;
-    flex-direction: column-reverse;
-}
-body:not(.is-pwa).is-3d #arcgisBasemapCtrl .arcgis-basemap-header {
-    width: 38px;
-    align-self: flex-start;
-}
-body:not(.is-pwa).is-3d #arcgisBasemapCtrl .arcgis-basemap-list {
-    border-top: 0;
-    border-bottom: 1px solid rgba(184, 216, 240, 0.14);
-}
 body:not(.is-pwa).is-3d #map3d-bar {
     bottom: calc(142px + var(--country-exit-lift, 0px));
     width: 280px;
     max-width: calc(100% - 100px);
 }
-body:not(.is-pwa).is-3d #map3d-bar .m3d-head,
-body:not(.is-pwa).is-3d #map3d-bar .m3d-basemap-row { display: none; }
+body:not(.is-pwa).is-3d #map3d-bar .m3d-head { display: none; }
 body:not(.is-pwa).is-3d #map3d-bar.collapsed .m3d-actions { display: flex; }
 
 /* ══════════════════════════════════════════════════════════════════════════

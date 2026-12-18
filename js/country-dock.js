@@ -9,10 +9,6 @@
        every country initial — hovering (or focusing) a code prints
        the full country name, clicking it moves the locked map view
        to that country;
-     • a small “World hillshade” checkbox that lays the Esri World
-       Hillshade tiles (30 m terrain shading) over the flat 2D
-       basemap (and any historical imagery overlay) — a selection
-       keeps the working map in 2D and only overlays the relief;
      • the “Exit view” button, which appears in the middle of the
        lower edge once the locked country view is zoomed all the way
        out. Exiting releases the lock, pulls back to the European
@@ -30,22 +26,6 @@
     if (!window || !document) return;
 
     /* ── Configuration ── */
-    // Esri World Hillshade — the same terrain shading the ArcGIS reference
-    // uses, served as plain Web-Mercator tiles.
-    var HS_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}';
-    var HS_ATTRIBUTION = 'World Hillshade &copy; Esri, USGS, NOAA';
-    var HS_PANE = 'pane_world_hillshade';
-    // Same z-index as the basemap panes (satellite / historical mosaics). The
-    // pane is created at runtime, so it is the last child at that level and
-    // therefore paints directly above the basemap and below every data pane
-    // (OSM places 401, UAT 402, LIDAR 610, historical maps 640+…).
-    var HS_PANE_Z = '400';
-    var HS_OPACITY = 0.5;
-    // The dataset is a single fused layer; asking for deeper levels returns
-    // empty placeholders, so Leaflet overzooms the level-16 tiles instead.
-    var HS_MAX_NATIVE_ZOOM = 16;
-    var HS_STORAGE_KEY = 'detectlab_world_hillshade_v1';
-
     // How close to the zoom floor counts as “zoomed out at maximum”.
     var EXIT_ZOOM_TOLERANCE = 0.05;
 
@@ -76,9 +56,6 @@
         return null;
     }
 
-    function safeGet(key) { try { return window.localStorage.getItem(key); } catch (e) { return null; } }
-    function safeSet(key, value) { try { window.localStorage.setItem(key, value); } catch (e) {} }
-
     function currentIso() { return String(window._detectlabSelectedCountry || '').toUpperCase(); }
 
     /* ── Module state ── */
@@ -88,8 +65,6 @@
         open: false,
         busy: false,
         buttons: {},          // iso → the grid button, so no querySelectorAll is needed
-        hillshadeLayer: null,
-        hillshadeOn: false,
         boundMap: null,       // the Leaflet instance carrying our zoom listener
         boundContainer: null, // the map container carrying the wheel fallback
         lastZoom: null,
@@ -106,8 +81,6 @@
         els.grid = document.getElementById('countryDockGrid');
         els.name = document.getElementById('countryDockName');
         els.close = document.getElementById('countryDockClose');
-        els.hs = document.getElementById('countryDockHillshade');
-        els.hsInfo = document.getElementById('countryDockHsInfo');
         els.exit = document.getElementById('countryExitViewBtn');
     }
 
@@ -225,91 +198,6 @@
         try { p = g.selectCountry(iso); } catch (e) { p = null; }
         if (p && typeof p.then === 'function') p.then(function () { done(null); }, done);
         else done(null);
-    }
-
-    /* ══════════════════════════════════════════════════════════
-       World hillshade overlay (never touches the basemap itself)
-       ══════════════════════════════════════════════════════════ */
-    function ensureHillshadeLayer() {
-        if (state.hillshadeLayer) return state.hillshadeLayer;
-        if (!window.L || typeof window.L.tileLayer !== 'function') return null;
-        var map = activeMap();
-        if (!map) return null;
-        try {
-            if (typeof map.getPane === 'function' && !map.getPane(HS_PANE) && typeof map.createPane === 'function') {
-                map.createPane(HS_PANE);
-            }
-            var pane = (typeof map.getPane === 'function') ? map.getPane(HS_PANE) : null;
-            if (pane && pane.style) pane.style.zIndex = HS_PANE_Z;
-            state.hillshadeLayer = window.L.tileLayer(HS_URL, {
-                pane: HS_PANE,
-                opacity: HS_OPACITY,
-                minZoom: 1,
-                maxZoom: 20,
-                maxNativeZoom: HS_MAX_NATIVE_ZOOM,
-                attribution: HS_ATTRIBUTION,
-                crossOrigin: false,
-                className: 'country-dock-hillshade-tiles'
-            });
-        } catch (e) {
-            console.warn('[DetectLab] Country dock: world hillshade layer unavailable', e);
-            return null;
-        }
-        // The working basemap is flat Leaflet/Web Mercator; the Leaflet layer
-        // remains the single source of truth for this overlay.
-        return state.hillshadeLayer;
-    }
-
-    function setHillshade(on, opts) {
-        var map = activeMap();
-        // The terrain sheet owns the numerical grid, including persisted toggles.
-        // Standalone dock embeds without the renderer retain their legacy layer.
-        if (window.DetectLabVisualization?.toggleHillshade) {
-            state.hillshadeOn = !!on;
-            if (els.hs) els.hs.checked = !!on;
-            if (!opts || opts.persist !== false) safeSet(HS_STORAGE_KEY, on ? '1' : '0');
-            if (!opts?.fromSheet) window.DetectLabVisualization.toggleHillshade(!!on, map);
-            return state.hillshadeOn;
-        }
-        var layer = on ? ensureHillshadeLayer() : state.hillshadeLayer;
-        state.hillshadeOn = !!on;
-        if (layer && map) {
-            try {
-                if (on && !map.hasLayer(layer)) layer.addTo(map);
-                else if (!on && map.hasLayer(layer)) map.removeLayer(layer);
-            } catch (e) {
-                console.warn('[DetectLab] Country dock: could not toggle world hillshade', e);
-            }
-        }
-        if (els.hs) els.hs.checked = !!on;
-        if (!opts || opts.persist !== false) safeSet(HS_STORAGE_KEY, on ? '1' : '0');
-        return !!(on && layer);
-    }
-
-    function readHillshadeFlag() { return safeGet(HS_STORAGE_KEY) === '1'; }
-
-    // The app hides Leaflet's own attribution control, so every live layer
-    // credits its source through showLayerInfo() (same as the satellite tab).
-    function showHillshadeInfo() {
-        if (typeof window.showLayerInfo !== 'function') return;
-        var lang = (typeof window._currentLang === 'function') ? window._currentLang() : 'ro';
-        if (window.DetectLabVisualization?.hillshadeCredit) {
-            window.showLayerInfo('Hillshade', window.DetectLabVisualization.hillshadeCredit(),
-                lang === 'en' ? 'Change elevation source and illumination under Visualization Modes → Hillshade.' :
-                    'Schimbă sursa de elevație și iluminarea în Visualization Modes → Hillshade.');
-            return;
-        }
-        var description = (lang === 'en')
-            ? 'Esri World Hillshade (30 m) is drawn over the flat 2D basemap and any selected ' +
-              'historical imagery, keeping terrain readable during the country view. Toggle it ' +
-              'with the small checkbox next to the country button.'
-            : 'Esri World Hillshade (30 m) se suprapune peste harta 2D și peste imaginile istorice ' +
-              'selectate, pentru a evidenția relieful în vizualizarea țării. Se comută din bifa mică ' +
-              'de lângă butonul de țară.';
-        window.showLayerInfo(
-            (lang === 'en') ? 'World Hillshade' : 'Relief umbrit (World Hillshade)',
-            HS_ATTRIBUTION + ' — 30 m terrain shading (Esri, USGS, NOAA)',
-            description);
     }
 
     /* ══════════════════════════════════════════════════════════
@@ -447,17 +335,6 @@
                 if (b) showName(b.getAttribute('data-iso'));
             });
         }
-        if (els.hs) {
-            els.hs.addEventListener('change', function (e) {
-                setHillshade(!!(e && e.target && e.target.checked));
-            });
-        }
-        if (els.hsInfo) {
-            els.hsInfo.addEventListener('click', function (e) {
-                if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
-                showHillshadeInfo();
-            });
-        }
         if (els.exit) {
             els.exit.addEventListener('click', function (e) {
                 if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
@@ -516,7 +393,6 @@
         state.attached = true;
         wire();
         watchSearchResults();
-        if (readHillshadeFlag()) setHillshade(true, { persist: false });
         bindMap(activeMap());
         buildGrid();
         sync();
@@ -533,10 +409,6 @@
         }
     }
 
-    // Convenience hook in the app's own naming style (window.setSatPeriod,
-    // window.toggleSatellite60sMap…): window.toggleWorldHillshade(true/false).
-    window.toggleWorldHillshade = setHillshade;
-
     window.DetectLabCountryDock = {
         attach: attach,
         open: function () { setOpen(true); },
@@ -544,9 +416,6 @@
         toggle: function () { setOpen(!state.open); },
         isOpen: function () { return !!state.open; },
         selectCountry: pick,
-        toggleHillshade: setHillshade,
-        isHillshadeOn: function () { return !!state.hillshadeOn; },
-        hillshadeDisabled: function () { return safeGet(HS_STORAGE_KEY) === '0'; },
         exitView: exitView,
         refresh: function () { buildGrid(); sync(); evaluateExitButton(); },
         // Internal hooks for the node test-suite (test-country-dock.js).
@@ -559,8 +428,6 @@
             sync: sync,
             setOpen: setOpen,
             pick: pick,
-            setHillshade: setHillshade,
-            ensureHillshadeLayer: ensureHillshadeLayer,
             evaluateExitButton: evaluateExitButton,
             exitView: exitView,
             wire: wire,
@@ -568,14 +435,8 @@
             onZoomEnd: onZoomEnd,
             onWheelAttempt: onWheelAttempt,
             reachableFloor: reachableFloor,
-            showHillshadeInfo: showHillshadeInfo,
             countries: countries,
             closest: closest,
-            HS_URL: HS_URL,
-            HS_PANE: HS_PANE,
-            HS_PANE_Z: HS_PANE_Z,
-            HS_OPACITY: HS_OPACITY,
-            HS_STORAGE_KEY: HS_STORAGE_KEY,
             EXIT_ZOOM_TOLERANCE: EXIT_ZOOM_TOLERANCE
         }
     };

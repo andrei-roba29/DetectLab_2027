@@ -1583,28 +1583,12 @@
             }
             container.appendChild(buildGroup(group));
         });
-        // Danish bases are intentionally NOT mirrored into the ArcGIS basemap control —
-        // the control must only ever show Imagery (ArcGIS), Topographic (ArcGIS) and Terrain (ArcGIS).
-        // Clean up any legacy Danish buttons that might still be in the DOM from an older build.
-        try {
-            var legacyControl = document.getElementById('arcgisBasemapCtrl');
-            if (legacyControl) {
-                Array.prototype.forEach.call(legacyControl.querySelectorAll('[data-danish-basemap]'), function (btn) {
-                    if (btn && btn.parentNode) btn.parentNode.removeChild(btn);
-                });
-            }
-        } catch (e) {}
         // The shared Heritage/Kulturarv group reuses this section's real rows.
         // A locale change rebuilds the section DOM, so announce the new body
         // before consumers try to move it into their common accordion.
         if (typeof window.CustomEvent === 'function' && typeof document.dispatchEvent === 'function') {
             document.dispatchEvent(new window.CustomEvent('detectlab:danish-panel-built'));
         }
-    }
-
-    function relabelControl() {
-        // No-op: Danish titles are not mirrored into the ArcGIS basemap control any more.
-        // The control only contains the three ArcGIS basemaps.
     }
 
     function syncUI() {
@@ -1625,15 +1609,6 @@
         var any = LAYERS.some(function (layer) { return !!runtime.active[layer.id]; });
         var master = document.getElementById(MASTER_ID);
         if (master && master.checked !== any) master.checked = any;
-        // No syncing into the ArcGIS basemap control — it only shows the three ArcGIS basemaps.
-        try {
-            var legacyControl2 = document.getElementById('arcgisBasemapCtrl');
-            if (legacyControl2) {
-                Array.prototype.forEach.call(legacyControl2.querySelectorAll('[data-danish-basemap]'), function (btn) {
-                    if (btn && btn.parentNode) btn.parentNode.removeChild(btn);
-                });
-            }
-        } catch (e2) {}
         var first = Object.keys(runtime.notices).filter(function (key) { return runtime.notices[key]; })[0];
         setNotice(first ? runtime.notices[first].text : '');
     }
@@ -1789,7 +1764,6 @@
          * change) keep their default; explicit choices in `expandedGroups`
          * are untouched. */
         setExpanded(runtime.expanded);
-        relabelControl();
         var title = document.getElementById('danishGroupTitle');
         if (title) title.textContent = tr(CONFIG.groupLabel);
         Object.keys(runtime.rows).forEach(function (id) {

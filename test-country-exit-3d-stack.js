@@ -27,9 +27,10 @@
  *
  * In the installed PWA (body.is-pwa) the switch left this bottom-centre
  * column in the 2D view: it heads the map's bottom-left control column,
- * directly above the base-layer button (#arcgisBasemapCtrl), placed by the
- * custom properties js/map3d-terrain.js measures — see
- * MAP3D_SWITCH_BASE_LAYER_COLUMN.md and test-3d-switch-base-layer-column.js.
+ * directly above Leaflet's own corner (the base-layer button that used to
+ * head it is gone), placed by the custom properties js/map3d-terrain.js
+ * measures — see
+ * MAP3D_SWITCH_BASE_LAYER_COLUMN.md and test-3d-switch-anchor.js.
  * While 3D is on, however, the group (now the 2D switch + refresh) returns to
  * bottom-centre, under the centred 3D bar — see PWA_3D_BUTTON_SIZE_CENTRE.md
  * — and re-reads --country-exit-lift so the pill stays tappable there too.
@@ -107,7 +108,7 @@ console.log('[Test] “Exit view” and the 2D/3D switch share the bottom-centre
  * 3. The switch left this column, so the pill cannot be covered again
  * ══════════════════════════════════════════════════════════════════════════ */
 {
-    /* PWA-only: in 2D the switch sits above the base-layer button (measured
+    /* PWA-only: in 2D the switch sits above Leaflet's corner (measured
        anchor); the website keeps its bottom-centre switch, and neither the
        column rule nor the website rule reads the pill's lift or the dock's
        clearance. The ONE exception is the PWA 3D view: the group returns to
@@ -126,7 +127,7 @@ console.log('[Test] “Exit view” and the 2D/3D switch share the bottom-centre
             'only the centred 3D rule may read --country-exit-lift: ' + rule.trim());
     });
     const centred3d = ruleOf(skinCss, 'body.is-pwa.is-3d .m3d-toggle-group');
-    assert(/left:\s*calc\(50% - 22px\)/.test(centred3d) && /translateX\(-50%\)/.test(centred3d),
+    assert(/left:\s*50%/.test(centred3d) && /translateX\(-50%\)/.test(centred3d),
         'in PWA 3D the switch + refresh group centres on the lower edge');
     assert(/--country-exit-lift/.test(centred3d) &&
            /96px \+ var\(--map3d-safe-area-bottom, env\(safe-area-inset-bottom, 0px\)\)/.test(centred3d),
@@ -138,10 +139,10 @@ console.log('[Test] “Exit view” and the 2D/3D switch share the bottom-centre
     const pwa = ruleOf(skinCss, 'body.is-pwa .m3d-toggle-group');
     assert(!/left:\s*50%/.test(pwa),
         'the PWA switch is not centred: ' + pwa.trim());
-    assert(/bottom:\s*var\(--m3d-anchor-bottom, calc\(146px \+ var\(--map3d-safe-area-bottom, env\(safe-area-inset-bottom, 0px\)\)\)\)/.test(pwa),
-        'the installed-PWA fallback keeps the home-indicator inset (146px + inset)');
+    assert(/bottom:\s*var\(--m3d-anchor-bottom, calc\(102px \+ var\(--map3d-safe-area-bottom, env\(safe-area-inset-bottom, 0px\)\)\)\)/.test(pwa),
+        'the installed-PWA fallback keeps the home-indicator inset (102px + inset)');
     assert(/left:\s*var\(--m3d-anchor-left, 10px\)/.test(pwa),
-        'and --m3d-anchor-left, left-aligned with the base-layer button');
+        'and --m3d-anchor-left, left-aligned with Leaflet\'s corner');
     const shared = ruleOf(skinCss, '.m3d-toggle-group');
     assert(!/position:/.test(shared) && !/bottom:/.test(shared) && !/left:/.test(shared),
         'the shared rule is box model only; placement is environment-specific');
@@ -175,7 +176,7 @@ console.log('[Test] “Exit view” and the 2D/3D switch share the bottom-centre
     assert(!/body:not\(\.is-pwa\)[^{]*--country-exit-lift/.test(dockFlat),
         'no non-PWA rule arms the lift');
 
-    const TAG = '20261021-country-exit-3d-stack';
+    const TAG = '20261218-terrain-viewer-only';
     for (const asset of ['css/country-dock.css', 'js/country-dock.js']) {
         const url = asset + '?v=' + TAG;
         assert(html.indexOf(url) !== -1, 'index.html loads ' + url);
@@ -271,9 +272,13 @@ async function browserChecks() {
             assert(geometry.pillHit,
                 label + ': the pill’s centre must belong to the pill, not to the switch (hit: '
                 + geometry.hitId + ')');
-            const anchorBottom = pwa ? 192 : 146;      /* documented CSS fallbacks */
+            /* documented CSS fallbacks: the PWA column (102px), the website
+               (66px desktop, 58px phones) and the PWA 3D slot (96px + the
+               46px lift while the pill shows). */
+            const anchorBottom = pwa ? (is3d ? 96 + (lift ? 46 : 0) : 102)
+                : (width <= 720 ? 58 : 66);
             assert(Math.abs(geometry.toggle.bottom - (height - anchorBottom)) < 1.5,
-                label + ': the switch keeps the base-layer column’s anchor (bottom '
+                label + ': the switch keeps its column’s anchor (bottom '
                 + geometry.toggle.bottom + ', expected ' + (height - anchorBottom) + ')');
             if (geometry.bar) {
                 assert(geometry.bar.bottom <= geometry.toggle.top + 0.5,

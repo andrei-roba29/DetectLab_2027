@@ -26,8 +26,8 @@ const map3dUrl = (indexHtml.match(/src="(js\/map3d-terrain\.js\?v=[^"]+)"/) || [
 assert(mapAppUrl, 'index.html loads map-app.js');
 assert(map3dUrl, 'index.html loads the 3D terrain viewer');
 assert(indexHtml.indexOf(pickerUrl) <
-       indexHtml.indexOf('js/country-dock.js?v=20261021-country-exit-3d-stack') &&
-       indexHtml.indexOf('js/country-dock.js?v=20261021-country-exit-3d-stack') <
+       indexHtml.indexOf('js/country-dock.js?v=20261218-terrain-viewer-only') &&
+       indexHtml.indexOf('js/country-dock.js?v=20261218-terrain-viewer-only') <
        indexHtml.indexOf(mapAppUrl),
     'gate, country dock and map-app load in the documented order');
 /* The retired MapLibre globe BASEMAP stays gone; MapLibre GL is now loaded on

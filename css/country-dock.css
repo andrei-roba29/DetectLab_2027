@@ -1,11 +1,11 @@
 /* ══════════════════════════════════════════════════════════════
-   DetectLab — Country dock + World Hillshade + “Exit view”
+   DetectLab — Country dock + “Exit view”
    ──────────────────────────────────────────────────────────────
    Styles for js/country-dock.js: the small control strip glued
-   under the map search bar (country initials button + World
-   hillshade checkbox), the slide-down country list, and the
-   bottom-centre “Exit view” button that only appears once the
-   locked country view is zoomed all the way out.
+   under the map search bar (country initials button), the
+   slide-down country list, and the bottom-centre “Exit view”
+   button that only appears once the locked country view is
+   zoomed all the way out.
    See COUNTRY_SELECTION_DOCK.md.
    ══════════════════════════════════════════════════════════════ */
 
@@ -69,76 +69,6 @@ html.globe-gate-open .country-dock { display: none !important; }
     transition: transform .18s;
 }
 .country-dock.is-open .country-dock-btn .country-dock-caret { transform: rotate(180deg); }
-
-/* ── Small “World hillshade” checkbox ── */
-.country-dock-hs {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    padding: 6px 10px;
-    border-radius: 8px;
-    border: 1px solid rgba(184, 216, 240, 0.18);
-    background: rgba(6, 14, 30, 0.88);
-    backdrop-filter: blur(16px);
-    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
-    color: rgba(245, 240, 235, 0.85);
-    font: 500 0.74rem/1 'Outfit', sans-serif;
-    white-space: nowrap;
-    cursor: pointer;
-    user-select: none;
-    -webkit-user-select: none;
-    transition: border-color .18s, color .18s;
-}
-.country-dock-hs:hover { border-color: rgba(128, 211, 248, 0.42); color: #F5F0EB; }
-
-.country-dock-hs input[type="checkbox"] {
-    appearance: none;
-    -webkit-appearance: none;
-    position: relative;
-    width: 14px;
-    height: 14px;
-    margin: 0;
-    flex-shrink: 0;
-    border-radius: 3px;
-    border: 1px solid rgba(184, 216, 240, 0.45);
-    background: rgba(255, 255, 255, 0.06);
-    cursor: pointer;
-    transition: background .15s, border-color .15s;
-}
-.country-dock-hs input[type="checkbox"]:checked {
-    background: #B9FF00;
-    border-color: #B9FF00;
-}
-.country-dock-hs input[type="checkbox"]:checked::after {
-    content: '✓';
-    position: absolute;
-    inset: 0;
-    color: #08111f;
-    font: 700 11px/14px system-ui, sans-serif;
-    text-align: center;
-}
-.country-dock-hs input[type="checkbox"]:focus-visible {
-    outline: 2px solid rgba(185, 255, 0, 0.6);
-    outline-offset: 1px;
-}
-
-/* Layer-info ⓘ for the World-hillshade overlay (the app hides Leaflet's own
-   attribution control, so live layers credit their source through a popup). */
-.country-dock-info {
-    width: 26px;
-    height: 26px;
-    flex-shrink: 0;
-    padding: 0;
-    border-radius: 50%;
-    border: 1px solid rgba(184, 216, 240, 0.2);
-    background: rgba(6, 14, 30, 0.88);
-    backdrop-filter: blur(16px);
-    color: rgba(184, 216, 240, 0.7);
-    font: 600 0.72rem/1 'Outfit', sans-serif;
-    cursor: pointer;
-    transition: color .18s, border-color .18s;
-}
-.country-dock-info:hover { color: #F5F0EB; border-color: rgba(128, 211, 248, 0.5); }
 
 /* ── Slide-down panel with the country initials ── */
 .country-dock-panel {
@@ -292,7 +222,6 @@ body.is-pwa.country-exit-open {
 }
 
 @media (max-width: 480px) {
-    .country-dock-hs { font-size: 0.7rem; padding: 6px 8px; }
     .country-dock-grid { grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); max-height: 44vh; }
     .country-exit-view { font-size: 0.78rem; padding: 9px 15px; }
 }

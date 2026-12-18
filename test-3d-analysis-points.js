@@ -289,14 +289,12 @@ function potentialChecks() {
  * ═══════════════════════════════════════════════════════════════════════ */
 function viewerChecks() {
     const style = Viewer3D._buildStyle();
-    const hillshade = style.layers.find((l) => l.id === 'm3d-hillshade');
-    assert.ok(hillshade, 'the style carries the DEM hillshade');
-    ['hillshade-shadow-color', 'hillshade-highlight-color', 'hillshade-accent-color'].forEach((key) => {
-        const value = String(hillshade.paint[key]);
-        assert.ok(/^rgba\(/.test(value) && /,0\.55\)$/.test(value),
-            key + ' carries the configured 0.55 hillshade opacity (got ' + value + ')');
-    });
-    ok('3D style: DEM hillshade shades at the configured low opacity — the basemap stays itself');
+    assert.ok(!style.layers.some((l) => l.type === 'hillshade' || l.id === 'm3d-hillshade'),
+        'the style carries no hillshade of its own (v474)');
+    assert.strictEqual(style.layers.length, 1, 'the deck style holds one layer');
+    assert.strictEqual(style.layers[0].id, 'm3d-background',
+        'and it is the background alone — the basemap stays itself');
+    ok('3D style: no deck hillshade over the basemap');
 
     /* No analysis bridge may hand MapLibre a fill paint with a foreign
        property key (its style validation refuses the whole layer). */

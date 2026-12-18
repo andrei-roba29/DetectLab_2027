@@ -18,17 +18,16 @@ let frameBottom = 900;
 const dock = {style:{setProperty(k,v){props[k]=v;},removeProperty(k){delete props[k];}},
     offsetParent:{getBoundingClientRect:()=>({bottom:frameBottom,height:600})}};
 const box = (top,height=38,width=38)=>({getBoundingClientRect:()=>({top,height,width})});
-let header = box(750);
 const document={body:{classList:{contains:c=>classNames.has(c)}},getElementById:id=>
-    id==='layerActionDock' ? dock : id==='arcgisBasemapCtrl' ? {querySelector:()=>header} : null};
-const context=vm.createContext({document,toggleGroup:box(748),bar:box(710,30,280),BASE_LAYER_CTRL_ID:'arcgisBasemapCtrl',ANCHOR_GAP:8,Math,isFinite,Infinity});
+    id==='layerActionDock' ? dock : null};
+const context=vm.createContext({document,toggleGroup:box(748),bar:box(710,30,280),ANCHOR_GAP:8,Math,isFinite,Infinity});
 vm.runInContext(script.slice(start,end),context);
 assert(context.syncAnalysisDock()); assert.equal(props['--m3d-analysis-dock-bottom'],'198px');
 assert.equal(frameBottom-parseInt(props['--m3d-analysis-dock-bottom']),702, 'dock bottom is 8px above the highest 3D bar');
 // Wrapped translations / a taller 3D bar move the dock farther up.
 context.bar=box(675,65,280); context.syncAnalysisDock(); assert.equal(props['--m3d-analysis-dock-bottom'],'233px');
 // The PWA frame and its safe-area/country-exit lifts are measured, not guessed.
-classNames.add('is-pwa'); frameBottom=940; context.toggleGroup=box(705); context.bar=box(660,40,280); header=box(707);
+classNames.add('is-pwa'); frameBottom=940; context.toggleGroup=box(705); context.bar=box(660,40,280);
 context.syncAnalysisDock(); assert.equal(props['--m3d-analysis-dock-bottom'],'288px');
 // Hidden bar is ignored; 2D completely releases the measured offset.
 context.bar=box(0,0,0); context.syncAnalysisDock(); assert.equal(props['--m3d-analysis-dock-bottom'],'243px');

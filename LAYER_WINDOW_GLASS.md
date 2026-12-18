@@ -178,7 +178,8 @@ The tag bump touches the tests that pin `?v=20261025-…`: they were updated in
 the same pass (`test-map-control-spacing.js`, `test-map3d-terrain.js`,
 `test-mobile-fullscreen-controls.js`, `test-country-layer-filter.js`,
 `test-country-exit-3d-stack.js`, `test-lidar-3d-focus.js`,
-`test-3d-basemap-picker-lidar.js`, `test-3d-switch-base-layer-column.js`,
+`test-3d-basemap-picker-lidar.js`, `test-3d-switch-base-layer-column.js` (retired in v474, replaced by
+`test-3d-switch-anchor.js`),
 `test-map3d-mobile.js`, `test-map3d-slider-layout.js`,
 `test-basemap-restore-and-picker.js`).
 

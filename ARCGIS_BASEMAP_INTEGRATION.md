@@ -1,5 +1,26 @@
 # ArcGIS basemap integration (PR #283 fix — v184, gate layout v185, flat hand-off v186, retractable list v218)
 
+## v474 — the switcher is gone; the terrain sheet picks the base map
+
+The bottom-left switcher (`#arcgisBasemapCtrl`), its World Hillshade checkbox
+and the country dock's World hillshade are **removed**. What is left of this
+integration is the basemap stack itself:
+
+- the three ArcGIS base maps (Imagery / Topographic / Terrain) stay on
+  `pane_satellite` and are still chosen with `window.setArcgisBasemap(key)` /
+  `window.getArcgisBasemap()` (`js/map-app.js`, stored in
+  `localStorage['detectlab_arcgis_basemap_v1']`);
+- the only place that calls them is the terrain sheet — Visualization ▸
+  **Raster Basemap** and Sources ▸ **Basemaps** (`js/terrain-options.js`,
+  `js/terrain-sources-ui.js`). The 3D deck follows the 2D basemap through the
+  mirror; its bar has no basemap row any more.
+
+`test-arcgis-basemap-collapse.js`, `test-3d-basemap-button.js`,
+`test-desktop-3d-basemap-row.js`, `test-3d-switch-base-layer-column.js` and
+`tools/basemap-control-preview.html` described the removed control and were
+retired with it (`test-3d-switch-anchor.js` covers the switch's new anchor). Everything below is the
+history of the switcher.
+
 ## v218 — the base-map options are a retractable list
 
 The three base maps (**Imagery / Topographic / Terrain**) used to be a
@@ -27,11 +48,12 @@ scriptable through `window.setArcgisBasemapListOpen(open)` /
 `window.toggleArcgisBasemapList()`. The control still sits bottom-left, clear of
 the search bar, the layer panel and the PWA action dock.
 
-Regression checks: `node test-arcgis-basemap-collapse.js` runs the real control
-in jsdom (folded by default, the header caption names the active base map,
-unfold / refold, a choice applies *and* folds, outside click and Escape fold,
-the Danish anchor lands inside the list, and the CSS contract).
-`tools/basemap-control-preview.html` renders the control standalone over a real
+Regression checks (both retired in v474, with the control):
+`node test-arcgis-basemap-collapse.js` ran the real control in jsdom (folded by
+default, the header caption names the active base map, unfold / refold, a
+choice applies *and* folds, outside click and Escape fold, the Danish anchor
+lands inside the list, and the CSS contract).
+`tools/basemap-control-preview.html` rendered the control standalone over a real
 Esri tile for manual inspection.
 
 ## v185 — country gate "black screen" fix
@@ -76,15 +98,15 @@ DetectLab interface must stay primary, visible and functional.
   - **Topographic** — `World_Topo_Map`;
   - **Terrain** — `World_Terrain_Base` + `World_Terrain_Shaded_Relief`;
   - **World Hillshade** (30 m relief overlay) — shared with the country dock
-    checkbox via `window.toggleWorldHillshade`.
+    checkbox via `window.toggleWorldHillshade`. *(Both removed in v474.)*
   A compact bottom-left Leaflet control (`#arcgisBasemapCtrl`,
-  `js/map-app.js`) switches the basemap and toggles the hillshade; the choice
-  persists in `localStorage`. It sits clear of the search bar (top-centre),
-  the layer panel (right) and the PWA action dock (bottom-right).
+  `js/map-app.js`) switched the basemap and toggled the hillshade; the choice
+  persists in `localStorage`. *(The control was removed in v474; the choice is
+  made in the terrain sheet.)*
 - The **country gate** (lazy ArcGIS **SceneView** renderer
   `js/globe-arcgis-gate.js` + canvas fallback `js/globe-country-picker.js`),
-  the **country dock** (`js/country-dock.js`: country switcher, World
-  hillshade, “Exit view”), the locked country view, the country-scoped layer
+  the **country dock** (`js/country-dock.js`: country switcher, “Exit view”;
+  its World hillshade was removed in v474), the locked country view, the country-scoped layer
   window and the search bar's country-aware lookup are restored exactly as
   before the PR (`DetectLabGlobeGate.attach(map)` +
   `DetectLabCountryDock.attach(map)` in `js/map-app.js`).
@@ -150,16 +172,13 @@ and continues on the ordinary 2D working-map path.
   gate/dock assets and the new `js/map-app.js?v=20261011-arcgis-basemap`
   are precached; the atlas page assets remain precached.
 - In installed PWA mode the map header (tabs) is hidden by design, exactly as
-  before the PR — the floating PWA controls carry those actions; the basemap
-  switcher stays visible bottom-left.
+  before the PR — the floating PWA controls carry those actions. *(The basemap
+  switcher that stayed visible bottom-left was removed in v474.)*
 
 ## Verification
 
 - `node test-arcgis-primary-atlas.js` — integration checks for this fix
   (primary UI, no iframe, ArcGIS basemap stack, SceneView preserved).
-- `node test-arcgis-basemap-collapse.js` — v218: the base-map options are a
-  retractable list (folded by default, header names the active base map,
-  unfolds/refolds, a choice applies and folds, outside click and Escape fold).
 - `node test-globe-arcgis-gate.js` — v185: the gate keeps the SceneView's
   `display: flex` contract, the adapter refuses a collapsed (undrawable)
   surface and repairs the layout once before falling back to the canvas globe.

@@ -15,7 +15,7 @@ const root = __dirname;
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 for (const asset of ['js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=2',
     'js/terrain-kernels.js?v=5', 'js/vendor/tz-lookup.js?v=1', 'js/terrain-ramps-library.js?v=1', 'js/terrain-ramps.js?v=1',
-    'js/terrain-options.js?v=7', 'js/terrain-tiles.js?v=9', 'js/visualization-modes.js?v=10', 'js/terrain-sheet.js?v=7', 'css/terrain-sheet.css?v=6']) {
+    'js/terrain-options.js?v=7', 'js/terrain-tiles.js?v=9', 'js/visualization-modes.js?v=11', 'js/terrain-sheet.js?v=8', 'css/terrain-sheet.css?v=6']) {
     assert(read('index.html').includes(asset) && read('sw.js').includes(asset), 'missing asset ' + asset);
 }
 assert(Number((read('sw.js').match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1]) >= 471, 'the service worker cache name');
@@ -114,7 +114,6 @@ const STUBS = `(() => {
     map.createPane('pane_sat_hist');
     window._dlMap = map;
     window._dlIsPremium = () => false;
-    window.DetectLabCountryDock = { isHillshadeOn: () => false, toggleHillshade: (value) => { window.__calls.push('hillshade:' + value); } };
     window.DetectLabMap3D = { isOpen: () => false, open() {}, close() {}, getExaggeration: () => 1, setExaggeration: (v) => v };
     window.DetectLabGlobeGate = { open() {} };
     window.openMapTutorial = () => {};
@@ -273,7 +272,7 @@ const server = http.createServer((request, response) => {
         section('Terrain');
         // A mode that is off has no overlay to rebuild: switch Hillshade on first, as a visitor would.
         await ev(() => { const box = document.querySelector('.vm-mode[data-mode=shade] input'); if (!box.checked) box.click(); });
-        check(await ev(() => __overlays.length === 1 && __overlays[0].mode === 'shade' && __calls.includes('hillshade:true') && !document.querySelector('.vm-opt[data-mode=shade]').hidden), 'switching Hillshade on draws its overlay, tells the country dock and shows its section in Options');
+        check(await ev(() => __overlays.length === 1 && __overlays[0].mode === 'shade' && DetectLabVisualization.isHillshadeOn() && localStorage.getItem('dl.viz.shade') === '1' && !document.querySelector('.vm-opt[data-mode=shade]').hidden), 'switching Hillshade on draws its overlay, remembers the choice and shows its section in Options');
         await ev(() => __t.click('.ts-src-row input[type=radio]', 'Esri World Elevation - LERC'));
         check(await ev(() => document.querySelector('#vm-shade [data-param=source]').value === 'esri' && __overlays.at(-1).source === 'esri'), 'picking a terrain source drives the Visualization fold and rebuilds its overlays');
         await ev(() => { const row = __t.text('.ts-src-row', 'Esri World Elevation - LERC', __t.fold(0).parentElement); row.querySelector('.ts-src-iconbtn').click(); });

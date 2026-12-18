@@ -6,8 +6,8 @@
  *   file adds to the map, and it drapes EVERY layer the 2D Leaflet map is
  *   showing over real elevation (raster DEM):
  *
- *   base map ▸ hillshade (low opacity) ▸ every 2D layer in its pane order ▸
- *   vectors ▸ markers/labels/clusters ▸ heatmaps ▸ image overlays
+ *   base map ▸ every 2D layer in its pane order ▸ vectors ▸
+ *   markers/labels/clusters ▸ heatmaps ▸ image overlays
  *
  *   Nothing is re-defined here. Two shared sources feed the deck:
  *
@@ -374,10 +374,6 @@
             safeMode: 'mod avansat (calitate redusă)',
             pitch: 'Înclinare',
             bearing: 'Rotație',
-            basemap: 'Hartă de bază',
-            basemapImagery: 'Imagery ArcGIS',
-            basemapTopographic: 'Topographic ArcGIS',
-            basemapTerrain: 'Terrain ArcGIS',
             exaggeration: 'Exagerare relief',
             reset: 'Resetează',
             resetTitle: 'Reia poziția și unghiul hărții 2D',
@@ -421,10 +417,6 @@
             safeMode: 'safe mode (reduced quality)',
             pitch: 'Pitch',
             bearing: 'Bearing',
-            basemap: 'Base map',
-            basemapImagery: 'Imagery ArcGIS',
-            basemapTopographic: 'Topographic ArcGIS',
-            basemapTerrain: 'Terrain ArcGIS',
             exaggeration: 'Terrain exaggeration',
             reset: 'Reset',
             resetTitle: 'Return to the 2D camera',
@@ -1797,28 +1789,34 @@
         surface.classList.remove('is-busy', 'is-error');
     }
 
-    /* ── the switch's anchor: the bottom-left control column ─────────────────
-     * The 2D/3D switch sits directly above the base-layer button
-     * (#arcgisBasemapCtrl — the Leaflet control js/map-app.js folds the three
-     * ArcGIS base maps into). Leaflet stacks that corner in flow and every
-     * environment moves it: the installed PWA adds the Detect button to the
-     * compass column and rides the home-indicator inset, mobile-web fullscreen
-     * makes the corner position:fixed above the browser bar, and the control
-     * itself grows upward when its list folds open. So the offset is measured
-     * rather than guessed, and published on .map-wrapper — the box the switch
-     * and the 3D bar are positioned against — as three custom properties that
+    /* ── the switch's anchor: Leaflet's bottom-left control column ───────────
+     * In the installed PWA the 2D/3D switch heads the map's bottom-left
+     * control column: it sits directly above whatever Leaflet stacks in that
+     * corner (the compass, the PWA's Detect button). Leaflet stacks that
+     * corner in flow and every environment moves it: the installed PWA rides
+     * the home-indicator inset, and mobile-web fullscreen makes the corner
+     * position:fixed above the browser bar. So the offset is measured rather
+     * than guessed, and published on .map-wrapper — the box the switch and the
+     * 3D bar are positioned against — as three custom properties that
      * css/map3d-terrain.css reads:
-     *   --m3d-anchor-bottom  wrapper bottom → the control's top edge + the gap
-     *   --m3d-anchor-left    wrapper left   → the control's left edge
+     *   --m3d-anchor-bottom  wrapper bottom → the corner's top edge + the gap
+     *   --m3d-anchor-left    wrapper left   → the corner's left edge
      *   --m3d-stack-top      wrapper bottom → the switch's own top edge
      * The stylesheet keeps constants for the documented column as fallbacks,
      * so the switch is still placed correctly before the first measurement. */
-    var BASE_LAYER_CTRL_ID = 'arcgisBasemapCtrl';
-    var ANCHOR_GAP = 8;                 /* px between the base-layer button and the switch */
+    var LEAFLET_CORNER = '#detectlab-map .leaflet-bottom.leaflet-left';
+    var ANCHOR_GAP = 8;                 /* px between the control column and the switch */
     var anchorWatched = false;
     var anchorQueued = false;
     var anchorTimer = null;
     var anchorAttempts = 0;
+
+    /* Leaflet's own bottom-left corner: the stack the switch sits on. */
+    function leafletCorner() {
+        try {
+            return (typeof document.querySelector === 'function') ? document.querySelector(LEAFLET_CORNER) : null;
+        } catch (e) { return null; }
+    }
 
     function queueAnchorSync() {
         if (anchorQueued) return;
@@ -1841,10 +1839,8 @@
         if (!parent || typeof parent.getBoundingClientRect !== 'function') return false;
         var frame = parent.getBoundingClientRect();
         if (!frame.height) return false;
-        var ctrl = document.getElementById(BASE_LAYER_CTRL_ID);
-        var header = ctrl && ctrl.querySelector ? ctrl.querySelector('.arcgis-basemap-header') : null;
         var top = Infinity;
-        [toggleGroup, bar, header].forEach(function (el) {
+        [toggleGroup, bar].forEach(function (el) {
             if (!el || typeof el.getBoundingClientRect !== 'function') return;
             var rect = el.getBoundingClientRect();
             if (rect.height > 0 && rect.width > 0 && isFinite(rect.top)) top = Math.min(top, rect.top);
@@ -1860,18 +1856,18 @@
         try { new root.ResizeObserver(queueAnchorSync).observe(element); } catch (e) { /* optional */ }
     }
 
-    /* Returns true once the control has actually been measured. */
+    /* Returns true once the corner has actually been measured. */
     function syncToggleAnchor() {
         var host = wrapper();
         /* A stub wrapper (the layout harnesses) has no CSSStyleDeclaration:
          * say “not measured” instead of throwing inside a boot retry. */
         if (!host || !host.style || typeof host.style.setProperty !== 'function' ||
             typeof host.style.removeProperty !== 'function') return false;
-        var ctrl = document.getElementById(BASE_LAYER_CTRL_ID);
-        if (!ctrl || typeof ctrl.getBoundingClientRect !== 'function' ||
+        var corner = leafletCorner();
+        if (!corner || typeof corner.getBoundingClientRect !== 'function' ||
             typeof host.getBoundingClientRect !== 'function') {
-            /* No base-layer button in this document (a bare layout harness, or
-             * js/map-app.js has not built it yet): drop the properties so the
+            /* No Leaflet corner in this document (a bare layout harness, or the
+             * map has not built it yet): drop the properties so the
              * stylesheet's fallbacks place the switch. */
             host.style.removeProperty('--m3d-anchor-bottom');
             host.style.removeProperty('--m3d-anchor-left');
@@ -1879,96 +1875,25 @@
             return false;
         }
         var hostBox = host.getBoundingClientRect();
-        var ctrlBox = ctrl.getBoundingClientRect();
+        var cornerBox = corner.getBoundingClientRect();
         /* Nothing is laid out yet — keep the previous anchor rather than
          * publishing a zero that would drop the switch onto the corner. */
-        if (!hostBox.height || !ctrlBox.height) return false;
-        var bottom = Math.round(hostBox.bottom - ctrlBox.top + ANCHOR_GAP);
-        var left = Math.round(ctrlBox.left - hostBox.left);
+        if (!hostBox.height || !cornerBox.height) return false;
+        var bottom = Math.round(hostBox.bottom - cornerBox.top + ANCHOR_GAP);
+        var left = Math.round(cornerBox.left - hostBox.left);
         var height = (toggleGroup && typeof toggleGroup.getBoundingClientRect === 'function')
             ? Math.round(toggleGroup.getBoundingClientRect().height) : 0;
         host.style.setProperty('--m3d-anchor-bottom', bottom + 'px');
         host.style.setProperty('--m3d-anchor-left', left + 'px');
         host.style.setProperty('--m3d-stack-top', (bottom + height) + 'px');
-        /* The base-layer button is measured against the same corner: keep its
-         * lift over MapLibre's own bottom-left widgets in step with it. */
-        syncBasemapLift();
         return true;
-    }
-
-    /* ── the base-layer button's slot while 3D is on ────────────────────────
-     * css/map3d-terrain.css keeps ONE Leaflet control visible in the 3D view:
-     * the base-layer button (#arcgisBasemapCtrl). It keeps its bottom-left
-     * slot, but MapLibre parks its own widgets in the same corner — the compact
-     * source-credit button (the ⓘ) and the scale bar — so the button has to
-     * ride above them. MapLibre lays those out itself (10px margins, and the
-     * credit row grows when it is opened by the user), so the offset is
-     * measured, exactly like the switch's anchor above, and published on
-     * .map-wrapper as --m3d-basemap-lift:
-     *   --m3d-basemap-lift   wrapper bottom → top of MapLibre's bottom-left
-     *                        stack + the same 8px gap as the column
-     * The stylesheet keeps a constant fallback for the documented stack, so the
-     * button is placed correctly before the first measurement (and whenever the
-     * surface is not built yet). */
-    var BASEMAP_LIFT_ID = 'arcgisBasemapCtrl';
-    var liftCorner = null;
-    var liftObserved = false;
-
-    /* Returns true once MapLibre's corner has actually been measured. */
-    function syncBasemapLift() {
-        var host = wrapper();
-        if (!host || !host.style || typeof host.style.setProperty !== 'function' ||
-            typeof host.style.removeProperty !== 'function') return false;
-        var surf = surface;
-        var corner = (surf && typeof surf.querySelector === 'function')
-            ? surf.querySelector('.maplibregl-ctrl-bottom-left')
-            : null;
-        /* No MapLibre corner: the map is closed (the surface is display:none)
-         * or the SDK is still loading. Drop the property so the stylesheet's
-         * fallback places the button, and retry on the next anchor sync. */
-        if (!corner || typeof corner.getBoundingClientRect !== 'function' ||
-            typeof host.getBoundingClientRect !== 'function') {
-            host.style.removeProperty('--m3d-basemap-lift');
-            return false;
-        }
-        var hostBox = host.getBoundingClientRect();
-        var cornerBox = corner.getBoundingClientRect();
-        if (!hostBox.height || !cornerBox.height) return false;
-        /* Lift from the BOTTOM OF LEAFLET'S OWN CORNER, not from the wrapper
-         * edge: the installed PWA lifts that corner by the home-indicator inset
-         * (index.html), mobile-web fullscreen fixes it above the browser bar
-         * (css/styles.css) and MapLibre lifts its own corner by the same inset
-         * — so both are measured from where they actually are. Falling back to
-         * the wrapper edge when the corner is not measurable keeps a sensible
-         * value in the layout harnesses. */
-        var ctrl = document.getElementById(BASEMAP_LIFT_ID);
-        var leafletCorner = ctrl && ctrl.parentElement;
-        var base = (leafletCorner && typeof leafletCorner.getBoundingClientRect === 'function')
-            ? leafletCorner.getBoundingClientRect().bottom
-            : hostBox.bottom;
-        var lift = Math.round(base - cornerBox.top + ANCHOR_GAP);
-        if (lift < 0) lift = 0;
-        host.style.setProperty('--m3d-basemap-lift', lift + 'px');
-        watchBasemapLift(corner);
-        return true;
-    }
-
-    /* The credit row can grow (the ⓘ expands into full credits) and the whole
-     * corner moves when the surface is resized, neither of which is a window
-     * resize: follow the corner itself. */
-    function watchBasemapLift(corner) {
-        if (liftObserved || !corner) return;
-        if (typeof root.ResizeObserver !== 'function') return;
-        liftObserved = true;
-        liftCorner = corner;
-        try { new root.ResizeObserver(queueAnchorSync).observe(corner); } catch (e) { /* ignore */ }
     }
 
     function watchToggleAnchor() {
         if (anchorWatched) return;
         var host = wrapper();
-        var ctrl = document.getElementById(BASE_LAYER_CTRL_ID);
-        if (!host || !ctrl) return;             /* startAnchorWatch() retries */
+        var corner = leafletCorner();
+        if (!host || !corner) return;           /* startAnchorWatch() retries */
         anchorWatched = true;
         /* Every listener is optional: a layout harness may hand this module a
          * window or a document without one, and the anchor must still work. */
@@ -1979,13 +1904,12 @@
         if (typeof document.addEventListener === 'function') {
             document.addEventListener('fullscreenchange', queueAnchorSync);
         }
-        /* The control grows when its list of base maps folds open, the corner
-         * grows when a button joins the compass column, and the wrapper is
-         * resized by the panels folding — none of which is a window resize. */
+        /* The corner grows when a button joins the compass column, and the
+         * wrapper is resized by the panels folding — none of which is a
+         * window resize. */
         if (typeof root.ResizeObserver === 'function') {
             var observer = new root.ResizeObserver(queueAnchorSync);
-            observer.observe(ctrl);
-            if (ctrl.parentNode) observer.observe(ctrl.parentNode);
+            observer.observe(corner);
             observer.observe(host);
         }
         /* body.is-pwa (and the fullscreen classes) move the whole corner. */
@@ -2000,9 +1924,8 @@
     function startAnchorWatch() {
         watchToggleAnchor();
         if (anchorWatched || anchorTimer) return;
-        /* js/map-app.js builds the base-layer control inside its own async
-         * boot, so the first measurement can easily run before it exists:
-         * retry briefly, exactly the way the button's own boot loop does. */
+        /* Leaflet builds its control corner as the map boots, so the first
+         * measurement can easily run before it exists: retry briefly. */
         if (typeof root.setInterval !== 'function') { syncToggleAnchor(); return; }
         anchorTimer = root.setInterval(function () {
             anchorAttempts += 1;
@@ -2054,8 +1977,8 @@
         host.appendChild(toggleGroup);
         watchAnalysisControl(toggleGroup);
         refreshToggle();
-        /* Measure the base-layer button and follow it: the switch's slot in the
-         * bottom-left column belongs to that control's geometry. */
+        /* Measure Leaflet's bottom-left corner and follow it: the switch's
+         * slot in that column belongs to the stack's geometry. */
         syncToggleAnchor();
         startAnchorWatch();
         return toggleBtn;
@@ -2099,16 +2022,14 @@
         bar.innerHTML = [
             '<div class="m3d-head"><span>' + t('title') + '</span>',
             '<button type="button" class="m3d-collapse" title="Collapse" aria-expanded="true" aria-label="Toggle 3D controls">▾</button></div>',
-            '<div class="m3d-row m3d-basemap-row"><label for="map3d-basemap"><span>' + t('basemap') + '</span></label>',
-            '<select id="map3d-basemap" class="m3d-basemap-select">',
-            '<option value="imagery">' + t('basemapImagery') + '</option>',
-            '<option value="topographic">' + t('basemapTopographic') + '</option>',
-            '<option value="terrain">' + t('basemapTerrain') + '</option>',
-            '</select></div>',
-            /* No exaggeration / pitch / bearing sliders: the camera is moved by
-             * gestures only (drag to pan, right-drag or Ctrl+drag to pitch and
-             * rotate, two fingers on touch, Shift+arrows on a keyboard), and the
-             * DEM exaggeration is fixed at CONFIG.terrain.exaggeration.
+            /* No basemap row: the terrain sheet's Raster Basemap mode and its
+             * Sources ▸ Basemaps are the only base-layer control (the deck
+             * follows the 2D basemap through the mirror).
+             * No exaggeration / pitch / bearing sliders either: the camera is
+             * moved by gestures only (drag to pan, right-drag or Ctrl+drag to
+             * pitch and rotate, two fingers on touch, Shift+arrows on a
+             * keyboard), and the DEM exaggeration is fixed at
+             * CONFIG.terrain.exaggeration.
              * No duplicate LiDAR row in the bar either (desktop or PWA): the
              * expandable “LiDAR in 3D” window (#map3d-focus — minimized into
              * the shared bottom dock) already provides the status summary and
@@ -2121,40 +2042,6 @@
         ].join('');
         host.appendChild(bar);
         watchAnalysisControl(bar);
-
-        /* The 3D view uses the same basemap stack as Leaflet. Route selection
-         * through the existing 2D setter so there is still only one active
-         * basemap state; the mirror then replaces the raster in this deck. */
-        var basemapSelect = bar.querySelector('.m3d-basemap-select');
-        var basemapKeys = ['imagery', 'topographic', 'terrain'];
-        function syncBasemapSelect(key) {
-            if (!basemapSelect) return;
-            var active = key;
-            if (basemapKeys.indexOf(active) < 0) {
-                try {
-                    active = typeof root.getArcgisBasemap === 'function'
-                        ? root.getArcgisBasemap() : '';
-                } catch (e) { active = ''; }
-            }
-            if (basemapKeys.indexOf(active) >= 0) basemapSelect.value = active;
-        }
-        if (basemapSelect) {
-            basemapSelect.addEventListener('change', function () {
-                if (typeof root.setArcgisBasemap !== 'function') {
-                    syncBasemapSelect();
-                    return;
-                }
-                try {
-                    syncBasemapSelect(root.setArcgisBasemap(basemapSelect.value));
-                } catch (e) { syncBasemapSelect(); }
-                /* Sync the deck from this very event, unconditionally: a pick
-                 * that changes nothing on the 2D map fires no layer events, and
-                 * a missed event used to leave the 3D plan untouched. */
-                scheduleSync();
-            });
-        }
-        bar.syncBasemap = function () { syncBasemapSelect(); };
-        syncBasemapSelect();
 
         /* Camera movement is gesture-only on the desktop website: there are no
          * pitch / bearing / exaggeration inputs to wire here. The three
@@ -2189,14 +2076,6 @@
     function refreshBarCopy() {
         if (!bar) return;
         bar.querySelector('.m3d-head span').textContent = t('title');
-        /* The basemap picker is the only row left: the camera rows are gone
-         * (gesture-only view), so the copy pass has exactly one label. */
-        var rows = bar.querySelectorAll('.m3d-row > label > span');
-        if (rows[0]) rows[0].textContent = t('basemap');
-        var basemapOptions = bar.querySelectorAll('.m3d-basemap-select option');
-        if (basemapOptions[0]) basemapOptions[0].textContent = t('basemapImagery');
-        if (basemapOptions[1]) basemapOptions[1].textContent = t('basemapTopographic');
-        if (basemapOptions[2]) basemapOptions[2].textContent = t('basemapTerrain');
         var reset = bar.querySelector('.m3d-reset');
         if (reset) { reset.textContent = t('reset'); reset.title = t('resetTitle'); }
         refreshFocusRow();
@@ -2379,7 +2258,7 @@
     }
 
     /* ═══════════════════════════════════════════════════════════════════════
-     *  STYLE — background + DEM + hillshade + sky
+     *  STYLE — background + DEM + sky
      * -----------------------------------------------------------------------
      *  The base map is NOT defined here: it is one of the layers the mirror
      *  finds on the 2D map, so switching the 2D basemap switches the 3D one.
@@ -2458,28 +2337,13 @@
         }
     }
 
-    /* The hillshade layer's own DEM source (see buildStyle): same tiles as the
-     * terrain's, a separate id so MapLibre does not have to serve one pyramid
-     * to two consumers with different tile sizes. */
-    var HILLSHADE_DEM_ID = 'detectlab-dem-shade';
-
-    /** A #rrggbb colour with an alpha channel, as an rgba() string MapLibre
-     * parses identically everywhere (8-digit hex is not accepted by every
-     * style-spec version this viewer has shipped with). */
-    function hillshadeColor(hex, opacity) {
-        var m = /^#([0-9a-f]{6})$/i.exec(String(hex || ''));
-        if (!m || opacity >= 1) return String(hex || '');
-        var n = parseInt(m[1], 16);
-        return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + opacity + ')';
-    }
-
     /**
      * @param {object} maplibre resolved SDK namespace (unused — kept for the tests)
      * @param {boolean} safeMode drop everything that is decoration, not map:
-     *        sky and hillshade each cost an extra render pass and their own
-     *        render targets, which is the first thing to shed when a device is
-     *        too tight on GPU memory to open 3D at all. The DEM stays — the
-     *        relief is the reason 3D exists.
+     *        the sky costs an extra render pass and its own render target,
+     *        which is the first thing to shed when a device is too tight on
+     *        GPU memory to open 3D at all. The DEM stays — the relief is the
+     *        reason 3D exists.
      */
     function buildStyle(maplibre, safeMode) {
         var ts = terrainSource();
@@ -2490,15 +2354,9 @@
             layers: [{ id: 'm3d-background', type: 'background', paint: { 'background-color': '#0a1526' } }]
         };
 
-        /* DEM — the terrain and the hillshade read the same tiles from TWO
-         * sources. MapLibre 6.22 warns when one raster-dem source feeds both
-         * ("Please consider using two separate sources to improve rendering
-         * quality"): the terrain takes the source over (it resizes it for its
-         * own render targets), which is not the pyramid the hillshade layer
-         * wants to shade. The URLs are identical, so the second source is
-         * served from the browser's HTTP cache. */
+        /* DEM — the terrain's own raster-dem source. */
         if (ts.tiles.length && !ts.missingKey) {
-            var demSource = {
+            style.sources[ts.id] = {
                 type: 'raster-dem',
                 tiles: ts.tiles,
                 tileSize: ts.tileSize || 256,
@@ -2507,46 +2365,7 @@
                 maxzoom: isMobile() ? Math.min(ts.maxzoom, cfg.perf.mobileMaxTerrainZoom) : ts.maxzoom,
                 attribution: ts.attribution || ''
             };
-            style.sources[ts.id] = demSource;
-            style.sources[HILLSHADE_DEM_ID] = Object.assign({}, demSource);
             style.terrain = { source: ts.id, exaggeration: state.exaggeration };
-        }
-
-        /* Hillshade — drawn ABOVE the base map and BELOW every overlay, so the
-         * relief reads through the imagery instead of hiding under it. */
-        if (cfg.hillshade && cfg.hillshade.enabled && cfg.hillshade.mode === 'service') {
-            style.sources['m3d-hillshade-service'] = {
-                type: 'raster',
-                tiles: cfg.hillshade.serviceTiles,
-                tileSize: 256,
-                maxzoom: cfg.hillshade.serviceMaxzoom || 16,
-                attribution: cfg.hillshade.serviceAttribution || ''
-            };
-        } else if (cfg.hillshade && cfg.hillshade.enabled && !safeMode && style.sources[ts.id]) {
-            /* The relief must read THROUGH the imagery, at the configured low
-             * opacity — MapLibre has no hillshade-opacity property, so the
-             * opacity is carried as the alpha of the three shading colours
-             * (the shader multiplies its output by them, alpha included).
-             * At full alpha the DEM shading sat on the satellite base at
-             * full strength and the 3D view read as a grey topographic
-             * sheet instead of the same map the user had in 2D — the
-             * “3D turns the map topographic” report. `hillshade.opacity`
-             * (0.55 by default) was configured for exactly this and was
-             * never applied. */
-            var hsOpacity = cfg.hillshade.opacity == null ? 1 : Number(cfg.hillshade.opacity);
-            if (!isFinite(hsOpacity)) hsOpacity = 1;
-            hsOpacity = Math.max(0, Math.min(1, hsOpacity));
-            style.layers.push({
-                id: 'm3d-hillshade',
-                type: 'hillshade',
-                source: HILLSHADE_DEM_ID,
-                paint: {
-                    'hillshade-exaggeration': cfg.hillshade.exaggeration || 1,
-                    'hillshade-shadow-color': hillshadeColor('#2b2b33', hsOpacity),
-                    'hillshade-highlight-color': hillshadeColor('#ffffff', hsOpacity),
-                    'hillshade-accent-color': hillshadeColor('#3a3a45', hsOpacity)
-                }
-            });
         }
 
         if (cfg.sky && cfg.sky.enabled && !safeMode) {
@@ -2735,15 +2554,14 @@
         var cfg = REGISTRY.config();
         var lidarKeep = lidarFilter();
         var items = state.mirror.items.slice().filter(lidarKeep);
-        /* Desktop basemaps follow the picker, not a transient snapshot of the
+        /* Desktop basemaps follow the chosen ArcGIS sheet, not a transient snapshot of the
          * hidden Leaflet stack. Keep overlays mirrored, but give the selected
          * ArcGIS sheet(s) stable, explicit entries in the 3D deck. */
         var desktopBases = desktopBasemapDefs();
         if (desktopBases.length) {
             items = items.filter(function (item) {
                 var def = item.defId && REGISTRY.get(item.defId);
-                return item.pane !== 'pane_satellite' &&
-                    !(def && def.base && def.id !== 'base.hillshade');
+                return item.pane !== 'pane_satellite' && !(def && def.base);
             });
         }
         var entries = [];
@@ -2760,21 +2578,12 @@
 
         /* 2. registry fallbacks (raster only) */
         activeRegistryFallbacks().forEach(function (def) {
-            if (desktopBases.length && def.base && def.id !== 'base.hillshade') return;
+            if (desktopBases.length && def.base) return;
             entries.push({ id: def.id, z: def.z == null ? 500 : def.z, seq: seq += 1, kind: 'registry', def: def });
         });
 
-        /* 3. the hillshade belongs directly above the base map and below every
-         *    overlay: that is the whole point — the relief reads through the
-         *    imagery instead of hiding underneath it. */
-        var base = mirroredBaseItem();
-        var baseEntryId = desktopBases.length ? desktopBases[desktopBases.length - 1].id
-            : base ? 'm3d-2d-' + base.key
-            : (map && map.getLayer('base.imagery') ? 'base.imagery' : null);
-
         return {
             entries: entries,
-            baseEntryId: baseEntryId,
             unsupported: state.mirror.unsupported,
             cfg: cfg
         };
@@ -3435,26 +3244,6 @@
                     if (demSource && map.getSource(dem.id)) {
                         if (!seen[demSource.key]) sources.push(demSource);
                         seen[demSource.key] = true;
-                    }
-                } catch (e) { /* ignore */ }
-            }
-
-            var hillshade = REGISTRY.config().hillshade || {};
-            if (hillshade.enabled && hillshade.mode === 'service' && hillshade.serviceTiles &&
-                    hillshade.serviceTiles.length) {
-                var hillSource = makeTemplateRefreshSource({
-                    key: 'source:m3d-hillshade-service',
-                    label: '3D hillshade',
-                    tiles: hillshade.serviceTiles,
-                    minZoom: 0,
-                    maxZoom: hillshade.serviceMaxzoom || 16,
-                    sourceIds: ['m3d-hillshade-service'],
-                    paneZ: -2
-                });
-                try {
-                    if (hillSource && map.getSource('m3d-hillshade-service') && !seen[hillSource.key]) {
-                        seen[hillSource.key] = true;
-                        sources.push(hillSource);
                     }
                 } catch (e) { /* ignore */ }
             }
@@ -4269,7 +4058,7 @@
      * Returns true only when the whole pass really ran. The 1.5 s signature
      * poll commits the signature only on a successful pass: a throw used to
      * mark the deck “up to date” and froze it on the previous plan until some
-     * unrelated map change — the picker kept swapping the 2D layers while the
+     * unrelated map change — the sheet kept swapping the 2D layers while the
      * 3D view never moved (“changing the basemap does nothing”).
      */
     function runSync(reason) {
@@ -4341,7 +4130,7 @@
         /* Each phase is guarded on purpose: a throw in one phase must not
          * abort the pass, or the deck stays frozen on the last good plan while
          * the 2D map keeps changing — which is exactly the reported “the
-         * basemap picker does nothing in 3D”. The mirror and the fallback are
+         * basemap does not change in 3D”. The mirror and the fallback are
          * non-fatal (a stale mirror still renders); a plan failure aborts this
          * pass and is reported as a failed sync so the poll retries it. */
         try { collectMirror(); } catch (e) { ok = false; pushError('mirror: ' + String((e && e.message) || e)); }
@@ -4431,17 +4220,16 @@
     /**
      * The one place the 3D stack is decided:
      *
-     *   background ▸ base map ▸ hillshade ▸ every 2D layer in its pane order ▸
-     *   vectors ▸ markers/labels/clusters ▸ heatmaps ▸ image overlays
+     *   background ▸ base map ▸ every 2D layer in its pane order ▸ vectors ▸
+     *   markers/labels/clusters ▸ heatmaps ▸ image overlays
      *
      * Pure function of what exists — `entries` are already sorted by the 2D
      * pane z-index — so the order is re-asserted the same way after every
      * basemap switch, style reload or toggle. Exposed for the tests.
      */
-    function computeDeckOrder(entries, present, hillshadeIds, baseEntryId) {
+    function computeDeckOrder(entries, present) {
         var order = [];
         if (present['m3d-background']) order.push('m3d-background');
-        var inserted = false;
         entries.slice().sort(function (a, b) {
             var za = a.z == null ? 1000 : a.z;
             var zb = b.z == null ? 1000 : b.z;
@@ -4451,21 +4239,7 @@
             (entry.layerIds || [entry.id]).forEach(function (id) {
                 if (present[id]) order.push(id);
             });
-            if (!inserted && baseEntryId && entry.id === baseEntryId) {
-                (hillshadeIds || []).forEach(function (id) {
-                    if (present[id]) order.push(id);
-                });
-                inserted = true;
-            }
         });
-        if (!inserted) {
-            /* No basemap visible: the hillshade still sits on top of nothing
-             * else — right after the background, under every layer. */
-            var at = order.indexOf('m3d-background') + 1;
-            (hillshadeIds || []).reverse().forEach(function (id) {
-                if (present[id]) order.splice(at, 0, id);
-            });
-        }
         var seen = {};
         return order.filter(function (id) {
             if (seen[id]) return false;
@@ -4580,10 +4354,7 @@
     function applyDeck(p) {
         if (!map) return;
         refreshFocusOutline();
-        var present = {};
-        ['m3d-background', 'm3d-hillshade', 'm3d-hillshade-service'].forEach(function (id) {
-            present[id] = !!map.getLayer(id);
-        });
+        var present = { 'm3d-background': !!map.getLayer('m3d-background') };
         var entries = p.entries.slice().sort(function (a, b) {
             if (a.z !== b.z) return a.z - b.z;
             return a.seq - b.seq;
@@ -4598,9 +4369,7 @@
             entries.map(function (entry) {
                 return { id: entry.id, layerIds: entry.layerIds || [entry.id], z: entry.z, seq: entry.seq };
             }),
-            present,
-            ['m3d-hillshade', 'm3d-hillshade-service'],
-            p.baseEntryId
+            present
         );
 
         /* The live lighting layers (js/map3d-live-lighting.js) take the slot
@@ -4668,8 +4437,7 @@
     }
 
     // Layer/provider diagnostics remain available through status()/report().
-    // Visible controls stay compact: basemap picker, camera/terrain sliders,
-    // reset/north/flat actions and the focused-LiDAR row.
+    // Visible controls stay compact: the reset/north/flat actions.
 
     function escapeHtml(value) {
         return String(value == null ? '' : value)
@@ -4837,8 +4605,7 @@
         if (state.failed || map) close();
         var generation = ++openGeneration;
         ensureSurface();
-        var controlBar = ensureBar();
-        if (controlBar && typeof controlBar.syncBasemap === 'function') controlBar.syncBasemap();
+        ensureBar();
         ensureToggle();
         document.body.classList.add('is-3d');
         state.open = true;
@@ -4946,10 +4713,9 @@
             if (maplibre.ScaleControl) {
                 map.addControl(new maplibre.ScaleControl({ maxWidth: 80, unit: 'metric' }), 'bottom-left');
             }
-            /* The base-layer button stays on screen in 3D and rides above those
-             * two bottom-left widgets (see syncBasemapLift): now that the corner
-             * exists, measure it and follow it. queueAnchorSync runs the
-             * measurement on the next frame, once the controls are laid out. */
+            /* The 3D bar and the analysis dock are placed against the controls
+             * that exist now: queueAnchorSync runs the measurement on the next
+             * frame, once the corner and the bar are laid out. */
             queueAnchorSync();
             /* The pixel ratio is already IN the constructor above; this only
              * covers an SDK that ignores the option, and only when the ratio
@@ -5228,8 +4994,9 @@
             attachLeafletWatchers();
             var result = MIRROR.collect(leafletMap() || {});
             var signature = result.signature;
-            /* A desktop choice must invalidate the deck even if the hidden
-             * Leaflet snapshot has not changed (or the same sheet is picked). */
+            /* A desktop basemap choice must invalidate the deck even if the
+             * hidden Leaflet snapshot has not changed (or the same sheet is
+             * picked again). */
             if (!isMobile() && typeof root.getArcgisBasemap === 'function') {
                 signature += '|basemap:' + root.getArcgisBasemap();
             }
@@ -5494,7 +5261,6 @@
             },
             terrain: terrainSource(),
             engine: state.engine,
-            hillshade: REGISTRY.config().hillshade,
             proxyHosts: Object.keys(state.proxyHosts),
             directHosts: Object.keys(state.directHosts),
             deckOrder: state.deckOrder || [],
@@ -5756,23 +5522,12 @@
         _lidarFilter: lidarFilter,
         _focusCamera: focusCamera,
         /* The switch's measured slot in the bottom-left control column, right
-         * above the base-layer button. Exposed so the layout tests can drive
+         * above Leaflet's own corner. Exposed so the layout tests can drive
          * the same arithmetic the browser does, and so a support session can
          * read what was actually measured instead of guessing from the
          * stylesheet's fallbacks. */
         _syncToggleAnchor: syncToggleAnchor,
         _syncAnalysisDock: syncAnalysisDock,
-        /* The base-layer button's measured lift over MapLibre's bottom-left
-         * widgets while 3D is on (--m3d-basemap-lift). Exposed for the same
-         * reason as the anchor above: a support session can read what the
-         * browser actually measured. */
-        _syncBasemapLift: syncBasemapLift,
-        _basemapLift: function () {
-            var host = wrapper();
-            if (!host || !host.style || typeof host.style.getPropertyValue !== 'function') return null;
-            var value = host.style.getPropertyValue('--m3d-basemap-lift');
-            return value ? parseFloat(value) : null;
-        },
         _toggleAnchor: function () {
             var host = wrapper();
             if (!host || !host.style || typeof host.style.getPropertyValue !== 'function') return null;

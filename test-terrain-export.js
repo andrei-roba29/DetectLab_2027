@@ -590,8 +590,8 @@ E.embedImageMetadata(new Blob([jpeg], { type: 'image/jpeg' }), meta).then(async 
     // ── wiring ────────────────────────────────────────────────────────────
     const html = read('index.html');
     const sw = read('sw.js');
-    for (const asset of ['js/terrain-export.js?v=3', 'js/terrain-export-ui.js?v=2', 'js/terrain-sheet.js?v=7', 'css/terrain-sheet.css?v=6',
-        'js/layer-registry.js?v=20261216-layer-export', 'js/map3d-mirror.js?v=20261216-bitmap-tiles']) {
+    for (const asset of ['js/terrain-export.js?v=3', 'js/terrain-export-ui.js?v=2', 'js/terrain-sheet.js?v=8', 'css/terrain-sheet.css?v=6',
+        'js/layer-registry.js?v=20261218-terrain-viewer-only', 'js/map3d-mirror.js?v=20261216-bitmap-tiles']) {
         assert.ok(html.includes(asset) && sw.includes(asset), `${asset} is tagged in index.html and precached`);
     }
     assert.ok(html.indexOf('js/terrain-export.js') < html.indexOf('js/terrain-sheet.js'), 'the engine loads before the sheet');
@@ -602,7 +602,7 @@ E.embedImageMetadata(new Blob([jpeg], { type: 'image/jpeg' }), meta).then(async 
     const shellCache = Number((sw.match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1]);
     assert.ok(shellCache >= 471, 'installed PWAs refetch the shell');
     for (const asset of ['js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=2', 'js/terrain-kernels.js?v=5',
-        'js/vendor/tz-lookup.js?v=1', 'js/terrain-ramps-library.js?v=1', 'js/terrain-ramps.js?v=1', 'js/terrain-options.js?v=7', 'js/terrain-tiles.js?v=9', 'js/visualization-modes.js?v=10']) {
+        'js/vendor/tz-lookup.js?v=1', 'js/terrain-ramps-library.js?v=1', 'js/terrain-ramps.js?v=1', 'js/terrain-options.js?v=7', 'js/terrain-tiles.js?v=9', 'js/visualization-modes.js?v=11']) {
         assert.ok(html.includes(asset) && sw.includes(asset), `${asset} is tagged in index.html and precached`);
     }
     // Options reads the ramp library and the time-zone lookup as it builds.
