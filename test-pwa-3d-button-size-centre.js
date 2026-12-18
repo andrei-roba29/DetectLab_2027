@@ -51,7 +51,7 @@ function specificity(selector) {
     return [ids, classes, elements];
 }
 
-const TAG = '20261026-pwa-3d-button-size';
+const TAG = '20261218-terrain-viewer-only';
 let passed = 0;
 function ok(label) { passed += 1; console.log('  ✓ ' + label); }
 
@@ -74,9 +74,8 @@ console.log('[Test] PWA 3D buttons: 38×38 squares, centred group while 3D is on
     const compass = ruleBody(flat(styles), /\.detectlab-compass-btn,\s*\.compass-detect-btn/.source);
     assert(/width:\s*38px/.test(compass) && /height:\s*38px/.test(compass),
         'the compass/Detect buttons are the 38×38 reference size');
-    const basemap = flat(html).match(/\.arcgis-basemap-ctrl\s*\{([^}]*)\}/)[1];
-    assert(/width:\s*38px/.test(basemap), 'the base-layer control is also 38px wide');
-    ok('38px is the shared size of the compass, Detect and base-layer buttons');
+    assert(!/arcgis-basemap/.test(html), 'the base-layer control is gone (v474)');
+    ok('38px is the shared size of the compass and Detect buttons');
 
     /* The square rule must beat the phone media query's 44px touch bump. */
     const media = skin.slice(skin.indexOf('@media (max-width: 720px)'));
@@ -119,16 +118,16 @@ console.log('[Test] PWA 3D buttons: 38×38 squares, centred group while 3D is on
     const centred = ruleBody(skinFlat, /body\.is-pwa\.is-3d \.m3d-toggle-group/.source);
     assert(/left:\s*50%/.test(centred) && /translateX\(-50%\)/.test(centred),
         'the PWA 3D group is horizontally centred');
-    assert(/bottom:\s*calc\(64px \+ var\(--map3d-safe-area-bottom, env\(safe-area-inset-bottom, 0px\)\) \+ var\(--country-exit-lift, 0px\)\)/.test(centred),
-        'at the 64px + home-indicator slot, lifted above the Exit-view pill');
+    assert(/bottom:\s*calc\(96px \+ var\(--map3d-safe-area-bottom, env\(safe-area-inset-bottom, 0px\)\) \+ var\(--country-exit-lift, 0px\)\)/.test(centred),
+        'at the 96px + home-indicator slot, lifted above the Exit-view pill');
     assert(!/--m3d-anchor/.test(centred), 'the centred group ignores the left-column anchor');
-    ok('PWA 3D: the 2D + refresh group centres at 64px + inset, with the pill lift');
+    ok('PWA 3D: the 2D + refresh group centres at 96px + inset, with the pill lift');
 
     /* The 2D column rule is untouched and still consumes the measured anchor. */
     const column = ruleBody(skinFlat, /body\.is-pwa \.m3d-toggle-group/.source);
     assert(/bottom:\s*var\(--m3d-anchor-bottom/.test(column)
         && /left:\s*var\(--m3d-anchor-left, 10px\)/.test(column),
-        'the 2D PWA group stays on the measured base-layer anchor');
+        'the 2D PWA group stays on the measured column anchor');
     assert(!/left:\s*50%/.test(column), 'the 2D PWA rule itself is not centred');
     ok('PWA 2D: the single switch stays in the bottom-left column');
 
@@ -191,7 +190,7 @@ console.log('[Test] PWA 3D buttons: 38×38 squares, centred group while 3D is on
     assert(sw.includes("'css/map3d-terrain.css?v=20261026-lidar-whole-or-disc'"),
         'the previous skin URL stays precached for already-installed PWAs');
     /* The viewer JS did not change, so its tag and the old one both stay. */
-    assert(html.includes('js/map3d-terrain.js?v=20261026-desktop-basemap'),
+    assert(html.includes('js/map3d-terrain.js?v=20261218-terrain-viewer-only'),
         'the viewer JS keeps its own tag — this was a skin-only change');
 
     const version = Number((sw.match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1] || 0);

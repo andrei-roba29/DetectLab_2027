@@ -11,7 +11,7 @@
     var VERSION = '2026-10-13-3d-mirror-v1';
 
     /* ═══════════════════════════════════════════════════════════════════════
-     *  3D VIEW DEFAULTS — terrain, hillshade, sky, camera
+     *  3D VIEW DEFAULTS — terrain, sky, camera
      *  Overridable from the page (no code edit) with:
      *      window.DETECTLAB_MAP3D = { terrain: { provider: 'maptiler' }, … }
      *  Every URL/key lives here (or in that object), never inline in a view.
@@ -94,17 +94,6 @@
             tiles: [],                   // ← overrides the provider when non-empty
             encoding: '',                // ← overrides the provider when non-empty
             tileSize: 0
-        },
-        hillshade: {
-            enabled: true,
-            mode: 'dem',                 // 'dem' (from the DEM above) | 'service' | 'off'
-            opacity: 0.55,
-            exaggeration: 1,
-            /* 'service' mode draws Esri World Hillshade — the same raster the
-             * ArcGIS SceneView atlas page (js/europe-roman-atlas.js) uses. */
-            serviceTiles: ['https://services.arcgisonline.com/arcgis/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}'],
-            serviceAttribution: 'Hillshade: Esri World Hillshade',
-            serviceMaxzoom: 16
         },
         sky: {
             enabled: true,
@@ -2524,45 +2513,6 @@
             ui: { select: 'basemap' },
             notes: 'ArcGIS basemap stack (ARCGIS_BASEMAPS.terrain, layer 2/2 — maxNativeZoom 9).'
         },
-        {
-            id: 'base.hillshade', group: 'base', z: 104, kind: 'xyz', base: true, optional: true,
-            title: {
-                "en": "World Hillshade (Esri)",
-                "ro": "World Hillshade (Esri)",
-                "de": "World Hillshade (Esri)",
-                "fr": "World Hillshade (Esri)",
-                "it": "World Hillshade (Esri)",
-                "es": "World Hillshade (Esri)",
-                "pl": "World Hillshade (Esri)",
-                "uk": "World Hillshade (Esri)",
-                "hu": "World Hillshade (Esri)",
-                "cs": "World Hillshade (Esri)",
-                "sk": "World Hillshade (Esri)",
-                "nl": "World Hillshade (Esri)",
-                "bg": "World Hillshade (Esri)",
-                "el": "World Hillshade (Esri)",
-                "pt": "World Hillshade (Esri)",
-                "da": "World Hillshade (Esri)",
-                "sv": "World Hillshade (Esri)",
-                "no": "World Hillshade (Esri)",
-                "fi": "World Hillshade (Esri)",
-                "et": "World Hillshade (Esri)",
-                "lv": "World Hillshade (Esri)",
-                "lt": "World Hillshade (Esri)",
-                "hr": "World Hillshade (Esri)",
-                "sr": "World Hillshade (Esri)",
-                "sl": "World Hillshade (Esri)",
-                "ru": "World Hillshade (Esri)",
-                "sq": "World Hillshade (Esri)"
-            },
-            url: 'https://services.arcgisonline.com/arcgis/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}',
-            tileSize: 256, minZoom: 0, maxZoom: 20, maxNativeZoom: 16, opacity: 0.55,
-            attribution: 'Hillshade: Esri World Hillshade',
-            cors: 'yes', proxy: 'never',
-            ui: {},
-            notes: 'Used by map3d hillshade.mode "service". Same raster as the ArcGIS SceneView atlas page.'
-        },
-
         /* ──────────────────── historical maps — free tier ─────────────────── */
         {
             id: 'hist.austrian', group: 'hist-free', z: 640, kind: 'wms',
@@ -5510,7 +5460,6 @@
             version: VERSION,
             terrain: terrainSource(),
             exaggeration: cfg.terrain.exaggeration,
-            hillshade: cfg.hillshade,
             proxy: cfg.proxy,
             layers: out,
             totals: {

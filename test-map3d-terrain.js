@@ -12,7 +12,8 @@
 //   2. the 3D deck is the mirror of the live 2D map, so nothing can be visible
 //      in 2D and missing in 3D: raster, WMS/WMTS, images, vectors, markers,
 //      clusters and heatmaps are all translated.
-//   3. the stack is background ▸ base ▸ hillshade ▸ overlays in 2D pane order,
+//   3. the stack is background ▸ base ▸ overlays in 2D pane order (the deck
+//      has no hillshade of its own since v474),
 //      re-asserted after every change (the defect this work fixes).
 //   4. the tile proxy stays an allow-listed relay, never an open proxy.
 //
@@ -80,10 +81,10 @@ const skin = read('css/map3d-terrain.css');
 
 const TAG = '20261215-live-lighting';           /* MapLibre itself (6.22.0)             */
 const TAG_3D = '20261216-bitmap-tiles';       /* mirror (canvas tiles)          */
-const TAG_VIEWER = '20261217-tools'; /* viewer (js)                     */
-const TAG_CSS = '20261102-report-lidar-window';  /* viewer skin (css)              */
+const TAG_VIEWER = '20261218-terrain-viewer-only'; /* viewer (js)           */
+const TAG_CSS = '20261218-terrain-viewer-only';  /* viewer skin (css)              */
 const TAG_FOCUS = '20261118-all-lidar-sublayers'; /* LiDAR focus (3D, one disc)   */
-const TAG_REGISTRY = '20261216-layer-export'; /* shared registry (Mapterhorn DEM + live lighting) */
+const TAG_REGISTRY = '20261218-terrain-viewer-only'; /* shared registry (Mapterhorn DEM + live lighting) */
 
 // ══════════════════════════════════════════════════════════════
 // 1. Static wiring — the viewer must be reachable in the app
@@ -575,8 +576,10 @@ const TAG_REGISTRY = '20261216-layer-export'; /* shared registry (Mapterhorn DEM
     assert(Array.isArray(status.capped) && typeof status.retintedTiles === 'number',
         'status() carries the deck budget (“capped”) and the count of repainted blend tiles');
 
-    /* The style: background + the DEM, and the hillshade from that DEM — the
-     * base map itself is a mirrored layer, added later, above the hillshade. */
+    /* The style: background + the DEM. The base map itself is a mirrored
+     * layer, added later; the deck has carried no hillshade since v474 (the
+     * only one is the terrain sheet's Hillshade row, draped like any other
+     * 2D overlay). */
     const style = api._buildStyle();
     assert(style.version === 8 && style.layers[0].id === 'm3d-background',
         'the style starts with the background');
@@ -584,47 +587,39 @@ const TAG_REGISTRY = '20261216-layer-export'; /* shared registry (Mapterhorn DEM
            style.sources['detectlab-dem'].encoding === 'terrarium' &&
            style.terrain.source === 'detectlab-dem',
         'the DEM is a raster-dem source, used by the terrain');
-    const hillshade = style.layers.filter(function (l) { return l.id === 'm3d-hillshade'; })[0];
-    assert(hillshade, 'the DEM also feeds the hillshade layer');
-    /* MapLibre 6.22 warns when one source feeds both the terrain and a
-     * hillshade layer (the terrain resizes the source for its own render
-     * targets), so the hillshade reads a second source with the same tiles. */
-    assert(hillshade.source === 'detectlab-dem-shade' &&
-           style.sources['detectlab-dem-shade'].type === 'raster-dem' &&
-           style.sources['detectlab-dem-shade'].tiles.join() === style.sources['detectlab-dem'].tiles.join(),
-        'the hillshade reads its own DEM source (same tiles), not the terrain\'s');
-    assert(style.layers[style.layers.length - 1].id === 'm3d-hillshade',
-        'nothing in the style sits above the hillshade — the base map comes from the 2D map');
+    assert(style.layers.length === 1, 'the style holds the background layer only');
+    assert(!style.sources['detectlab-dem-shade'], 'no second DEM source feeds a hillshade');
+    assert(!style.layers.some(function (l) { return l.type === 'hillshade'; }) &&
+           !viewer.includes('m3d-hillshade'),
+        'the deck builds no hillshade layer (DEM or Esri service)');
 
-    /* The deck order: the defect this release fixes. */
+    /* The deck order: background ▸ base ▸ overlays in 2D pane order. */
     const entries = [
         { id: 'm3d-2d-2d.9', layerIds: ['m3d-2d-2d.9'], z: 398 },            /* 2D basemap */
         { id: 'm3d-2d-2d.77', layerIds: ['m3d-2d-2d.77'], z: 640 },          /* Austrian WMS */
         { id: 'm3d-2d-2d.31', layerIds: ['m3d-2d-2d.31'], z: 620 },          /* heritage vectors */
         { id: 'm3d-2d-2d.56', layerIds: ['m3d-2d-2d.56-fill', 'm3d-2d-2d.56-line'], z: 625 }
     ];
-    const present = { 'm3d-background': true, 'm3d-hillshade': true };
+    const present = { 'm3d-background': true };
     entries.forEach(function (e) { e.layerIds.forEach(function (id) { present[id] = true; }); });
-    const order = api._deckOrder(entries, present, ['m3d-hillshade', 'm3d-hillshade-service'], 'm3d-2d-2d.9');
+    const order = api._deckOrder(entries, present);
     assert(order[0] === 'm3d-background', 'the background stays at the bottom');
     assert(order.indexOf('m3d-2d-2d.9') === 1, 'the 2D base map sits directly above the background');
-    assert(order.indexOf('m3d-hillshade') === 2,
-        'the hillshade is drawn ON TOP of the base map — not hidden underneath it (the reported defect)');
-    assert(order.indexOf('m3d-2d-2d.77') > order.indexOf('m3d-hillshade'),
-        'a user layer (Austrian WMS, pane 640) is above the hillshade');
+    assert(order.indexOf('m3d-2d-2d.77') > order.indexOf('m3d-2d-2d.9'),
+        'a user layer (Austrian WMS, pane 640) is above the base map');
     assert(order.indexOf('m3d-2d-2d.31') < order.indexOf('m3d-2d-2d.56-fill'),
         'the user layers keep their 2D pane order (620 before 625)');
     assert(order.indexOf('m3d-2d-2d.56-line') === order.indexOf('m3d-2d-2d.56-fill') + 1,
         'sub-layers of one vector layer stay adjacent and in paint order');
-    assert(order.filter(function (id) { return id === 'm3d-hillshade'; }).length === 1,
-        'the hillshade appears exactly once, whatever the layer count');
+    assert(order.length === 6, 'nothing else is stacked (no hillshade slot)');
+    assert(order.indexOf('m3d-hillshade') === -1 && order.indexOf('m3d-hillshade-service') === -1,
+        'a hillshade can never be ordered into the deck, even if one were present');
 
     /* No basemap visible (thumbnail/2D map still booting): overlays still land
-     * above the hillshade. */
-    const noBase = api._deckOrder([entries[1]], { 'm3d-background': true, 'm3d-hillshade': true,
-        'm3d-2d-2d.77': true }, ['m3d-hillshade'], null);
-    assert(noBase.indexOf('m3d-2d-2d.77') > noBase.indexOf('m3d-hillshade'),
-        'without a base map the overlays still draw above the hillshade');
+     * above the background. */
+    const noBase = api._deckOrder([entries[1]], { 'm3d-background': true, 'm3d-2d-2d.77': true });
+    assert(noBase.join() === 'm3d-background,m3d-2d-2d.77',
+        'without a base map the overlays still draw above the background');
 
     /* A raster-dem source must never be drawn as a visible raster layer. */
     assert(!style.layers.some(function (l) { return l.type === 'raster' && l.source === 'detectlab-dem'; }),
@@ -654,7 +649,7 @@ const TAG_REGISTRY = '20261216-layer-export'; /* shared registry (Mapterhorn DEM
         hasLayer: function () { return true; }
     };
     viewRo1m = ro1mLayer;
-    console.log('  ✓ the viewer boots headless and stacks base ▸ hillshade ▸ overlays in 2D pane order');
+    console.log('  ✓ the viewer boots headless and stacks base ▸ overlays in 2D pane order, with no hillshade of its own');
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -929,20 +924,16 @@ const TAG_REGISTRY = '20261216-layer-export'; /* shared registry (Mapterhorn DEM
         'the Leaflet panes are hidden (not removed) while 3D is on');
     assert(/body\.is-3d #map3d-bar \{ display: flex; \}/.test(skin),
         'the 3D bar only appears in 3D');
-    assert(viewer.includes('class="m3d-row m3d-basemap-row"') &&
-           ['imagery', 'topographic', 'terrain'].every(function (key) {
-               return viewer.includes('<option value="' + key + '">');
-           }),
-        'the 3D bar offers the three ArcGIS basemaps');
+    /* The 3D bar carries no basemap picker (v474): the base map is chosen in
+     * the terrain sheet and the deck follows the 2D basemap through the
+     * mirror. The shared 2D API is all the viewer needs. */
+    assert(!/m3d-basemap-row|map3d-basemap|syncBasemapSelect/.test(viewer) &&
+           !/m3d-basemap/.test(skin),
+        'the 3D bar neither renders nor styles a basemap picker');
     assert(/window\.setArcgisBasemap = function \(key\)/.test(mapApp) &&
            /window\.getArcgisBasemap = function \(\)/.test(mapApp) &&
-           viewer.includes('root.setArcgisBasemap(basemapSelect.value)') &&
-           viewer.includes('root.getArcgisBasemap()') &&
-           viewer.includes('bar.syncBasemap = function () { syncBasemapSelect(); };') &&
-           /controlBar\.syncBasemap\(\)/.test(viewer),
-        'the picker calls the shared 2D basemap API and refreshes its selected value on each 3D open');
-    assert(/#map3d-bar \.m3d-basemap-select\s*\{[^}]*min-height: 36px/.test(skin),
-        'the basemap picker has a full-width, touch-sized select control');
+           viewer.includes('root.getArcgisBasemap()'),
+        'the shared 2D basemap API is the only base-layer state, and the deck reads it');
     /* Gesture-only camera (MAP3D_GESTURE_CAMERA.md): the exaggeration, pitch and
      * bearing sliders are removed outright — not just hidden in the PWA. */
     assert(!/m3d-(exag|pitch|bearing)-row/.test(viewer) && !/m3d-(exag|pitch|bearing)-row/.test(skin),

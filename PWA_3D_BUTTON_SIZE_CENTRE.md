@@ -135,7 +135,8 @@ button below it. In 3D it is two 38px squares with the existing 6px gap
   refresh count, the centred `is-3d` rule and its pill lift, the untouched
   2D column and website rules, the unchanged JS markup/gating, and the
   re-tag/cache wiring.
-- **`test-3d-switch-base-layer-column.js`** — new §1b for the squares and
+- **`test-3d-switch-base-layer-column.js`** (retired in v474, replaced by
+  `test-3d-switch-anchor.js`) — new §1b for the squares and
   the centred 3D group; the headless browser expectations branch on
   PWA-2D (column, 146px fallback) vs PWA-3D (centred, 64px slot) and assert
   the real 38×38 boxes. The vm harness now stubs the module-level `surface`
@@ -144,7 +145,8 @@ button below it. In 3D it is two 38px squares with the existing 6px gap
 - **`test-country-exit-3d-stack.js`** — the lift may be read by the centred
   3D rule alone; the column/website rules stay lift-free.
 - The tag-only constants in the other 3D skin tests
-  (`test-3d-basemap-button.js`, `test-3d-basemap-picker-lidar.js`,
+  (`test-3d-basemap-button.js` — retired in v474 —
+  `test-3d-basemap-picker-lidar.js`,
   `test-lidar-3d-focus.js`, `test-map3d-mobile.js`,
   `test-map3d-slider-layout.js`, `test-map3d-terrain.js`,
   `test-basemap-restore-and-picker.js`) now expect the new skin tag; their

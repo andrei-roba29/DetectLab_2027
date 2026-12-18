@@ -31,13 +31,13 @@
          maplibre-gl.css must come before our own sheet, which re-skins its
          controls; the SDK itself is only downloaded when 3D is opened. -->
     <link rel="stylesheet" href="css/maplibre-gl.css?v=20261215-live-lighting">
-    <link rel="stylesheet" href="css/map3d-terrain.css?v=20261102-report-lidar-window">
+    <link rel="stylesheet" href="css/map3d-terrain.css?v=20261218-terrain-viewer-only">
     <link rel="stylesheet" href="css/hist-shift.css?v=20261014-hist-shift">
     <!-- „Alte hărți / Other maps” — punctele verzi + suprapunerea liberă a
          hărților ne-georeferențiate (Hungaricana + NLS Map Finder). -->
     <link rel="stylesheet" href="css/other-maps.css?v=20261118-other-maps-lock">
     <link rel="stylesheet" href="css/globe-country-picker.css?v=20261021-gate-safe-area">
-    <link rel="stylesheet" href="css/country-dock.css?v=20261021-country-exit-3d-stack">
+    <link rel="stylesheet" href="css/country-dock.css?v=20261218-terrain-viewer-only">
     <link rel="stylesheet" href="css/library-of-babel.css?v=20260917-babel-epochs">
     <link rel="stylesheet" href="css/tutorial.css?v=20261102-video-speed">
     <link rel="stylesheet" href="css/offline-maps.css?v=20261025-layer-glass">
@@ -830,116 +830,6 @@
             .launch-sonar .ls-sweep {
                 display: none;
             }
-        }
-
-        /* ── ArcGIS basemap switcher (World Imagery / Topographic / Terrain) ──
-           A compact glass control pinned bottom-left. It is a Leaflet control,
-           so it rides the map's own z-stack (well under the search bar, layer
-           panel, auth/members overlays and PWA action dock) and never covers
-           the interface. It replaces the retired MapLibre globe as the basemap
-           engine: same ArcGIS World Imagery data, plus Topographic and Terrain
-           options and the World Hillshade relief toggle.
-
-           The base maps live in a RETRACTABLE list: the control shows one
-           header row (the layers icon + the active base map) and the options
-           unfold from it. Folded — the default — the control is a single line
-           tall, so it never crowds the map (especially on a phone). */
-        .arcgis-basemap-ctrl {
-            background: var(--ctl-bg, rgba(24, 19, 40, 0.45));
-            border: 1px solid var(--ctl-border, rgba(198, 180, 255, 0.20));
-            border-radius: var(--ctl-radius, 12px);
-            box-shadow: var(--ctl-shadow, 0 6px 18px rgba(4, 6, 18, 0.32));
-            -webkit-backdrop-filter: var(--ctl-blur, blur(18px) saturate(150%));
-            backdrop-filter: var(--ctl-blur, blur(18px) saturate(150%));
-            overflow: hidden;
-            min-width: 38px;
-            width: 38px;
-            font-family: 'Outfit', sans-serif;
-        }
-        /* The header: always visible, folds / unfolds the list.
-           Per requirement: layer icon only, no writing. */
-        .arcgis-basemap-header {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 0;
-            width: 100%;
-            padding: 8px;
-            border: 0;
-            background: transparent;
-            color: var(--ctl-icon, #BBA9F2);
-            font-family: inherit;
-            font-size: 0.72rem;
-            font-weight: 600;
-            line-height: 1.3;
-            text-align: center;
-            cursor: pointer;
-            white-space: nowrap;
-        }
-        .arcgis-basemap-header:hover { background: var(--ctl-bg-hover, rgba(45, 33, 74, 0.60)); color: var(--ctl-icon-hover, #DCD2FB); }
-        .arcgis-basemap-header:focus-visible { outline: 2px solid var(--ctl-border-engaged, rgba(206, 190, 255, 0.55)); outline-offset: -2px; }
-        .arcgis-basemap-header-icon { display: inline-flex; align-items: center; justify-content: center; color: inherit; }
-        .arcgis-basemap-header-label { display: none !important; }
-        .arcgis-basemap-chevron { display: none !important; }
-        .arcgis-basemap-ctrl.is-open .arcgis-basemap-chevron { transform: rotate(180deg); }
-        /* The list: folded by default, unfolded by the header. */
-        .arcgis-basemap-list {
-            display: none;
-            border-top: 1px solid rgba(184, 216, 240, 0.14);
-        }
-        .arcgis-basemap-ctrl.is-open .arcgis-basemap-list {
-            display: block;
-            animation: arcgis-basemap-list-in 0.16s ease-out;
-        }
-        @keyframes arcgis-basemap-list-in {
-            from { opacity: 0; transform: translateY(-4px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-        .arcgis-basemap-btn {
-            display: block;
-            width: 100%;
-            padding: 6px 10px;
-            border: 0;
-            border-bottom: 1px solid rgba(198, 180, 255, 0.12);
-            background: transparent;
-            color: rgba(245, 240, 235, 0.85);
-            font-size: 0.72rem;
-            font-weight: 500;
-            line-height: 1.3;
-            text-align: left;
-            cursor: pointer;
-            white-space: nowrap;
-        }
-        .arcgis-basemap-btn:hover { background: rgba(184, 216, 240, 0.1); color: #fff; }
-        .arcgis-basemap-btn:focus-visible { outline: 2px solid var(--ctl-border-engaged, rgba(206, 190, 255, 0.55)); outline-offset: -2px; }
-        .arcgis-basemap-btn.active {
-            background: var(--ctl-bg-engaged, rgba(126, 94, 214, 0.26));
-            color: #fff;
-            box-shadow: inset 2px 0 0 rgba(198, 180, 255, 0.55);
-        }
-        .arcgis-basemap-hs {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            padding: 6px 10px;
-            color: rgba(245, 240, 235, 0.85);
-            font-size: 0.72rem;
-            font-weight: 500;
-            cursor: pointer;
-            white-space: nowrap;
-        }
-        .arcgis-basemap-hs input { margin: 0; accent-color: #9C7BF0; }
-        .arcgis-basemap-ctrl.is-open {
-            min-width: 164px;
-            width: auto;
-        }
-        @media (max-width: 700px) {
-            .arcgis-basemap-ctrl { min-width: 38px; width: 38px; max-width: 62vw; }
-            .arcgis-basemap-ctrl.is-open { min-width: 148px; width: auto; }
-        }
-        @media (prefers-reduced-motion: reduce) {
-            .arcgis-basemap-ctrl.is-open .arcgis-basemap-list { animation: none; }
-            .arcgis-basemap-chevron { transition: none; }
         }
 
         /* The installed iOS shell used a fixed map + a locked document and
@@ -5377,7 +5267,7 @@
     </footer>
 
     <script src="js/ios-input-focus.js?v=20261102-ios-viewport-settle"></script>
-    <script src="js/translations.js?v=20261110-arch-dk"></script>
+    <script src="js/translations.js?v=20261218-terrain-viewer-only"></script>
 
     <!-- Leaflet JS (from qgis2web folder) -->
     <script src="js/leaflet.js"></script>
@@ -5457,11 +5347,10 @@
     <script src="js/globe-arcgis-gate.js?v=20261013-handoff-zoom"></script>
     <script src="js/globe-country-picker.js?v=20261213-heritage-geometry"></script>
     <!-- Country dock: the slide-down country switcher glued under the search
-         bar, the small World-hillshade overlay checkbox and the bottom-centre
-         “Exit view” button. Loaded after the globe gate (it only talks to it
-         through window.DetectLabGlobeGate) and before map-app.js, which
-         attaches it to the Leaflet map. -->
-    <script src="js/country-dock.js?v=20261021-country-exit-3d-stack"></script>
+         bar and the bottom-centre “Exit view” button. Loaded after the globe
+         gate (it only talks to it through window.DetectLabGlobeGate) and
+         before map-app.js, which attaches it to the Leaflet map. -->
+    <script src="js/country-dock.js?v=20261218-terrain-viewer-only"></script>
     <!-- Single shared layer registry (js/layer-registry.js): every raster
          layer — historical WMS sheets, R2/Supabase tile pyramids, LiDAR
          relief, CORONA, VEG-FP, base imagery — is defined ONCE here. The 2D
@@ -5491,7 +5380,7 @@
          depend on. -->
     <script src="js/finland-tm35.js?v=20261019-finland-filter"></script>
     <script src="js/finland-layers.config.js?v=20261213-ro-country-titles"></script>
-    <script src="js/layer-registry.js?v=20261216-layer-export"></script>
+    <script src="js/layer-registry.js?v=20261218-terrain-viewer-only"></script>
     <!-- Roman roads („Drumuri romane”): the parser owns the record/geometry
          format, the layer paints the road network on canvas tiles, and the
          worker streams + parses the NDJSON off the main thread. map-app.js
@@ -5500,7 +5389,7 @@
     <script src="js/roman-roads-parser.js?v=20261015-roman-roads"></script>
     <script src="js/roman-roads.js?v=20261015-roman-roads"></script>
     <script src="js/heritage-legacy-hover.js?v=20261213-legacy-hover"></script>
-    <script src="js/map-app.js?v=20261213-corona-availability"></script>
+    <script src="js/map-app.js?v=20261218-terrain-viewer-only"></script>
     <script src="js/romania-heritage.js?v=20261213-legacy-hover"></script>
     <link rel="stylesheet" href="css/romania-heritage.css?v=20261102-ro-heritage">
     <link rel="stylesheet" href="css/rvt-panel.css?v=20261101-robust-train">
@@ -5511,7 +5400,7 @@
     <script src="js/rvt-panel.js?v=20261101-desktop-3d-hint" defer></script>
     <!-- Danish layers: panel rows, basemap-control buttons and the lazy
          Leaflet layers, all built from js/danish-layers.config.js. -->
-    <script src="js/danish-layers.js?v=20261213-danish-no-rail"></script>
+    <script src="js/danish-layers.js?v=20261218-terrain-viewer-only"></script>
     <!-- Albanian layers (ASIG): the catalogue panel of the single Albania group
          (#albaniaRow) — collapsible Romania-style sections (chevron + master
          switch), one pill on/off switch + opacity slider per layer, a search
@@ -5547,7 +5436,7 @@
          itself is downloaded only when 3D is opened (js/map3d-terrain.js). -->
     <script src="js/map3d-mirror.js?v=20261216-bitmap-tiles"></script>
     <script src="js/map3d-live-lighting.js?v=2"></script>
-    <script src="js/map3d-terrain.js?v=20261217-tools"></script>
+    <script src="js/map3d-terrain.js?v=20261218-terrain-viewer-only"></script>
     <script src="js/vendor/lerc-3.min.js?v=1"></script>
     <script src="js/terrain-global.js?v=1"></script>
     <script src="js/terrain-reference.js?v=1"></script>
@@ -5564,7 +5453,7 @@
          the engine has no DOM in it; the section loads before the sheet. -->
     <script src="js/terrain-sources-library.js?v=1"></script>
     <script src="js/terrain-sources.js?v=1"></script>
-    <script src="js/visualization-modes.js?v=10"></script>
+    <script src="js/visualization-modes.js?v=11"></script>
     <script src="js/terrain-export.js?v=3"></script>
     <script src="js/terrain-export-ui.js?v=2"></script>
     <script src="js/terrain-sources-ui.js?v=2"></script>
@@ -5572,7 +5461,7 @@
          The folds of the sheet; their own files (js/tools-*.js) are fetched
          when one of them is first opened. Must load before the sheet. -->
     <script src="js/tools.js?v=1"></script>
-    <script src="js/terrain-sheet.js?v=7"></script>
+    <script src="js/terrain-sheet.js?v=8"></script>
     <!-- LiDAR in the 3D view (js/lidar-3d-focus.js): a national LiDAR pyramid
          cannot be draped the way a historical sheet is, so pressing 3D with a
          LiDAR layer switched on asks first — HOW MUCH (the chosen layers in

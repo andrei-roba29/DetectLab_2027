@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- Dev-only harness: the country dock on a real Leaflet map — the globe
      country picker, the slide-down country switcher glued under the search
-     bar, the World-hillshade checkbox and the "Exit view" button, without
+     bar and the "Exit view" button, without
      auth and without the rest of the app. Not linked from the site and not
      precached. Serve the repository root and open /tools/country-dock-preview.html. -->
 <html lang="en">
@@ -93,13 +93,6 @@
           <span class="country-dock-code" id="countryDockCode">—</span>
           <span class="country-dock-caret" aria-hidden="true">▾</span>
         </button>
-        <label class="country-dock-hs" id="countryDockHillshadeWrap"
-               title="World Hillshade (Esri · USGS · NOAA, 30 m) — terrain shading laid over the current basemap">
-          <input type="checkbox" id="countryDockHillshade">
-          <span>World hillshade</span>
-        </label>
-        <button type="button" class="country-dock-info" id="countryDockHsInfo"
-                title="Layer info — source and credits" aria-label="Layer info">ⓘ</button>
       </div>
       <div class="country-dock-panel" id="countryDockPanel" hidden>
         <div class="country-dock-panel-head">
@@ -205,7 +198,7 @@
   window._dlMap = map;
 
   // Mimic the app: Esri imagery as the basemap (pane 400), never switched by
-  // a selection — the hillshade checkbox is an overlay on top of it.
+  // a selection.
   map.createPane('pane_satellite');
   map.getPane('pane_satellite').style.zIndex = 400;
   var base = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
@@ -298,13 +291,12 @@
   function report(prefix) {
     var g = window.DetectLabGlobeGate;
     var sel = g && g.getSelection ? g.getSelection() : null;
-    var hs = window.DetectLabCountryDock && window.DetectLabCountryDock.isHillshadeOn();
     var bl = g && g._test && g._test.state ? g._test.state.boundsLayer : null;
     var boundsKind = bl ? (bl._detectlabBoundsKind || 'country outline') : 'none yet (geometry not loaded)';
     out.innerHTML = prefix + (sel
       ? '<br>Country: <b>' + sel.name + ' (' + sel.iso + ')</b> · locked: <b>' + (g.isLocked() ? 'yes' : 'no') +
         '</b> · zoom ' + map.getZoom().toFixed(2) + ' (min ' + map.getMinZoom().toFixed(2) + ')' +
-        '<br>Bounds on map: <b>' + boundsKind + '</b> · World hillshade: <b>' + (hs ? 'on' : 'off') + '</b>'
+        '<br>Bounds on map: <b>' + boundsKind + '</b>'
       : '<br>No country selected yet.');
   }
 
@@ -317,7 +309,6 @@
   map.on('zoomend', function () { report('Zoomed.'); });
 
   localStorage.removeItem('detectlab_selected_country_v1');
-  localStorage.removeItem('detectlab_world_hillshade_v1');
 
   window.DetectLabGlobeGate.attach(map);
   window.DetectLabCountryDock.attach(map);

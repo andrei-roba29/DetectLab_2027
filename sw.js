@@ -1131,7 +1131,17 @@
 //   through and is not drawn (and its row is not ticked); an explicit "off"
 //   is remembered across reloads. js/visualization-modes.js (v10) changed.
 //   Installed PWAs must refetch it.
-const CACHE_NAME = 'detectlab-v473-hillshade-basemap';
+// v474: only the terrain-viewer base layers and hillshade are left. Gone: the
+//   3D deck's own hillshade (DEM and Esri service), the registry's
+//   base.hillshade, the country dock's "World hillshade" (Esri tiles, its
+//   checkbox and flag) and the bottom-left basemap switcher. The base map is
+//   chosen in the terrain sheet (Raster Basemap / Sources ▸ Basemaps) and the
+//   only hillshade is the sheet's Hillshade row. js/country-dock.js,
+//   js/layer-registry.js, js/map-app.js, js/danish-layers.js,
+//   js/map3d-terrain.js, js/visualization-modes.js (v11), js/terrain-sheet.js
+//   (v8), js/translations.js and css/country-dock.css, css/map3d-terrain.css
+//   changed. Installed PWAs must refetch them.
+const CACHE_NAME = 'detectlab-v474-terrain-viewer-only';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1206,6 +1216,17 @@ const PROTECTED_SITES_CACHE_KEY = 'protected-sites';
 //   archeo-report-pdf.js and translations.js.
 // ── Static assets to pre-cache on install ──
 const PRECACHE_URLS = [
+  // v474: only the terrain-viewer base layers and hillshade (see the CACHE_NAME note).
+  'js/country-dock.js?v=20261218-terrain-viewer-only',
+  'css/country-dock.css?v=20261218-terrain-viewer-only',
+  'js/layer-registry.js?v=20261218-terrain-viewer-only',
+  'js/map-app.js?v=20261218-terrain-viewer-only',
+  'js/danish-layers.js?v=20261218-terrain-viewer-only',
+  'js/map3d-terrain.js?v=20261218-terrain-viewer-only',
+  'css/map3d-terrain.css?v=20261218-terrain-viewer-only',
+  'js/visualization-modes.js?v=11',
+  'js/terrain-sheet.js?v=8',
+  'js/translations.js?v=20261218-terrain-viewer-only',
   'js/asig-albania-layers.config.js?v=20261213-ro-country-titles',
   'js/heritage-i18n.js?v=20261213-panel-locale',
   'js/country-layer-ro.js?v=20261213-ro-country-titles',

@@ -97,7 +97,6 @@
     const file = find('.ts-flat [type=file]');
     const status = find('.ts-flat [role=status]');
     const viewer = window.DetectLabMap3D;
-    const dock = window.DetectLabCountryDock;
     const in3D = () => !!viewer?.isOpen();
     const nameButton = (key, label = key) => {
         const btn = action(key);
@@ -160,7 +159,7 @@
         const map = window._dlMap;
         const {lat, lng} = map.getCenter();
         const preset = {format: 'DetectLab-view-1', country: window._detectlabSelectedCountry,
-            lat, lng, zoom: map.getZoom(), bearing: map.getBearing?.() || 0, hillshade: dock.isHillshadeOn()};
+            lat, lng, zoom: map.getZoom(), bearing: map.getBearing?.() || 0, hillshade: modes.isHillshadeOn()};
         const link = document.createElement('a');
         link.href = URL.createObjectURL(new Blob([JSON.stringify(preset)], {type: 'application/json'}));
         link.download = 'DetectLab-view.json';
@@ -179,7 +178,7 @@
                 p.zoom<2 || p.zoom>20 || Math.abs(p.bearing)>360 || typeof p.hillshade !== 'boolean') throw Error();
             window._dlMap.setView([p.lat,p.lng], p.zoom);
             window._dlMap.setBearing?.(p.bearing);
-            dock.toggleHillshade(p.hillshade);
+            modes.toggleHillshade(p.hillshade);
             expand(false);
         } catch { status.textContent = text('bad'); }
     };

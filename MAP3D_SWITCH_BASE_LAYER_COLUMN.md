@@ -1,8 +1,22 @@
 # The “3D” button sits right above the base-layer button — installed PWA only (v255)
 
+> **Update (v474):** the base-layer button (`#arcgisBasemapCtrl`) is gone, with
+> the 3D bar's own basemap picker. The base map is chosen in the terrain sheet
+> (Visualization ▸ Raster Basemap, or Sources ▸ Basemaps) and the 3D deck
+> follows it through the mirror. In the installed PWA the switch therefore
+> heads Leaflet's own bottom-left corner (compass, Detect), which
+> `js/map3d-terrain.js` measures; while 3D is open Leaflet's corner controls are
+> hidden and the switch + refresh group is bottom-centre as described below.
+> The measured anchor is now Leaflet's corner plus the same 8px gap, so the
+> installed-PWA fallback is `102px + inset` (`38 + 8 + 38` compass and Detect
+> buttons, Leaflet's 10px margin, the gap) and the website column measures
+> `56px`. `test-3d-switch-base-layer-column.js` described the old column and
+> was retired; `test-3d-switch-anchor.js` replaces it. Everything else on this
+> page is the history of that column.
+
 Date: 2026-10-23 · Files: `css/map3d-terrain.css`, `js/map3d-terrain.js`,
 `index.html`, `sw.js` ·
-Test: `node test-3d-switch-base-layer-column.js`
+Test: `node test-3d-switch-anchor.js`
 
 Scope: **installed PWA (`body.is-pwa`) only.** On the website
 (`body:not(.is-pwa)`) nothing moves — the switch still floats bottom-centre
@@ -146,15 +160,16 @@ precache list, so an installed shell still finds the copy it references.
 
 ## Tests
 
-- **`test-3d-switch-base-layer-column.js`** (new) — the stylesheet contract
-  (the three properties, the fallbacks, no centred anchor and no lift
-  variables left, the bar's three layouts), the viewer contract (what is
-  measured, published, watched and retried), and the measurement itself run in
-  a `vm` against a stub column: website `100px`, PWA `146px + inset`, an open
-  base-layer list, a missing control and a not-yet-laid-out control. Optional
-  real-cascade geometry in Chromium (a stub Leaflet corner + the extracted
-  measurement): `PUPPETEER_MODULE_DIR=/path/to/node_modules node
-  test-3d-switch-base-layer-column.js`.
+- **`test-3d-switch-anchor.js`** (v474, replaces
+  `test-3d-switch-base-layer-column.js`) — the stylesheet contract (the three
+  properties, the `102px + inset` fallback, no lift variables in the column
+  rule, the centred website and PWA-3D rules), the viewer contract (Leaflet's
+  corner is what is measured, published, watched and retried; nothing in the
+  viewer or the skin mentions the removed base-layer button), and the
+  measurement itself run in a `vm` against a stub corner: website `56px`, PWA
+  `102px + inset`, a missing corner and a not-yet-laid-out corner.
+- **`test-3d-switch-base-layer-column.js`** (v255) — retired in v474 with the
+  base-layer button it measured.
 - **`test-country-exit-3d-stack.js`** — §3 now asserts the switch has left the
   pill's column (no rule that places it may read the lift or be centred) and
   the geometry checks assert the two boxes never intersect, the pill keeps its
@@ -175,7 +190,8 @@ precache list, so an installed shell still finds the copy it references.
 # v276 — the base-layer button itself now stays on screen in 3D
 
 Date: 2026-10-26 · Files: `css/map3d-terrain.css`, `js/map3d-terrain.js`,
-`index.html`, `sw.js` · Test: `node test-3d-basemap-button.js`
+`index.html`, `sw.js` · Test: `node test-3d-basemap-button.js` (retired in
+v474, with the button)
 
 ## The ask
 

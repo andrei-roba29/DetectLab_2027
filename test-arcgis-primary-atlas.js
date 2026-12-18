@@ -39,8 +39,8 @@ assert.doesNotMatch(styles, /atlas-primary|atlas-view|legacy-map-tab|atlas-mode-
  * drapes the historical layers over a DEM; see MAP_3D_TERRAIN.md. */
 assert.doesNotMatch(index, /leaflet-maplibre-gl|globe-base-layer/,
     'the retired MapLibre globe basemap is not loaded by the shell');
-assert(index.includes('js/map3d-terrain.js?v=20261216-bitmap-tiles') &&
-       index.includes('js/layer-registry.js?v=20261216-layer-export') &&
+assert(index.includes('js/map3d-terrain.js?v=20261218-terrain-viewer-only') &&
+       index.includes('js/layer-registry.js?v=20261218-terrain-viewer-only') &&
        index.includes('js/map3d-mirror.js?v=20261216-bitmap-tiles'),
     'the 3D terrain viewer, its shared layer registry and the 2D→3D mirror are loaded');
 
@@ -63,18 +63,18 @@ assert.match(index, /id="globeGate"/, 'the country gate markup is restored');
 assert.match(index, /id="globeGateArcGIS"/, 'the lazy ArcGIS SceneView gate surface is restored');
 assert.match(index, /id="globeGateCanvas"/, 'the canvas fallback picker surface is restored');
 assert.match(index, /id="countryDock"/, 'the country dock is restored');
-assert.match(index, /id="countryDockHillshade"/, 'the dock World-hillshade checkbox is restored');
+assert.doesNotMatch(index, /id="countryDockHillshade"/, 'the dock World-hillshade checkbox is gone (v474)');
 assert.match(index, /id="countryExitViewBtn"[^>]*hidden/, 'the Exit view button is restored');
 assert.match(index, /id="mapAuthGate"/, 'the authentication overlay is restored');
 assert.match(index, /id="mapLock"/, 'the members-only lock overlay is restored');
 
 /* ── 4. Script order: gate → dock → map-app (ArcGIS basemap) ── */
 const order = [
-    'js/translations.js?v=20261026-legend-strong',
+    'js/translations.js?v=20261218-terrain-viewer-only',
     'js/globe-arcgis-gate.js?v=20261013-handoff-zoom',
-    'js/globe-country-picker.js?v=20261017-outline-zoom-settle',
-    'js/country-dock.js?v=20261021-country-exit-3d-stack',
-    'js/map-app.js?v=20261029-android-zoom-glass',
+    'js/globe-country-picker.js?v=20261213-heritage-geometry',
+    'js/country-dock.js?v=20261218-terrain-viewer-only',
+    'js/map-app.js?v=20261218-terrain-viewer-only',
     'js/offline-maps.js?v=20261024-uk-historical-maps'
 ];
 order.forEach((asset) => assert(index.includes(asset), 'index.html loads ' + asset));
@@ -92,10 +92,13 @@ assert.match(appJs, /World_Terrain_Base\/MapServer\/tile/, 'the terrain basemap 
 assert.match(appJs, /World_Terrain_Shaded_Relief\/MapServer\/tile/, 'the terrain basemap adds Esri shaded relief');
 assert.match(appJs, /window\.setArcgisBasemap = function/, 'the basemap switch is scriptable/testable');
 assert.match(appJs, /window\.getArcgisBasemap = function/, 'the active basemap is queryable');
-assert.match(appJs, /arcgisBasemapCtrl/, 'the basemap switcher control exists');
-assert.match(appJs, /L\.control\(\{ position: 'bottomleft' \}\)/, 'the switcher is a bottom-left Leaflet control (never covers the panels)');
-assert.match(appJs, /window\.toggleWorldHillshade/, 'the hillshade toggle drives the shared World Hillshade overlay');
-assert.match(appJs, /\.id = 'arcgisBasemapHillshade'/, 'the hillshade checkbox is part of the control');
+/* v474: the bottom-left switcher and the World Hillshade overlay are gone —
+ * the terrain sheet picks the base map and owns the only hillshade. */
+assert.doesNotMatch(appJs, /arcgisBasemapCtrl/, 'the basemap switcher control is gone');
+assert.doesNotMatch(appJs, /window\.toggleWorldHillshade|arcgisBasemapHillshade/,
+    'no World Hillshade toggle or checkbox is left');
+assert.match(appJs, /try \{ window\.localStorage\.setItem\(ARCGIS_BASEMAP_STORAGE_KEY, key\); \} catch \(e\) \{\}/,
+    'the choice made in the terrain sheet is still stored');
 assert.match(appJs, /window\.DetectLabGlobeGate\.attach\(map\)/, 'the country gate is attached to the working map');
 assert.match(appJs, /window\.DetectLabCountryDock\.attach\(map\)/, 'the country dock is attached to the working map');
 assert.match(appJs, /var satelliteLayer\s*=\s*L\.tileLayer\(SATELLITE_IMAGERY_URL/, 'the imagery layer keeps the historical _satLayer contract');
@@ -136,16 +139,16 @@ assert(cacheVersion >= 187, 'the PWA shell version was bumped to v187 for the fl
   'css/globe-country-picker.css?v=20261021-gate-safe-area',
   'js/globe-arcgis-gate.js?v=20261013-handoff-zoom',
   'js/globe-country-picker.js?v=20261017-outline-zoom-settle',
-  'css/country-dock.css?v=20261021-country-exit-3d-stack',
-  'js/country-dock.js?v=20261021-country-exit-3d-stack',
-  'js/map-app.js?v=20261029-android-zoom-glass',
+  'css/country-dock.css?v=20261218-terrain-viewer-only',
+  'js/country-dock.js?v=20261218-terrain-viewer-only',
+  'js/map-app.js?v=20261218-terrain-viewer-only',
   'js/offline-maps.js?v=20261024-uk-historical-maps',
-  'js/translations.js?v=20261026-legend-strong',
+  'js/translations.js?v=20261218-terrain-viewer-only',
   'data/countries-50m.json'
 ].forEach((asset) => assert(sw.includes("'" + asset + "'"), 'PWA precaches ' + asset));
 assert.doesNotMatch(sw, /'js\/(?:leaflet-maplibre-gl|globe-base-layer)\.js/, 'PWA does not precache the retired globe modules');
 assert(sw.includes("'js/maplibre-gl.js?v=20261215-live-lighting'") &&
-       sw.includes("'js/map3d-terrain.js?v=20261216-bitmap-tiles'") &&
+       sw.includes("'js/map3d-terrain.js?v=20261218-terrain-viewer-only'") &&
        sw.includes("'js/map3d-mirror.js?v=20261216-bitmap-tiles'"),
     'PWA precaches the vendored 3D SDK and the terrain viewer');
 

@@ -91,7 +91,7 @@ layers already ship in `js/map-app.js`. Programmatic hooks:
   picker wiring, no hard-coded service URL in the viewer, zoom↔height
   camera round-trip, closed/failure paths staying on MapLibre.
 - `node test-map3d-terrain.js`, `node test-map3d-slider-layout.js`,
-  `node test-map3d-startup.js`, `node test-3d-switch-base-layer-column.js`
+  `node test-map3d-startup.js`, `node test-3d-switch-anchor.js`
   — unchanged behaviour of the MapLibre deck.
 - Live tile/CDN fetches could not be probed from the sandbox (MapTiler and
   the CDNs are outside its network allowlist); on a real deployment, open

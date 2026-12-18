@@ -1,6 +1,6 @@
 // Test suite for the country dock — the slide-down country switcher glued
-// under the map search bar, the World-hillshade overlay and the
-// bottom-centre “Exit view” button of the locked country view.
+// under the map search bar and the bottom-centre “Exit view” button of the
+// locked country view (its World-hillshade overlay was removed in v474).
 // Covers js/country-dock.js, the country-switching/lock API added to
 // js/globe-country-picker.js, the index.html markup and the sw.js shell.
 // Usage: node test-country-dock.js
@@ -22,15 +22,15 @@ const indexHtml = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
  'countryExitViewBtn', 'mapSearchResults'].forEach(function (id) {
     assert(indexHtml.includes('id="' + id + '"'), 'index.html contains #' + id);
 });
-assert(indexHtml.includes('css/country-dock.css?v=20261021-country-exit-3d-stack'), 'index.html loads the dock css');
-assert(indexHtml.includes('js/country-dock.js?v=20261021-country-exit-3d-stack'), 'index.html loads the dock script');
+assert(indexHtml.includes('css/country-dock.css?v=20261218-terrain-viewer-only'), 'index.html loads the dock css');
+assert(indexHtml.includes('js/country-dock.js?v=20261218-terrain-viewer-only'), 'index.html loads the dock script');
 // The dock talks to the gate, so the gate must be parsed first. (The gate is
 // re-tagged whenever it changes, so read the live URL instead of pinning one.)
 const gateUrl = (indexHtml.match(/src="(js\/globe-country-picker\.js\?v=[^"]+)"/) || [])[1];
 assert(gateUrl, 'index.html loads the globe gate');
 assert(indexHtml.indexOf(gateUrl) <
-    indexHtml.indexOf('js/country-dock.js?v=20261021-country-exit-3d-stack'), 'globe gate loads before the dock');
-assert(indexHtml.indexOf('js/country-dock.js?v=20261021-country-exit-3d-stack') <
+    indexHtml.indexOf('js/country-dock.js?v=20261218-terrain-viewer-only'), 'globe gate loads before the dock');
+assert(indexHtml.indexOf('js/country-dock.js?v=20261218-terrain-viewer-only') <
     indexHtml.indexOf('js/map-app.js?v='), 'dock loads before map-app.js');
 // The dock lives *inside* the search wrap so it stays glued to the search bar.
 const wrapIdx = indexHtml.indexOf('id="mapSearchWrap"');
@@ -47,14 +47,15 @@ console.log('  ✓ index.html markup, assets and load order verified');
    2. sw.js: shell version + precache
    ══════════════════════════════════════════════════════════════ */
 const swJs = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
-// The selected-country view uses a flat Leaflet/Web-Mercator basemap, so the
-// hillshade remains an ordinary Leaflet overlay with no globe twin.
+// The dock carries no hillshade at all any more: the only one in the app is
+// the terrain sheet's Hillshade row (js/visualization-modes.js).
 const dockJs = fs.readFileSync(path.join(__dirname, 'js/country-dock.js'), 'utf8');
-assert(dockJs.includes('working basemap is flat Leaflet/Web Mercator'),
-    'the hillshade stays on the flat working map');
-assert(!dockJs.includes('attachTileTwin'), 'the hillshade has no retired globe-twin path');
-assert(swJs.includes("'css/country-dock.css?v=20261021-country-exit-3d-stack'"), 'sw.js precaches the dock css');
-assert(swJs.includes("'js/country-dock.js?v=20261021-country-exit-3d-stack'"), 'sw.js precaches the re-versioned dock script');
+['World_Hillshade', 'pane_world_hillshade', 'toggleWorldHillshade', 'toggleHillshade',
+ 'isHillshadeOn', 'detectlab_world_hillshade_v1', 'showHillshadeInfo'].forEach(function (needle) {
+    assert(!dockJs.includes(needle), 'the dock no longer mentions ' + needle);
+});
+assert(swJs.includes("'css/country-dock.css?v=20261218-terrain-viewer-only'"), 'sw.js precaches the dock css');
+assert(swJs.includes("'js/country-dock.js?v=20261218-terrain-viewer-only'"), 'sw.js precaches the re-versioned dock script');
 const shellVersion = Number((swJs.match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1]);
 assert(shellVersion >= 173, 'sw.js cache is v173 or newer (got v' + shellVersion + ')');
 console.log('  ✓ sw.js shell v' + shellVersion + ' precaches the dock');
@@ -63,11 +64,12 @@ console.log('  ✓ sw.js shell v' + shellVersion + ' precaches the dock');
    3. translations keep the dock keys in both languages
    ══════════════════════════════════════════════════════════════ */
 const transJs = fs.readFileSync(path.join(__dirname, 'js/translations.js'), 'utf8');
-['country_dock_title', 'country_dock_hint', 'country_dock_hillshade', 'country_exit_view']
+['country_dock_title', 'country_dock_hint', 'country_exit_view']
     .forEach(function (k) {
         const hits = transJs.split(k).length - 1;
         assert(hits >= 2, 'translations.js has ' + k + ' in EN and RO (got ' + hits + ')');
     });
+assert(!transJs.includes('country_dock_hillshade'), 'the hillshade label is gone from the translations');
 console.log('  ✓ dock translation keys present in EN + RO');
 
 /* ══════════════════════════════════════════════════════════════
@@ -556,8 +558,7 @@ function makeSandbox(elMap) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, 'js/country-dock.js'), 'utf8'), dockSandbox);
     const dock = dockSandbox.DetectLabCountryDock;
     assert(dock && typeof dock.attach === 'function', 'DetectLabCountryDock.attach exported');
-    ['open', 'close', 'toggle', 'isOpen', 'selectCountry', 'toggleHillshade',
-     'isHillshadeOn', 'exitView', 'refresh'].forEach(function (m) {
+    ['open', 'close', 'toggle', 'isOpen', 'selectCountry', 'exitView', 'refresh'].forEach(function (m) {
         assert(typeof dock[m] === 'function', 'DetectLabCountryDock.' + m + ' exported');
     });
 
@@ -609,41 +610,16 @@ function makeSandbox(elMap) {
     assert(!dockEls.countryDock.classList.contains('dock-suppressed'), 'the dock returns when results close');
     console.log('  ✓ the dock never fights the search autocomplete');
 
-    // // 6d. World hillshade overlay — one lazily created tile layer, over the basemap.
-    assert(dockL.created.length === 0, 'no hillshade tiles are requested before the overlay is enabled');
-    dock.toggleHillshade(true);
-    assert(dockL.created.length === 1, 'enabling the overlay creates exactly one tile layer');
-    const hsLayer = dockL.created[0];
-    assert(hsLayer.url.indexOf('Elevation/World_Hillshade/MapServer') !== -1, 'it is the Esri World Hillshade service');
-    assert(hsLayer.options.maxNativeZoom === 16, 'overzoom is capped at the service’s own levels');
-    assert(dockMap.hasLayer(hsLayer), 'the layer is added to the map');
-    assert(dockMap.getPane('pane_world_hillshade'), 'it gets its own pane');
-    assert(dockMap.getPane('pane_world_hillshade').style.zIndex === '400',
-        'the pane sits at basemap level, below every data pane (401+)');
-    assert(dock.isHillshadeOn(), 'the module reports the overlay as on');
-    assert(dockSandbox.localStorage.getItem('detectlab_world_hillshade_v1') === '1', 'the choice is persisted');
-    dock.toggleHillshade(false);
-    assert(!dockMap.hasLayer(hsLayer), 'disabling removes the overlay');
-    assert(dockSandbox.localStorage.getItem('detectlab_world_hillshade_v1') === '0', 'off is persisted too');
-    dock.toggleHillshade(true);
-    assert(dockL.created.length === 1 && dockMap.hasLayer(hsLayer), 'enabling again reuses the same layer');
-
-    // The app's naming-style hook + the attribution popup (Leaflet's own
-    // attribution control is hidden by CSS, so live layers credit the source).
-    assert(typeof dockSandbox.toggleWorldHillshade === 'function',
-        'window.toggleWorldHillshade is exposed for the rest of the app');
-    dockSandbox.toggleWorldHillshade(false);
-    assert(!dockMap.hasLayer(hsLayer) && !dock.isHillshadeOn(), 'the hook drives the overlay');
-    dockSandbox.toggleWorldHillshade(true);
-    assert(dockMap.hasLayer(hsLayer) && dock.isHillshadeOn(), 'and can switch it back on');
-    const shown = [];
-    dockSandbox.showLayerInfo = function (title, credits, desc) {
-        shown.push({ title: title, credits: credits, desc: desc });
-    };
-    dock._test.showHillshadeInfo();
-    assert(shown.length === 1 && /Esri/.test(shown[0].credits) && /USGS/.test(shown[0].credits),
-        'the ⓘ button reports the Esri / USGS / NOAA credit');
-    console.log('  ✓ World hillshade: lazy, single layer, own pane below the data overlays');
+    // // 6d. No hillshade in the dock (v474): no API, no tiles, no pane, no flag.
+    assert(dock.toggleHillshade === undefined && dock.isHillshadeOn === undefined,
+        'the dock exports no hillshade API');
+    assert(dockSandbox.toggleWorldHillshade === undefined,
+        'window.toggleWorldHillshade is gone');
+    assert(dockL.created.length === 0, 'the dock requests no hillshade tiles');
+    assert(!dockMap.getPane('pane_world_hillshade'), 'no World-hillshade pane is created');
+    assert(dockSandbox.localStorage.getItem('detectlab_world_hillshade_v1') === null,
+        'the dock writes no hillshade flag');
+    console.log('  ✓ the dock carries no hillshade: no API, tiles, pane or flag');
 
     // // 6d-bis. The floor is compared in *reachable* (zoomSnap-snapped) steps:
     // Leaflet clamps a 5.65 floor to whole levels, so the pill must key off 6.
@@ -719,7 +695,8 @@ function makeSandbox(elMap) {
     assert(prefetched >= 1, 'the geometry is warmed in the background for instant switching');
     console.log('  ✓ the dock stays in sync with globe selections');
 
-    // // 6g. The hillshade choice survives a reload.
+    // // 6g. A flag left by the old checkbox does not bring the overlay back:
+    // the terrain sheet adopts it once (dl.viz.shade) and deletes it.
     const els2 = {};
     ['countryDock', 'countryDockBtn', 'countryDockCode', 'countryDockPanel', 'countryDockGrid',
      'countryDockName', 'countryDockClose',
@@ -735,9 +712,11 @@ function makeSandbox(elMap) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, 'js/country-dock.js'), 'utf8'), sb2);
     const map2 = makeMap();
     sb2.DetectLabCountryDock.attach(map2);
-    assert(sb2.DetectLabCountryDock.isHillshadeOn(), 'the overlay state is restored from the last session');
-    assert(L2.created.length === 1 && map2.hasLayer(L2.created[0]), 'the overlay is switched back on');
-    console.log('  ✓ the hillshade choice persists across sessions');
+    assert(L2.created.length === 0 && map2._layers.length === 0,
+        'a stored hillshade flag adds no layer to the map');
+    assert(sb2.localStorage.getItem('detectlab_world_hillshade_v1') === '1',
+        'the dock leaves the legacy flag for the terrain sheet to adopt');
+    console.log('  ✓ a legacy hillshade flag never restores an overlay');
 
     console.log('\nAll country dock tests passed ✔');
 })().catch(function (err) {

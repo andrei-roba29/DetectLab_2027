@@ -59,8 +59,8 @@ const focusSource = read('js/lidar-3d-focus.js');
 /* Every build that changes the LiDAR 3D focus path bumps its own tag. */
 const TAG = '20261031-lidar-dock-minimized';
 const TAG_MIRROR = '20261216-bitmap-tiles';
-const TAG_VIEWER = '20261216-bitmap-tiles';
-const TAG_CSS = '20261031-lidar-dock-minimized';
+const TAG_VIEWER = '20261218-terrain-viewer-only';
+const TAG_CSS = '20261218-terrain-viewer-only';
 
 /* One real event-loop turn: the viewer runs its entry gate through a promise,
  * so the dialog is not in the DOM in the same tick as open(). */
@@ -367,14 +367,14 @@ const fakeCanvas = function () {
         'and the dialog builds no pill element either');
     const pwaToggleRule = (skin.match(/body\.is-pwa \.m3d-toggle-group \{[^}]*\}/) || [''])[0];
     /* The switch/refresh group heads the bottom-LEFT control column, directly
-     * above the base-layer button, placed by the anchor js/map3d-terrain.js
+     * above Leaflet's own corner, placed by the anchor js/map3d-terrain.js
      * measures (its installed-PWA fallback still rides the home-indicator
      * inset). With the pill gone it no longer has to share the bottom-centre
      * slot with anything. See MAP3D_SWITCH_BASE_LAYER_COLUMN.md. */
-    assert(/bottom: var\(--m3d-anchor-bottom, calc\(146px \+ var\(--map3d-safe-area-bottom, env\(safe-area-inset-bottom, 0px\)\)\)\)/.test(pwaToggleRule) &&
+    assert(/bottom: var\(--m3d-anchor-bottom, calc\(102px \+ var\(--map3d-safe-area-bottom, env\(safe-area-inset-bottom, 0px\)\)\)\)/.test(pwaToggleRule) &&
            /body\.is-pwa \{\s*--map3d-safe-area-bottom: env\(safe-area-inset-bottom, 0px\);/.test(skin) &&
            /padding: 10px 10px calc\(10px \+ var\(--map3d-safe-area-bottom, env\(safe-area-inset-bottom, 0px\)\)\)/.test(skin),
-        'the PWA switch still follows the measured base-layer anchor (safe-area inset in its fallback)');
+        'the PWA switch still follows the measured column anchor (safe-area inset in its fallback)');
     assert(/#map3d-focus\[hidden\] \{\s*display: none;/.test(skin) &&
            /#map3d-focus\.is-minimized \{\s*display: none;/.test(skin),
         'a folded-away host and a closed host stay gone');
@@ -1353,33 +1353,31 @@ function runViewerSuite() {
                 delete windowStub.AhnLidar;
             }
 
-            /* ── 4d-quinter. THE BASEMAP PICKER, while LiDAR is loaded ──────
+            /* ── 4d-quinter. THE BASEMAP, while LiDAR is loaded ─────────────
              * Field report: “When LiDAR is loaded in 3D the base map
              * automatically changes but it still appears to be in terrain
              * mode. When trying to change the basemap nothing happens.”
-             * The whole picker path runs here with the focus live: the real
-             * change handler of #map3d-basemap → the shared 2D setter →
-             * layeradd/layerremove → scheduleSync → syncLayers → applyDeck. */
+             * The whole path runs here with the focus live: the terrain
+             * sheet's call into the shared 2D setter (window.setArcgisBasemap,
+             * as js/terrain-options.js makes it — the 3D bar has no picker of
+             * its own since v474) → layeradd/layerremove → scheduleSync →
+             * syncLayers → applyDeck. */
             {
                 const baseSelect = doc.body.querySelector('#map3d-basemap');
-                assert(baseSelect, 'the 3D bar’s basemap select exists');
+                assert(!baseSelect, 'the 3D bar has no basemap select of its own');
                 assert(fakeLayers['m3d-2d-2d.SAT'],
                     'the deck is drawn on the mirrored Imagery base (m3d-2d-2d.SAT present)');
                 assert(!fakeLayers['base.imagery'],
                     'and no registry fallback base is stacked in while a mirrored base exists');
-                assert(baseSelect.value === 'imagery',
-                    'the select reads Imagery while the deck shows it (' + baseSelect.value + ')');
+                assert(windowStub.getArcgisBasemap() === 'imagery',
+                    'the shared state reads Imagery while the deck shows it');
 
-                /* The user picks Topographic — the real change handler runs. */
-                baseSelect.value = 'topographic';
-                baseSelect.dispatch('change');
-                doc.dispatch('change', { target: baseSelect });
+                /* The sheet picks Topographic. */
+                windowStub.setArcgisBasemap('topographic');
                 await new Promise(function (resolve) { setTimeout(resolve, 400); });
 
                 assert(arcgisCurrentBasemap === 'topographic',
                     'the shared 2D setter switched the basemap state (' + arcgisCurrentBasemap + ')');
-                assert(baseSelect.value === 'topographic',
-                    'the select kept the choice, not reverted (' + baseSelect.value + ')');
                 assert(!map.hasLayer(satelliteLayer), 'Imagery left the 2D map');
                 assert(map.hasLayer(topographicLayer), 'Topographic joined the 2D map');
                 assert(fakeLayers['m3d-2d-2d.TOPO'],
@@ -1390,20 +1388,16 @@ function runViewerSuite() {
                     'the new base still stacks under the focused LiDAR disc');
 
                 /* Terrain is a two-layer state. */
-                baseSelect.value = 'terrain';
-                baseSelect.dispatch('change');
+                windowStub.setArcgisBasemap('terrain');
                 await new Promise(function (resolve) { setTimeout(resolve, 400); });
                 assert(arcgisCurrentBasemap === 'terrain',
                     'the setter moved on to Terrain (' + arcgisCurrentBasemap + ')');
                 assert(fakeLayers['m3d-2d-2d.TBASE'] && fakeLayers['m3d-2d-2d.TRELIEF'],
                     'both Terrain layers are drawn in 3D');
                 assert(!fakeLayers['m3d-2d-2d.TOPO'], 'Topographic left the 3D deck');
-                assert(baseSelect.value === 'terrain',
-                    'and the select reads Terrain (' + baseSelect.value + ')');
 
-                /* Round trip back to Imagery — what the picker promises. */
-                baseSelect.value = 'imagery';
-                baseSelect.dispatch('change');
+                /* Round trip back to Imagery. */
+                windowStub.setArcgisBasemap('imagery');
                 await new Promise(function (resolve) { setTimeout(resolve, 400); });
                 assert(fakeLayers['m3d-2d-2d.SAT'] && !fakeLayers['m3d-2d-2d.TBASE'] &&
                        !fakeLayers['m3d-2d-2d.TRELIEF'],
@@ -1412,7 +1406,7 @@ function runViewerSuite() {
                     'the LiDAR focus survived every basemap swap');
                 assert(fakeLayers['m3d-2d-2d.R1'],
                     'and the focused disc is still draped');
-                console.log('  ✓ the basemap picker swaps the 3D deck while a LiDAR disc is focused');
+                console.log('  ✓ a basemap change from the sheet swaps the 3D deck while a LiDAR disc is focused');
             }
 
             viewer.close();

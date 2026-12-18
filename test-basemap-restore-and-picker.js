@@ -49,15 +49,17 @@ const viewer = read('js/map3d-terrain.js');
 const indexHtml = read('index.html');
 const swJs = read('sw.js');
 
-const TAG = '20261029-android-zoom-glass';
+const TAG = '20261218-terrain-viewer-only';
 
 /* ══════════════════════════════════════════════════════════════════════════
  * A. The real basemap block, run end to end
  * ══════════════════════════════════════════════════════════════════════════ */
 {
     const start = mapApp.indexOf('var SATELLITE_LAST_NATIVE_Z');
-    const end = mapApp.indexOf('(function addArcgisBasemapControl()');
+    const end = mapApp.indexOf('// ── SATELIT / ISTORIC');
     assert(start > 0 && end > start, 'the ArcGIS basemap block is where it was');
+    assert(!/arcgisBasemapCtrl|addArcgisBasemapControl/.test(mapApp),
+        'the bottom-left switcher is gone from the block (v474)');
     const block = mapApp.slice(start, end);
     assert(/_arcgisCurrentBasemap !== 'imagery'/.test(block) &&
         /window\.setArcgisBasemap\(_arcgisCurrentBasemap\)/.test(block),
@@ -66,16 +68,16 @@ const TAG = '20261029-android-zoom-glass';
     function boot(stored) {
         const layers = [];            /* every L.tileLayer the block creates */
         const onMap = new Set();
-        const storage = { getItem: (k) => (k === 'detectlab_arcgis_basemap_v1' ? stored : null), setItem: () => {} };
-        let controlThrows = false;
+        let storageThrows = false;
+        const storage = {
+            getItem: (k) => (k === 'detectlab_arcgis_basemap_v1' ? stored : null),
+            setItem: () => { if (storageThrows) throw new Error('storage refused the write'); }
+        };
         const sandbox = {
             console: { log: console.log, warn() { /* expected in the failure tests */ }, error() {} },
             localStorage: storage,
             document: {
-                getElementById() {
-                    if (controlThrows) throw new Error('control sync exploded');
-                    return null;      /* no control yet → sync early-returns */
-                },
+                getElementById: () => null,
                 querySelector: () => null,
                 addEventListener: () => {}
             },
@@ -114,7 +116,7 @@ const TAG = '20261029-android-zoom-glass';
             topo: () => byService('World_Topo_Map'),
             terrainBase: () => byService('World_Terrain_Base'),
             terrainRelief: () => byService('World_Terrain_Shaded_Relief'),
-            failControl() { controlThrows = true; }
+            failStorage() { storageThrows = true; }
         };
     }
 
@@ -147,7 +149,7 @@ const TAG = '20261029-android-zoom-glass';
     }
 
     /* 4. A sheet that refuses to load must not abort the swap or flip the
-     *    state back — the 3D select's catch used to be that abort. */
+     *    state back — the 3D picker's catch used to be that abort. */
     {
         const env = boot(null);
         env.terrainBase().failAdd = true;
@@ -163,13 +165,14 @@ const TAG = '20261029-android-zoom-glass';
         assert(env.onMap.has(env.imagery()));
     }
 
-    /* 5. A control caption sync that throws cannot reach the caller. */
+    /* 5. A storage write that throws cannot reach the caller (private mode,
+     *    a full quota): the map still follows the choice made in the sheet. */
     {
         const env = boot(null);
-        env.failControl();
+        env.failStorage();
         assert.doesNotThrow(() => env.sandbox.setArcgisBasemap('terrain'));
         assert.strictEqual(env.sandbox.getArcgisBasemap(), 'terrain');
-        assert(env.onMap.has(env.terrainBase()), 'layers swapped even when the caption sync dies');
+        assert(env.onMap.has(env.terrainBase()), 'layers swapped even when the choice cannot be stored');
     }
 
     /* 6. The stored key is validated: garbage in storage boots imagery. */
@@ -202,9 +205,10 @@ const TAG = '20261029-android-zoom-glass';
         /try \{ p = plan\(\); \} catch/.test(viewer) &&
         /try \{ applyDeck\(p\); \} catch/.test(viewer),
         'mirror, fallback, plan and ordering are individually guarded');
-    /* The 3D picker schedules its own pass right after the swap. */
-    assert(/syncBasemapSelect\(root\.setArcgisBasemap\(basemapSelect\.value\)\);[\s\S]{0,400}scheduleSync\(\);/.test(viewer),
-        'a picker choice schedules a deck sync of its own');
+    /* The 3D bar has no basemap picker of its own any more: the deck follows
+     * the 2D basemap through the mirror and the signature poll. */
+    assert(!/syncBasemapSelect|map3d-basemap/.test(viewer),
+        'the viewer renders no basemap picker');
     /* Failures are surfaced, not swallowed silently. */
     assert(/pushError\('sync' \+ \(reason \? ' \[' \+ reason \+ '\]' : ''\) \+ ': ' \+ msg\)/.test(viewer),
         'a failed pass is reported in status().errors');
@@ -216,7 +220,7 @@ const TAG = '20261029-android-zoom-glass';
  * ══════════════════════════════════════════════════════════════════════════ */
 {
     ['js/map-app.js', 'js/map3d-terrain.js'].forEach((file) => {
-        const url = file + '?v=' + (file === 'js/map3d-terrain.js' ? '20261026-desktop-basemap' : TAG);
+        const url = file + '?v=' + TAG;
         assert(indexHtml.includes(url), 'index.html loads ' + url);
         assert(swJs.includes("'" + url + "'"), 'sw.js precaches ' + url);
     });
@@ -225,8 +229,8 @@ const TAG = '20261029-android-zoom-glass';
     assert(/Re-tags js\/map-app\.js and js\/map3d-terrain\.js\./.test(swJs),
         'sw.js logs the re-tag');
     /* Assets this fix did NOT touch keep their own tags. */
-    assert(indexHtml.includes('css/map3d-terrain.css?v=20261026-pwa-3d-button-size') &&
-        indexHtml.includes('js/layer-registry.js?v=20261216-layer-export'),
+    assert(indexHtml.includes('css/map3d-terrain.css?v=' + TAG) &&
+        indexHtml.includes('js/layer-registry.js?v=' + TAG),
         'untagged assets keep the tag of whatever last changed them');
     console.log('  ✓ cache wiring: ?v=' + TAG + ', shell v' + version);
 }
