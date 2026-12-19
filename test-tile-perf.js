@@ -22,7 +22,10 @@
  *      one-time notice;
  *   5. seamless tiles: the additive blend that lit the 1px seam overlap
  *      white is cancelled in CSS, and the zoom handoff cross-fades through
- *      a CSS-only tile fade (no per-frame JS, on every device).
+ *      a CSS-only tile fade (no per-frame JS, on every device);
+ *   6. continuous zoom (pinch / js/zoom-fluid.js): the layers follow the tile
+ *      level the view crosses while the gesture runs, throttled, and never
+ *      over the tile budget or in conservation mode.
  *
  * Run:  node test-tile-perf.js
  */
@@ -146,6 +149,32 @@ function makeSandbox(opts) {
             this.updateCalls = (this.updateCalls || 0) + 1;
             this.lastCenter = center;
             this.lastZoom = this._map ? this._map.getZoom() : null;
+        },
+        // Leaflet 1.9.4's GridLayer._clampZoom / _setView, without the DOM:
+        // the level is Math.round(zoom), clamped to the layer's own range and
+        // native zooms; noUpdate skips the tile work, noPrune the pruning.
+        _clampZoom: function (zoom) {
+            const o = this.options;
+            if (o.minNativeZoom !== undefined && zoom < o.minNativeZoom) { return o.minNativeZoom; }
+            if (o.maxNativeZoom !== undefined && o.maxNativeZoom < zoom) { return o.maxNativeZoom; }
+            return zoom;
+        },
+        _setView: function (center, zoom, noPrune, noUpdate) {
+            let tileZoom = Math.round(zoom);
+            if ((this.options.maxZoom !== undefined && tileZoom > this.options.maxZoom) ||
+                (this.options.minZoom !== undefined && tileZoom < this.options.minZoom)) {
+                tileZoom = undefined;
+            } else {
+                tileZoom = this._clampZoom(tileZoom);
+            }
+            const tileZoomChanged = this.options.updateWhenZooming && (tileZoom !== this._tileZoom);
+            if (!noUpdate || tileZoomChanged) {
+                this._tileZoom = tileZoom;
+                this.setViewCalls = (this.setViewCalls || 0) + 1;
+                if (tileZoom !== undefined) { this._update(center); }
+                if (!noPrune) { this._pruneTiles(); }
+                this._noPrune = !!noPrune;
+            }
         },
         _pruneTiles: function () { this.pruneCalls = (this.pruneCalls || 0) + 1; },
         _retainParent: function (x, y, z, minZoom) {
@@ -739,6 +768,162 @@ check('a touch device with little memory is detected without any override',
     forced.map.fire('zoomstart');
     check('...but DLTILE_PERF.gestureGlassOff can force it on anywhere',
         forced.documentStub.body.classList.contains('map-gesturing'));
+
+    /* ══════════════════════════════════════════════════════════════════════
+     * 13. Continuous zoom: the tile level is followed during the gesture
+     * ══════════════════════════════════════════════════════════════════════ */
+    console.log('\n[13] Continuous zoom follows the tile level while the gesture runs');
+
+    check('index.html loads js/zoom-fluid.js after the governor and before map-app.js',
+        (function () {
+            const i = indexHtml.indexOf('<script src="js/zoom-fluid.js');
+            return i !== -1 && i > iTilePerf && i < iMapApp;
+        })());
+    const zfVer = (indexHtml.match(/js\/zoom-fluid\.js\?v=([0-9a-z-]+)/) || [])[1];
+    check('zoom-fluid.js is cache-busted in index.html', !!zfVer, String(zfVer));
+    check('sw.js precaches the exact versioned zoom-fluid.js URL',
+        !!zfVer && swJs.indexOf("'js/zoom-fluid.js?v=" + zfVer + "'") !== -1);
+    check('the DetectLab map is created with zoomSnap: 0', /zoomSnap:\s*0/.test(mapApp));
+
+    // A pinch from z13 to z14.6: one `zoom` event per frame, all with
+    // pinch: true — the shape js/zoom-fluid.js and Leaflet's TouchZoom use.
+    const f = makeSandbox({ lowPower: false, perf: { quietMs: 40, gestureLevelMs: 200 } });
+    f.sandbox.window.DLTilePerf.attach(f.map);
+    const f1 = f.makeLayer({
+        '1:1:13': { coords: { x: 1, y: 1, z: 13 }, current: true, active: true },
+        // A leftover of an older level nobody is looking at any more.
+        '9:9:12': { coords: { x: 9, y: 9, z: 12 }, current: false }
+    });
+    const f2 = f.makeLayer({ '2:2:13': { coords: { x: 2, y: 2, z: 13 }, current: true, active: true } });
+    f1._update(f.map.getCenter());
+    f2._update(f.map.getCenter());
+    const fBefore = [f1.updateCalls, f2.updateCalls];
+
+    f.map.fire('zoomstart');
+    f.map._zoom = 13.05;
+    f.map.fire('zoom', { type: 'zoom', pinch: true, zoom: 13.05 });
+    check('the first frame of a gesture queues nothing (same tile level)',
+        f1.setViewCalls === undefined && f1._tileZoom === 13);
+    await wait(260);
+    for (let z = 13.1; z < 14.5; z += 0.05) {
+        f.map._zoom = z;
+        f.map.fire('zoom', { type: 'zoom', pinch: true, zoom: z });
+    }
+    check('crossing a tile level switches every layer mid-gesture',
+        f1._tileZoom === 14 && f2._tileZoom === 14, f1._tileZoom + '/' + f2._tileZoom);
+    check('...and queues the new level exactly once per layer',
+        f1.updateCalls === fBefore[0] + 1 && f2.updateCalls === fBefore[1] + 1,
+        f1.updateCalls + '/' + f2.updateCalls);
+    check('...and prunes right after it (stale tiles go, the covering tile stays)',
+        f1._tiles['9:9:12'] === undefined && f1._tiles['1:1:13'] !== undefined,
+        JSON.stringify(Object.keys(f1._tiles)));
+
+    // The next level, inside the throttle window: nothing happens yet.
+    for (let z = 14.5; z < 15.45; z += 0.05) {
+        f.map._zoom = z;
+        f.map.fire('zoom', { type: 'zoom', pinch: true, zoom: z });
+    }
+    check('a second level switch inside the window waits',
+        f1._tileZoom === 14 && f1.updateCalls === fBefore[0] + 1, String(f1._tileZoom));
+    await wait(260);
+    f.map._zoom = 15.4;
+    f.map.fire('zoom', { type: 'zoom', pinch: true, zoom: 15.4 });
+    check('...and follows once the window has passed',
+        f1._tileZoom === 15 && f2._tileZoom === 15 && f1.updateCalls === fBefore[0] + 2,
+        f1._tileZoom + '/' + f1.updateCalls);
+    f.map.fire('zoomend');
+    f.map.fire('moveend');
+
+    // An animated zoom (button / double-click: `zoom` without pinch) keeps the
+    // old behaviour — the level changes once, at the end.
+    const a = makeSandbox({ lowPower: false, perf: { quietMs: 40, gestureLevelMs: 0 } });
+    a.sandbox.window.DLTilePerf.attach(a.map);
+    const al = a.makeLayer({ '1:1:13': { coords: { x: 1, y: 1, z: 13 }, current: true, active: true } });
+    al._update(a.map.getCenter());
+    a.map.fire('zoomstart');
+    a.map._zoom = 16;
+    a.map.fire('zoom', { type: 'zoom', zoom: 16 });
+    check('an animated zoom still leaves the tile level alone until it ends',
+        al.setViewCalls === undefined && al._tileZoom === 13);
+    a.map.fire('zoomend');
+
+    // A page that already carries many tiles is left alone.
+    const o = makeSandbox({ lowPower: false, perf: { quietMs: 40, gestureLevelMs: 0, maxLiveTiles: 10, gestureLevelBudget: 0.5 } });
+    o.sandbox.window.DLTilePerf.attach(o.map);
+    const ol = o.makeLayer({});
+    for (let i = 0; i < 20; i++) {
+        ol._tiles['t' + i] = { coords: { x: i, y: 0, z: 13 }, current: true, active: true };
+    }
+    o.map.fire('zoomstart');
+    o.map._zoom = 14.6;
+    o.map.fire('zoom', { type: 'zoom', pinch: true, zoom: 14.6 });
+    check('a page over gestureLevelBudget of its tile budget is left alone',
+        ol.setViewCalls === undefined && ol._tileZoom === 13);
+    o.map.fire('zoomend');
+
+    // Conservation mode never switches levels mid-gesture.
+    const c = makeSandbox({ lowPower: true, perf: { quietMs: 10, sweepEveryMs: 20, maxLiveTiles: 50, gestureLevelMs: 0 } });
+    c.sandbox.window.DLTilePerf.attach(c.map);
+    const cl = c.makeLayer({});
+    for (let i = 0; i < 60; i++) {
+        cl._tiles['t' + i] = { coords: { x: i, y: 0, z: 13 }, current: true, active: true };
+    }
+    await wait(140);
+    check('(the dense page entered conservation mode)',
+        c.sandbox.window.DLTilePerf.inConservationMode() === true);
+    c.map.fire('zoomstart');
+    c.map._zoom = 14.6;
+    c.map.fire('zoom', { type: 'zoom', pinch: true, zoom: 14.6 });
+    check('conservation mode never switches levels mid-gesture',
+        cl.setViewCalls === undefined && cl._tileZoom === 13);
+    c.map.fire('zoomend');
+
+    // The knob switches it off; an opted-out layer is never touched.
+    const off = makeSandbox({ lowPower: false, perf: { quietMs: 40, gestureLevelMs: 0, gestureLevels: false } });
+    off.sandbox.window.DLTilePerf.attach(off.map);
+    const offLayer = off.makeLayer({ '1:1:13': { coords: { x: 1, y: 1, z: 13 }, current: true, active: true } });
+    off.map.fire('zoomstart');
+    off.map._zoom = 14.6;
+    off.map.fire('zoom', { type: 'zoom', pinch: true, zoom: 14.6 });
+    check('gestureLevels: false switches the mid-gesture refresh off',
+        offLayer.setViewCalls === undefined && offLayer._tileZoom === 13);
+    off.map.fire('zoomend');
+
+    const mix = makeSandbox({ lowPower: false, perf: { quietMs: 40, gestureLevelMs: 0 } });
+    mix.sandbox.window.DLTilePerf.attach(mix.map);
+    const governed = mix.makeLayer({ '1:1:13': { coords: { x: 1, y: 1, z: 13 }, current: true, active: true } });
+    const optedOut = mix.makeLayer({ '2:2:13': { coords: { x: 2, y: 2, z: 13 }, current: true, active: true } });
+    optedOut.options.dltilePerf = false;
+    mix.map.fire('zoomstart');
+    mix.map._zoom = 14.4;
+    mix.map.fire('zoom', { type: 'zoom', pinch: true, zoom: 14.4 });
+    check('a layer that opted out (dltilePerf: false) is never switched',
+        governed._tileZoom === 14 && optedOut.setViewCalls === undefined && optedOut._tileZoom === 13,
+        governed._tileZoom + '/' + optedOut._tileZoom);
+    mix.map.fire('zoomend');
+
+    // A dense stack: the window grows with the number of tile layers, so the
+    // request rate stays bounded (here 6 layers → 200 ms × 6/3 = 400 ms).
+    const d = makeSandbox({ lowPower: false, perf: { quietMs: 40, gestureLevelMs: 200 } });
+    d.sandbox.window.DLTilePerf.attach(d.map);
+    const dense = [];
+    for (let i = 0; i < 6; i++) {
+        dense.push(d.makeLayer({ [i + ':0:13']: { coords: { x: i, y: 0, z: 13 }, current: true, active: true } }));
+    }
+    d.map.fire('zoomstart');
+    d.map._zoom = 13.05;
+    d.map.fire('zoom', { type: 'zoom', pinch: true, zoom: 13.05 });
+    await wait(260);
+    d.map._zoom = 14.4;
+    d.map.fire('zoom', { type: 'zoom', pinch: true, zoom: 14.4 });
+    check('on a dense stack the window is longer (no switch after 260 ms)',
+        dense[0].setViewCalls === undefined && dense[0]._tileZoom === 13);
+    await wait(260);
+    d.map.fire('zoom', { type: 'zoom', pinch: true, zoom: 14.4 });
+    check('...and the stack still follows the level afterwards',
+        dense.every(function (l) { return l._tileZoom === 14; }),
+        dense.map(function (l) { return l._tileZoom; }).join(','));
+    d.map.fire('zoomend');
 
     /* ══════════════════════════════════════════════════════════════════════ */
     console.log('\n' + (checks - failures) + '/' + checks + ' checks passed');

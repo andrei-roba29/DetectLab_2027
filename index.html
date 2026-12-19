@@ -5280,11 +5280,17 @@
          layer of the app (LIDAR, CORONA 60's, historical maps, APM…), one tile
          update per layer per gesture and a page-wide budget on live tiles.
          Must load right after Leaflet and before map-app.js. -->
-    <script src="js/tile-perf.js?v=20261030-sat60-live-location"></script>
+    <script src="js/tile-perf.js?v=20261218-fluid-zoom"></script>
+    <!-- Continuous 2D zoom (js/zoom-fluid.js): the wheel / trackpad eases
+         towards any zoom level instead of jumping whole levels, and a pinch
+         ends where the fingers left it. Replaces Leaflet's scroll-wheel
+         handler for the DetectLab map (zoomSnap: 0). Must load after
+         Leaflet and before map-app.js. -->
+    <script src="js/zoom-fluid.js?v=20261218-fluid-zoom"></script>
     <script src="js/map-rotate.js?v=20261026-touch-rotate-deadband"></script>
     <script src="js/L.Control.Layers.Tree.min.js"></script>
     <script src="js/L.Control.Locate.min.js"></script>
-    <script src="js/leaflet-hash.js"></script>
+    <script src="js/leaflet-hash.js?v=20261218-fluid-zoom"></script>
     <script src="js/leaflet.photon.js"></script>
     <script src="js/leaflet-measure.js"></script>
     <script src="js/Autolinker.min.js"></script>
@@ -5389,7 +5395,7 @@
     <script src="js/roman-roads-parser.js?v=20261015-roman-roads"></script>
     <script src="js/roman-roads.js?v=20261015-roman-roads"></script>
     <script src="js/heritage-legacy-hover.js?v=20261213-legacy-hover"></script>
-    <script src="js/map-app.js?v=20261218-terrain-viewer-only"></script>
+    <script src="js/map-app.js?v=20261218-fluid-zoom"></script>
     <script src="js/romania-heritage.js?v=20261213-legacy-hover"></script>
     <link rel="stylesheet" href="css/romania-heritage.css?v=20261102-ro-heritage">
     <link rel="stylesheet" href="css/rvt-panel.css?v=20261101-robust-train">

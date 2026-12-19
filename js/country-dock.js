@@ -29,9 +29,12 @@
     // How close to the zoom floor counts as “zoomed out at maximum”.
     var EXIT_ZOOM_TOLERANCE = 0.05;
 
-    /* The zoom floor as the user can actually reach it: Leaflet snaps the zoom
-       to whole levels (zoomSnap, default 1), so a floor of 5.65 is really 6 —
-       comparing against the raw minZoom would never show the Exit view pill. */
+    /* The zoom floor as the user can actually reach it: a map that snaps to
+       whole levels (Leaflet's default zoomSnap: 1) can only rest on multiples
+       of the step, so a floor of 5.65 is really 6 — comparing against the raw
+       minZoom would never show the Exit view pill. The DetectLab map zooms
+       continuously (zoomSnap: 0, js/zoom-fluid.js), so there the floor is the
+       raw minZoom. */
     function reachableFloor(map) {
         var min = null, snap = 0;
         try {

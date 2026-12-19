@@ -79,9 +79,11 @@ entirely. Now the choice *owns* the map:
   `maxBoundsViscosity = 1` (a drag past the edge snaps straight back);
 - sets `minZoom = fitZoom − LOCK_ZOOM_SLACK (1)` and `fitBounds(...,
   { padding: [24, 24], maxZoom: fitZoom })`. The floor is a **full zoom level**
-  below the fit on purpose: Leaflet snaps zooms to whole levels
-  (`zoomSnap: 1`, untouched by this app), so a fractional floor would simply be
-  unreachable and the zoom-out that reveals “Exit view” could never happen;
+  below the fit on purpose, so the zoom-out that reveals “Exit view” always has
+  room. (It used to be a hard requirement: Leaflet snapped zooms to whole
+  levels. Since the continuous-zoom change the 2D map has `zoomSnap: 0` — see
+  `js/zoom-fluid.js` — so a fractional floor is reachable too; the slack is now
+  a choice, and `fitZoom` itself may be fractional);
 - adds `country-view-locked` to `<html>` and fires
   `detectlab:country-lockchange` (`{locked, iso, bbox, fitZoom}`).
 
@@ -132,8 +134,10 @@ so a choice made in the old checkbox is not lost.
 ### 5. “Exit view”
 
 Visible only when `isLocked()` **and** the map sits on the *reachable* zoom
-floor — `reachableFloor()` rounds `minZoom` up to the next `zoomSnap` step, so
-a 5.65 floor counts as 6 — **and** the user actually asked to zoom out since the
+floor — `reachableFloor()` rounds `minZoom` up to the next `zoomSnap` step on a
+map that snaps (a 5.65 floor counts as 6; the 2D map has `zoomSnap: 0` since
+the continuous-zoom change, so there the floor is the raw `minZoom`) — **and**
+the user actually asked to zoom out since the
 country was locked. Two signals count as “asked”: a `zoomend` that lowered the
 zoom, and a map-container `wheel` with `deltaY > 0` (countries like Russia whose
 floor equals the map's own minimum cannot zoom out at all, so Leaflet swallows

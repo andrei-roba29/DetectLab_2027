@@ -74,7 +74,7 @@ const order = [
     'js/globe-arcgis-gate.js?v=20261013-handoff-zoom',
     'js/globe-country-picker.js?v=20261213-heritage-geometry',
     'js/country-dock.js?v=20261218-terrain-viewer-only',
-    'js/map-app.js?v=20261218-terrain-viewer-only',
+    'js/map-app.js?v=20261218-fluid-zoom',
     'js/offline-maps.js?v=20261024-uk-historical-maps'
 ];
 order.forEach((asset) => assert(index.includes(asset), 'index.html loads ' + asset));
@@ -141,7 +141,7 @@ assert(cacheVersion >= 187, 'the PWA shell version was bumped to v187 for the fl
   'js/globe-country-picker.js?v=20261017-outline-zoom-settle',
   'css/country-dock.css?v=20261218-terrain-viewer-only',
   'js/country-dock.js?v=20261218-terrain-viewer-only',
-  'js/map-app.js?v=20261218-terrain-viewer-only',
+  'js/map-app.js?v=20261218-fluid-zoom',
   'js/offline-maps.js?v=20261024-uk-historical-maps',
   'js/translations.js?v=20261218-terrain-viewer-only',
   'data/countries-50m.json'
