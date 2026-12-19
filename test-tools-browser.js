@@ -18,7 +18,7 @@ const zlib = require('zlib');
 
 const root = __dirname;
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
-const VERSION = '20261217-tools';
+const VERSION = '20261218-fluid-zoom';
 const TOOL_FILES = ['tools-store', 'tools-ui', 'tools-solar', 'tools-elevation', 'tools-routing', 'tools-drawing-format', 'tools-map',
     'tools-profile-chart', 'tools-drawing', 'tools-drawing-ui', 'tools-elevation-ui', 'tools-solar-ui', 'tools-animation', 'tools-animation-ui'];
 

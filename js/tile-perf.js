@@ -47,6 +47,12 @@
         never leave the tile pane empty. The post-zoom quiet window is short
         (~50–80 ms) so the new zoom starts loading almost immediately, while
         still coalescing a rapid wheel burst.
+     2b. Continuous zoom (a touch pinch, or the wheel handler of
+        js/zoom-fluid.js): the gesture is no longer one tile update at its end
+        only — when the view crosses a tile level, the layers follow it
+        (throttled to one switch for the whole stack, and only while the page
+        is well under its tile budget), so the imagery sharpens while the zoom
+        goes instead of popping in afterwards.
      3. Stricter pruning than Leaflet (2–3 ancestor levels instead of 5) PLUS
         a covering-tile handoff: loaded tiles from the previous zoom stay on
         screen until the incoming ones are `active`, so zoom in/out does not
@@ -127,6 +133,17 @@
         updateWhenIdle: LOW_POWER ? true : null,
         updateWhenZooming: false,
         updateInterval: LOW_POWER ? 250 : 200,
+        // Continuous zoom (a touch pinch, or the wheel handler of
+        // js/zoom-fluid.js): while the user keeps zooming, a layer follows the
+        // tile level the view has just crossed instead of waiting for the end
+        // of the gesture, so the imagery sharpens as the zoom goes. Throttled
+        // to ONE level switch per `gestureLevelMs` for the whole stack, and
+        // only while the page is under `gestureLevelBudget` of its tile budget
+        // and never in conservation mode — the crash this file exists for came
+        // from exactly that burst with a stack of dense layers.
+        gestureLevels: true,
+        gestureLevelMs: LOW_POWER ? 320 : 200,
+        gestureLevelBudget: 0.6,
         // Ancestor / descendant zoom levels kept alive per layer
         // (Leaflet defaults: 5 and 2). Extra parents cover multi-level
         // zooms (z10 scaled over z14) until the children are active.
@@ -196,6 +213,10 @@
         // Only a ZOOM opens a settle window: panning keeps Leaflet's own
         // throttling (updateInterval / updateWhenIdle) instead of pausing.
         lastZoomEndAt: 0,
+        // §3b — the last tile level the continuous-zoom refresh switched to,
+        // and when.
+        lastLevel: null,
+        lastLevelAt: 0,
         pending: [],
         timer: null,
         timerAt: 0,
@@ -339,6 +360,63 @@
         } finally {
             STATE.forceImmediate = false;
         }
+    }
+
+    /* ── 3b. Continuous zoom: follow the tile level during the gesture ────── */
+
+    // The tile level Leaflet's own _setView() picks for `zoom` on this layer
+    // (undefined = outside the layer's zoom range).
+    function layerLevel(layer, zoom) {
+        var o = layer.options || {};
+        var level = Math.round(zoom);
+        if ((o.maxZoom !== undefined && level > o.maxZoom) ||
+            (o.minZoom !== undefined && level < o.minZoom)) { return undefined; }
+        return (typeof layer._clampZoom === 'function') ? layer._clampZoom(level) : level;
+    }
+
+    // Called on every `zoom` event of a continuous gesture (a touch pinch, or
+    // the wheel handler of js/zoom-fluid.js — both report `pinch: true`). One
+    // level switch costs a viewport of tile requests per layer, so it is
+    // throttled for the whole stack and skipped while the page already carries
+    // many tiles; everything else stays deferred until the gesture ends,
+    // exactly as before.
+    function refreshLevels() {
+        if (!CFG.enabled || !CFG.gestureLevels || STATE.conservation) return;
+        var map = STATE.map;
+        if (!map || map._animatingZoom || !STATE.zooming) return;
+        var zoom = map.getZoom();
+        var level = Math.round(zoom);
+        if (level === STATE.lastLevel) return;
+        var live = countLiveTiles();
+        if (live.tiles > CFG.maxLiveTiles * CFG.gestureLevelBudget) return;
+        // One level switch costs a viewport of tile requests per layer, so on a
+        // dense stack the interval grows with the number of tile layers: the
+        // request rate stays roughly constant (about three layer-viewports per
+        // `gestureLevelMs`) whatever is switched on.
+        var every = CFG.gestureLevelMs * Math.max(1, live.tileLayers / 3);
+        var t = now();
+        if (t - STATE.lastLevelAt < every) return;
+        STATE.lastLevelAt = t;
+        STATE.lastLevel = level;
+        var center = map.getCenter();
+        forEachTileLayer(function (layer) {
+            if (layer.options && layer.options.dltilePerf === false) return;
+            if (typeof layer._setView !== 'function') return;
+            if (layerLevel(layer, zoom) === layer._tileZoom) return;
+            STATE.forceImmediate = true;
+            try {
+                // noPrune = true (nothing is dropped mid-gesture), noUpdate =
+                // false (the new level is queued now). The governor's own
+                // pruner runs right after, so the levels left behind are
+                // released as soon as the incoming ones are active.
+                layer._setView(center, zoom, true, false);
+                if (layer._pruneTiles) layer._pruneTiles();
+            } catch (err) {
+                // Never let one broken layer stop the others.
+            } finally {
+                STATE.forceImmediate = false;
+            }
+        });
     }
 
     /* ── 4. Stricter pruning + hard ceiling on retained tiles ─────────────── */
@@ -534,17 +612,18 @@
 
     function countLiveTiles() {
         var map = STATE.map;
-        var total = 0, layers = 0;
-        if (!map || !map.eachLayer) return { tiles: 0, layers: 0 };
+        var total = 0, layers = 0, tileLayers = 0;
+        if (!map || !map.eachLayer) return { tiles: 0, layers: 0, tileLayers: 0 };
         map.eachLayer(function (layer) {
             if (!layer || !layer._tiles) return;
+            tileLayers++;
             var n = layerTiles(layer);
             if (n > 0) {
                 total += n;
                 layers++;
             }
         });
-        return { tiles: total, layers: layers };
+        return { tiles: total, layers: layers, tileLayers: tileLayers };
     }
 
     function stats() {
@@ -767,6 +846,9 @@
         map.on('zoomstart', function () {
             STATE.zooming = true;
             STATE.zoomStartedAt = now();
+            // §3b — every gesture decides again which tile level it follows.
+            STATE.lastLevel = null;
+            STATE.lastLevelAt = 0;
             activity();
             // The layers already waiting are NOT dropped: their update is
             // re-run at the end of the new gesture, which is exactly what the
@@ -795,7 +877,13 @@
             }
             flush();
         });
-        map.on('move zoom', activity);
+        map.on('move', activity);
+        map.on('zoom', function (e) {
+            activity();
+            // A continuous gesture (touch pinch, or the wheel handler of
+            // js/zoom-fluid.js) reports every frame with `pinch: true`.
+            if (e && e.pinch) refreshLevels();
+        });
         map.on('moveend', function () {
             activity();
             if (STATE.pending.length) scheduleFlush();
@@ -834,7 +922,7 @@
     /* ── 8. Public API ────────────────────────────────────────────────────── */
 
     var api = {
-        version: '20261029-android-zoom-glass',
+        version: '20261218-fluid-zoom',
         config: CFG,
         conservationLimits: CONSERVATION,
         isLowPowerDevice: function () { return !!CFG.lowPower; },

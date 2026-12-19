@@ -1604,7 +1604,13 @@
                 zoomAnimation: true,
                 markerZoomAnimation: true,
                 fadeAnimation: true,
-                zoomAnimationThreshold: 10
+                zoomAnimationThreshold: 10,
+                // Continuous zoom: the map may rest on a fractional level, so a
+                // pinch ends where the fingers left it and the wheel handler of
+                // js/zoom-fluid.js can ease towards any zoom instead of jumping
+                // a whole number of levels per notch. The +/− buttons and
+                // double-click still step by exactly one level (zoomDelta).
+                zoomSnap: 0
             }).setView([51, 12], 3);
 
             // Country selection happens in the globe gate (js/globe-country-picker.js,

@@ -1141,7 +1141,15 @@
 //   js/map3d-terrain.js, js/visualization-modes.js (v11), js/terrain-sheet.js
 //   (v8), js/translations.js and css/country-dock.css, css/map3d-terrain.css
 //   changed. Installed PWAs must refetch them.
-const CACHE_NAME = 'detectlab-v474-terrain-viewer-only';
+// v475: the 2D map zooms continuously. The wheel / trackpad eases towards
+//   any zoom level instead of jumping whole levels (Leaflet's handler made
+//   two levels of a 100 px notch and dropped every event that arrived
+//   during the 250 ms animation), a pinch ends where the fingers left it
+//   instead of snapping, and tile layers follow the level the view crosses
+//   while the gesture runs. js/zoom-fluid.js is new; js/tile-perf.js,
+//   js/map-app.js (zoomSnap: 0), js/leaflet-hash.js and
+//   js/tools-elevation.js changed. Installed PWAs must refetch them.
+const CACHE_NAME = 'detectlab-v475-fluid-zoom';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1216,6 +1224,12 @@ const PROTECTED_SITES_CACHE_KEY = 'protected-sites';
 //   archeo-report-pdf.js and translations.js.
 // ── Static assets to pre-cache on install ──
 const PRECACHE_URLS = [
+  // v475: continuous 2D zoom (see the CACHE_NAME note).
+  'js/zoom-fluid.js',
+  'js/zoom-fluid.js?v=20261218-fluid-zoom',
+  'js/tile-perf.js?v=20261218-fluid-zoom',
+  'js/map-app.js?v=20261218-fluid-zoom',
+  'js/leaflet-hash.js?v=20261218-fluid-zoom',
   // v474: only the terrain-viewer base layers and hillshade (see the CACHE_NAME note).
   'js/country-dock.js?v=20261218-terrain-viewer-only',
   'css/country-dock.css?v=20261218-terrain-viewer-only',
@@ -1540,13 +1554,13 @@ const PRECACHE_URLS = [
   'js/tools.js?v=1', 'css/tools.css?v=1', 'js/terrain-sheet.js?v=7',
   'js/terrain-options.js?v=7', 'js/visualization-modes.js?v=9', 'js/terrain-export.js?v=3',
   'js/map3d-terrain.js?v=20261217-tools',
-  'js/tools-store.js?v=20261217-tools', 'js/tools-ui.js?v=20261217-tools',
-  'js/tools-solar.js?v=20261217-tools', 'js/tools-elevation.js?v=20261217-tools',
-  'js/tools-routing.js?v=20261217-tools', 'js/tools-drawing-format.js?v=20261217-tools',
-  'js/tools-map.js?v=20261217-tools', 'js/tools-profile-chart.js?v=20261217-tools',
-  'js/tools-drawing.js?v=20261217-tools', 'js/tools-drawing-ui.js?v=20261217-tools',
-  'js/tools-elevation-ui.js?v=20261217-tools', 'js/tools-solar-ui.js?v=20261217-tools',
-  'js/tools-animation.js?v=20261217-tools', 'js/tools-animation-ui.js?v=20261217-tools',
+  'js/tools-store.js?v=20261218-fluid-zoom', 'js/tools-ui.js?v=20261218-fluid-zoom',
+  'js/tools-solar.js?v=20261218-fluid-zoom', 'js/tools-elevation.js?v=20261218-fluid-zoom',
+  'js/tools-routing.js?v=20261218-fluid-zoom', 'js/tools-drawing-format.js?v=20261218-fluid-zoom',
+  'js/tools-map.js?v=20261218-fluid-zoom', 'js/tools-profile-chart.js?v=20261218-fluid-zoom',
+  'js/tools-drawing.js?v=20261218-fluid-zoom', 'js/tools-drawing-ui.js?v=20261218-fluid-zoom',
+  'js/tools-elevation-ui.js?v=20261218-fluid-zoom', 'js/tools-solar-ui.js?v=20261218-fluid-zoom',
+  'js/tools-animation.js?v=20261218-fluid-zoom', 'js/tools-animation-ui.js?v=20261218-fluid-zoom',
   'js/vendor/terra-draw.umd.js', 'js/vendor/terra-draw-maplibre-gl-adapter.umd.js',
   'js/vendor/terra-draw-leaflet-adapter.umd.js', 'js/vendor/flatgeobuf-geojson.min.js',
   // MediaBunny (MP4 export) is an ES module the Animation tool imports on its

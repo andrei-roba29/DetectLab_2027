@@ -64,6 +64,21 @@ patches the defaults before any layer exists:
    ordering assumptions are made: the governor listens to
    `zoomstart / zoomend / movestart / moveend / move / zoom` and self-heals if a
    `zoomend` never arrives.
+2b. **Continuous zoom follows the tile level** (2026-12-18). A touch pinch —
+   and, since `js/zoom-fluid.js`, the wheel / trackpad too — drives the map
+   through `map._move(..., {pinch: true})` on every frame and rests on a
+   fractional zoom (`zoomSnap: 0`). Those frames are still pure CSS transforms,
+   but when the view crosses a tile level the layers no longer wait for the end
+   of the gesture: `refreshLevels()` switches them to the level the view has
+   just crossed, so the imagery sharpens while the zoom goes instead of popping
+   in afterwards. One level switch costs a viewport of tile requests per layer,
+   so it is throttled for the whole stack — `gestureLevelMs` (200 ms desktop /
+   320 ms phone) multiplied by `tile layers / 3`, which keeps the request rate
+   roughly constant whatever is switched on —, it is skipped while the page
+   already carries more than `gestureLevelBudget` (60 %) of its tile budget,
+   and it never runs in conservation mode. Everything else stays deferred
+   exactly as in item 2, and an animated zoom (button, double-click) is not
+   touched at all.
 3. **Stricter pruning + covering-tile handoff.** Pruning keeps **2–3 ancestor**
    levels (instead of 5) and **1–2 descendant** levels. Loaded tiles from the
    previous zoom stay on screen until the incoming ones are `active`, so zoom
@@ -109,8 +124,12 @@ patches the defaults before any layer exists:
 | File | Change |
 |---|---|
 | `js/translations.js` | `perf_layers_notice` (en + ro) for the conservation-mode notice |
-| `index.html` | `<script src="js/tile-perf.js?v=20260917-tile-fluid">` after Leaflet; `map-app.js` / `styles.css` re-versioned |
-| `sw.js` | the new file + the re-versioned URLs added to `PRECACHE_URLS`, and `CACHE_NAME` bumped to `detectlab-v105-tile-fluid` so installed PWAs drop the old shell and pick the governor up |
+| `index.html` | `<script src="js/tile-perf.js?v=20261218-fluid-zoom">` after Leaflet, then `js/zoom-fluid.js?v=20261218-fluid-zoom`; `map-app.js` / `leaflet-hash.js` re-versioned |
+| `sw.js` | the new file + the re-versioned URLs added to `PRECACHE_URLS`, and `CACHE_NAME` bumped to `detectlab-v475-fluid-zoom` so installed PWAs drop the old shell and pick the governor up |
+| `js/zoom-fluid.js` | continuous zoom for the 2D map (see §2.5) |
+| `js/map-app.js` | the map is created with `zoomSnap: 0` |
+| `js/leaflet-hash.js` | the URL hash keeps fractional zooms (`parseFloat`, 3 decimals) |
+| `js/tools-elevation.js` | `leafletTileZoom()` rounds like Leaflet's `GridLayer._setView()` when `zoomSnap` is 0 |
 | `css/styles.css` | `#detectlab-map` background `#060E1E` (hides Leaflet's `#ddd` through empty tiles); the 1 px tile overlap pinned to `mix-blend-mode: normal` — the white-grid fix (see §2.4) |
 | `test-tile-perf.js` | new regression test (see §5) |
 | `bench-tile-perf.js` | optional benchmark, needs `jsdom` (see §5) — not loaded by the site |
@@ -139,6 +158,34 @@ zoom animation scales them — Leaflet's Safari rule would otherwise force
 
 ---
 
+### 2.5 `js/zoom-fluid.js` — continuous zoom for the 2D map (2026-12-18)
+
+Loaded right after `js/tile-perf.js`, before `js/map-app.js`. It only acts on
+maps created with `zoomSnap: 0` — the option `js/map-app.js` gives the DetectLab
+map — and leaves every other Leaflet map on the page alone.
+
+- **Wheel / trackpad.** Leaflet's own handler turns a burst into whole levels
+  (`Math.ceil` of a sigmoid, so one 100 px notch was two levels) and plays a
+  250 ms CSS animation for each step; while that animation runs every further
+  wheel event is dropped, so a stream of notches was answered with a few big
+  steps and dead time in between. The replacement follows MapLibre's scroll
+  zoom (the terrain viewer's) step by step: the delta of every event is
+  consumed once per frame, the zoom it asks for is
+  `log2(2 / (1 + exp(-|delta · rate|)))` with `rate` 1/450 for a mouse wheel
+  and 1/100 for a trackpad (Shift = a quarter of the delta), a wheel step eases
+  from wherever the view is to the accumulated target over 200 ms with a curve
+  that continues the previous step's speed, a trackpad is applied at once, and
+  the point under the cursor stays under the cursor. The map is driven like a
+  pinch — `map._move(center, zoom, {pinch: true})` once per frame — so only
+  `zoom` fires per frame; `move` / `zoomend` / `moveend` fire once, 200 ms
+  after the last wheel event.
+- **Touch pinch.** With `zoomSnap: 0` the map already rests where the fingers
+  left it, so the release is settled in place instead of paying for Leaflet's
+  250 ms no-op zoom animation — which also made `TouchZoom` ignore a pinch
+  that started inside it. A pinch that overshot a zoom limit still animates
+  back (Leaflet's own path).
+- Knobs: `window.DLZOOM = { wheelRate, trackpadRate, easeMs }`.
+
 ## 3. What is deliberately NOT changed
 
 The governor only decides **when** and **how many** tiles stay alive:
@@ -149,7 +196,12 @@ The governor only decides **when** and **how many** tiles stay alive:
   tiles nobody is looking at, and the notice asks the user what to close;
 - `zoomAnimation` stays on: the Patrimoniu canvases need the `zoomanim`
   transform (see the comment in the `L.map(...)` options), and with
-  `updateWhenZooming: false` the zoom frames are pure CSS transforms anyway.
+  `updateWhenZooming: false` the zoom frames are pure CSS transforms anyway;
+- the tile level a layer draws is still `Math.round(zoom)` (Leaflet's own
+  `GridLayer._setView`), so the URLs are the same. What changed is that the
+  map may rest on a fractional zoom; the consumers that need a whole level
+  round it themselves (`js/corona-wms-layer.js`, `js/tools-elevation.js`,
+  `js/leaflet-hash.js`).
 
 ---
 
@@ -158,6 +210,14 @@ The governor only decides **when** and **how many** tiles stay alive:
 ```js
 // Tune the governor before/while debugging (partial object is fine):
 window.DLTILE_PERF = { quietMs: 300, maxLiveTiles: 250, keepBuffer: 0 };
+
+// Continuous zoom: follow the tile level while a pinch / wheel gesture runs.
+window.DLTILE_PERF = { gestureLevels: false };       // off
+window.DLTILE_PERF = { gestureLevelMs: 400 };       // slower level switches
+window.DLTILE_PERF = { gestureLevelBudget: 0.3 };   // only when the page is nearly idle
+
+// Wheel / trackpad curve (js/zoom-fluid.js):
+window.DLZOOM = { wheelRate: 1 / 300, trackpadRate: 1 / 80, easeMs: 200 };
 
 // Force the phone profile / escape hatch for a single layer:
 window.DLTILE_LOW_POWER = true;              // or window.SAT60_LOW_POWER_TILES
@@ -176,7 +236,10 @@ window.DLTilePerf.onConservation = function (s) { /* your own UI */ };
 
 ```bash
 node test-tile-perf.js            # governor: defaults, one update per gesture,
-                                  # pruning levels, tile ceiling, conservation mode
+                                  # pruning levels, tile ceiling, conservation mode,
+                                  # continuous zoom following the tile level
+node test-zoom-fluid.js           # wheel / trackpad curve, nothing dropped, zoom
+                                  # around the cursor, pinch settles in place
 node test-sat60-mobile-crash.js   # the CORONA fix still intact (47 checks)
 
 # optional, needs jsdom (npm i jsdom) — real Leaflet + real governor, tile counts:

@@ -219,8 +219,11 @@ const TAG = '20261218-terrain-viewer-only';
  * C. Cache wiring — the contract for anything touching these files
  * ══════════════════════════════════════════════════════════════════════════ */
 {
-    ['js/map-app.js', 'js/map3d-terrain.js'].forEach((file) => {
-        const url = file + '?v=' + TAG;
+    /* map-app.js was re-tagged by the continuous-zoom change (v475,
+       js/zoom-fluid.js); the 3D viewer keeps the terrain-viewer tag. */
+    const TAGS = { 'js/map-app.js': '20261218-fluid-zoom', 'js/map3d-terrain.js': TAG };
+    Object.keys(TAGS).forEach((file) => {
+        const url = file + '?v=' + TAGS[file];
         assert(indexHtml.includes(url), 'index.html loads ' + url);
         assert(swJs.includes("'" + url + "'"), 'sw.js precaches ' + url);
     });

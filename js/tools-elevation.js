@@ -537,7 +537,10 @@
      *  source's tile one level up for each of them. */
     function leafletTileZoom(zoom, tileSize, zoomSnap) {
         var snap = zoomSnap === null || zoomSnap === undefined ? 1 : zoomSnap;
-        var z = snap ? Math.round(zoom / snap) * snap : zoom;
+        // A map that does not snap (zoomSnap: 0 — the DetectLab map, see
+        // js/zoom-fluid.js) still draws its 256 px tiles at Math.round(zoom),
+        // exactly like Leaflet's own GridLayer._setView().
+        var z = snap ? Math.round(zoom / snap) * snap : Math.round(zoom);
         return Math.max(0, Math.floor(z + 1e-9 + Math.log2(256 / (tileSize || 256))));
     }
 

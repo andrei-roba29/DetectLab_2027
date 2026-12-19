@@ -23,7 +23,7 @@
  * ========================================================================== */
 window.initDetectLabTools = function (body) {
     'use strict';
-    const VERSION = '20261217-tools';
+    const VERSION = '20261218-fluid-zoom';
     /* In dependency order: the engines read each other's globals as they load. */
     const FILES = [
         'tools-store', 'tools-ui', 'tools-solar', 'tools-elevation', 'tools-routing',

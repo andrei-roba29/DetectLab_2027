@@ -19,7 +19,11 @@
 		}
 		var args = hash.split("/");
 		if (args.length == 3) {
-			var zoom = parseInt(args[0], 10),
+			// parseFloat, not parseInt: a map with `zoomSnap: 0` (the DetectLab
+			// map, see js/zoom-fluid.js) rests on fractional zoom levels and
+			// writes them into the hash — truncating them here would reopen
+			// every shared link on a different zoom.
+			var zoom = parseFloat(args[0]),
 			lat = parseFloat(args[1]),
 			lon = parseFloat(args[2]);
 			if (isNaN(zoom) || isNaN(lat) || isNaN(lon)) {
@@ -37,7 +41,10 @@
 
 	L.Hash.formatHash = function(map) {
 		var center = map.getCenter(),
-		    zoom = map.getZoom(),
+		    // A map with `zoomSnap: 0` rests on fractional zoom levels; three
+		    // decimals (0.07 % of scale) keep the link readable and reopen on
+		    // the same view. Whole levels are written as before.
+		    zoom = Math.round(map.getZoom() * 1000) / 1000,
 		    precision = Math.max(0, Math.ceil(Math.log(zoom) / Math.LN2));
 
 		return "#" + [zoom,
