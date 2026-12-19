@@ -1,6 +1,6 @@
 /*
  * test-basemap-restore-and-picker.js
- * ──────────────────────────────────────────────────────────────────────────
+ * ─────────────────────────────────────────────────────────────
  * “When LiDAR is loaded in 3D the base map automatically changes but it
  *  still appears to be in terrain mode. When trying to change the basemap
  *  nothing happens.”
@@ -26,11 +26,14 @@
  *      the new signature BEFORE calling syncLayers(): a throw anywhere
  *      unwrapped (collect/plan/applyDeck) meant the poll considered the deck
  *      up to date and never retried — while the 2D map kept switching under
- *      a 3D view stuck on the old plan. sync passes are now guarded,
+ *      a 3D view stuck on the old plan. Sync passes are now guarded,
  *      reported, and the signature only commits on a pass that really ran.
  *
- * Part A runs the REAL map-app basemap block (slice of js/map-app.js) in a
- * sandbox; Parts B/C assert the viewer's retry wiring and the version tags.
+ * Since v476 the basemaps are the terrain viewer's own (js/basemap-sources.js):
+ * one layer at a time, built by the module for the key the sheet, the fold
+ * and 3D share. Part A runs the REAL map-app basemap block (slice of
+ * js/map-app.js) in a sandbox against that contract; Parts B/C assert the
+ * viewer's retry wiring and the version tags.
  *
  * Run:  node test-basemap-restore-and-picker.js
  */
@@ -41,7 +44,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-console.log('[Test] ArcGIS basemap restore + the 3D picker sync path...');
+console.log('[Test] basemap restore + the 3D deck sync path...');
 
 const read = (p) => fs.readFileSync(path.join(__dirname, p), 'utf8');
 const mapApp = read('js/map-app.js');
@@ -49,28 +52,30 @@ const viewer = read('js/map3d-terrain.js');
 const indexHtml = read('index.html');
 const swJs = read('sw.js');
 
-const TAG = '20261218-terrain-viewer-only';
+const TAG = '20261219-default-basemaps';
+const KEYS = ['wayback', 'hls', 'ge', 'google', 'bing', 'esri', 'googlesat', 'osm', 'none'];
 
-/* ══════════════════════════════════════════════════════════════════════════
+/* ═══════════════════════════════════════════════════════════
  * A. The real basemap block, run end to end
- * ══════════════════════════════════════════════════════════════════════════ */
+ * ═══════════════════════════════════════════════════════════ */
 {
-    const start = mapApp.indexOf('var SATELLITE_LAST_NATIVE_Z');
+    const start = mapApp.indexOf('// ── The basemap ──');
     const end = mapApp.indexOf('// ── SATELIT / ISTORIC');
-    assert(start > 0 && end > start, 'the ArcGIS basemap block is where it was');
+    assert(start > 0 && end > start, 'the basemap block is where it was');
     assert(!/arcgisBasemapCtrl|addArcgisBasemapControl/.test(mapApp),
         'the bottom-left switcher is gone from the block (v474)');
     const block = mapApp.slice(start, end);
-    assert(/_arcgisCurrentBasemap !== 'imagery'/.test(block) &&
-        /window\.setArcgisBasemap\(_arcgisCurrentBasemap\)/.test(block),
+    assert(/window\.setArcgisBasemap\(_arcgisCurrentBasemap\);/.test(block),
         'the stored basemap is re-applied to the map at boot');
+    assert(!/World_Topo_Map|World_Terrain_Base|World_Terrain_Shaded_Relief/.test(block),
+        'the retired topographic and terrain sheets are gone from the block');
 
-    function boot(stored) {
-        const layers = [];            /* every L.tileLayer the block creates */
+    function boot(stored, legacy, refusing) {
+        const made = [];            /* every layer the module is asked for */
         const onMap = new Set();
         let storageThrows = false;
         const storage = {
-            getItem: (k) => (k === 'detectlab_arcgis_basemap_v1' ? stored : null),
+            getItem: (k) => (k === 'detectlab_arcgis_basemap_v1' ? stored : k === 'dl.sources.v1' ? legacy : null),
             setItem: () => { if (storageThrows) throw new Error('storage refused the write'); }
         };
         const sandbox = {
@@ -81,19 +86,21 @@ const TAG = '20261218-terrain-viewer-only';
                 querySelector: () => null,
                 addEventListener: () => {}
             },
-            L: {
-                tileLayer(url, options) {
+            DetectLabBasemaps: {
+                DEFAULT: 'esri',
+                normalizeKey: (key) => (KEYS.includes(key) ? key : 'esri'),
+                createLayer(key, options) {
+                    if (key === 'none') return null;
                     const layer = {
-                        _url: String(url),
+                        key,
                         options: options || {},
-                        failAdd: false,
                         addTo(map) {
-                            if (layer.failAdd) throw new Error('sheet refused to load');
+                            if (refusing && refusing.has(key)) throw new Error('sheet refused to load');
                             map.addLayer(layer);
                             return layer;
                         }
                     };
-                    layers.push(layer);
+                    made.push(layer);
                     return layer;
                 }
             },
@@ -108,61 +115,64 @@ const TAG = '20261218-terrain-viewer-only';
         sandbox.window = sandbox;
         sandbox.globalThis = sandbox;
         vm.createContext(sandbox);
-        vm.runInContext(block, sandbox, { filename: 'js/map-app.js#arcgis-block' });
-        const byService = (needle) => layers.find((l) => l._url.indexOf(needle) !== -1);
+        vm.runInContext(block, sandbox, { filename: 'js/map-app.js#basemap-block' });
         return {
-            sandbox, layers, onMap,
-            imagery: () => byService('World_Imagery'),
-            topo: () => byService('World_Topo_Map'),
-            terrainBase: () => byService('World_Terrain_Base'),
-            terrainRelief: () => byService('World_Terrain_Shaded_Relief'),
+            sandbox, made, onMap,
+            layerOf: (key) => made.filter((l) => l.key === key).pop(),
+            /* The basemap keys on the map, in order: what a reader sees. */
+            keys: () => Array.from(onMap).map((l) => l.key),
             failStorage() { storageThrows = true; }
         };
     }
 
-    /* 1. The stored choice is applied: terrain in storage = terrain on the
-     *    map, not satellite with a caption that lies. */
+    /* 1. The stored choice is applied: Bing in storage = Bing on the map,
+     *    not Esri with a caption that lies. */
     {
-        const env = boot('terrain');
-        assert.strictEqual(env.sandbox.getArcgisBasemap(), 'terrain');
-        assert(env.onMap.has(env.terrainBase()) && env.onMap.has(env.terrainRelief()),
-            'stored terrain sheets are on the map after boot');
-        assert(!env.onMap.has(env.imagery()), 'satellite is off once terrain is applied');
-        assert(!env.onMap.has(env.topo()), 'topographic stays off');
+        const env = boot('bing');
+        assert.strictEqual(env.sandbox.getArcgisBasemap(), 'bing');
+        assert.deepStrictEqual(env.keys(), ['bing'], 'the stored sheet is on the map after boot, and only it');
+        assert.strictEqual(env.sandbox._satLayer, env.layerOf('bing'), '_satLayer follows the basemap');
     }
 
-    /* 2. Fresh visitor boots on imagery, exactly as before. */
+    /* 2. Fresh visitor boots on ESRI World Imagery, exactly as before. */
     {
         const env = boot(null);
-        assert.strictEqual(env.sandbox.getArcgisBasemap(), 'imagery');
-        assert(env.onMap.has(env.imagery()) && !env.onMap.has(env.terrainBase()));
+        assert.strictEqual(env.sandbox.getArcgisBasemap(), 'esri');
+        assert.deepStrictEqual(env.keys(), ['esri']);
     }
 
-    /* 3. The picker path itself: a clean swap round trip. */
+    /* 3. The picker path itself: a clean swap round trip, "None" included. */
     {
         const env = boot(null);
-        assert.strictEqual(env.sandbox.setArcgisBasemap('topographic'), 'topographic');
-        assert(env.onMap.has(env.topo()) && !env.onMap.has(env.imagery()), 'topographic swapped in');
-        assert.strictEqual(env.sandbox.getArcgisBasemap(), 'topographic');
-        assert.strictEqual(env.sandbox.setArcgisBasemap('imagery'), 'imagery');
-        assert(env.onMap.has(env.imagery()) && !env.onMap.has(env.topo()), 'imagery swapped back');
+        assert.strictEqual(env.sandbox.setArcgisBasemap('google'), 'google');
+        assert.deepStrictEqual(env.keys(), ['google'], 'Google swapped in');
+        assert.strictEqual(env.sandbox.getArcgisBasemap(), 'google');
+        assert.strictEqual(env.sandbox.setArcgisBasemap('none'), 'none');
+        assert.deepStrictEqual(env.keys(), [], 'None leaves no basemap layer');
+        assert.strictEqual(env.sandbox._satLayer, null, 'and nothing for the readers of _satLayer');
+        assert.strictEqual(env.sandbox.setArcgisBasemap('esri'), 'esri');
+        assert.deepStrictEqual(env.keys(), ['esri'], 'Esri swapped back');
     }
 
     /* 4. A sheet that refuses to load must not abort the swap or flip the
      *    state back — the 3D picker's catch used to be that abort. */
     {
-        const env = boot(null);
-        env.terrainBase().failAdd = true;
-        assert.doesNotThrow(() => env.sandbox.setArcgisBasemap('terrain'),
+        const refusing = new Set(['bing']);
+        const env = boot(null, null, refusing);
+        assert.doesNotThrow(() => env.sandbox.setArcgisBasemap('bing'),
             'the setter never propagates a layer failure');
-        assert.strictEqual(env.sandbox.setArcgisBasemap('terrain'), 'terrain',
+        assert.strictEqual(env.sandbox.setArcgisBasemap('bing'), 'bing',
             'the setter still returns the key it applied');
-        assert.strictEqual(env.sandbox.getArcgisBasemap(), 'terrain');
-        assert(env.onMap.has(env.terrainRelief()), 'the healthy sheet still moved');
-        assert(!env.onMap.has(env.imagery()), 'the old sheet is still removed');
-        /* Recovery: the next pick works even after the failure. */
-        assert.strictEqual(env.sandbox.setArcgisBasemap('imagery'), 'imagery');
-        assert(env.onMap.has(env.imagery()));
+        assert.strictEqual(env.sandbox.getArcgisBasemap(), 'bing');
+        assert.deepStrictEqual(env.keys(), [], 'the old sheet is still removed');
+        assert.strictEqual(env.sandbox._satLayer, null, 'no half-applied basemap is published');
+        /* Recovery: the next pick works even after the failure — and the
+         * failed one can be asked for again. */
+        assert.strictEqual(env.sandbox.setArcgisBasemap('esri'), 'esri');
+        assert.deepStrictEqual(env.keys(), ['esri']);
+        refusing.delete('bing');
+        assert.strictEqual(env.sandbox.setArcgisBasemap('bing'), 'bing');
+        assert.deepStrictEqual(env.keys(), ['bing']);
     }
 
     /* 5. A storage write that throws cannot reach the caller (private mode,
@@ -170,24 +180,47 @@ const TAG = '20261218-terrain-viewer-only';
     {
         const env = boot(null);
         env.failStorage();
-        assert.doesNotThrow(() => env.sandbox.setArcgisBasemap('terrain'));
-        assert.strictEqual(env.sandbox.getArcgisBasemap(), 'terrain');
-        assert(env.onMap.has(env.terrainBase()), 'layers swapped even when the choice cannot be stored');
+        assert.doesNotThrow(() => env.sandbox.setArcgisBasemap('googlesat'));
+        assert.strictEqual(env.sandbox.getArcgisBasemap(), 'googlesat');
+        assert.deepStrictEqual(env.keys(), ['googlesat'], 'layers swapped even when the choice cannot be stored');
     }
 
-    /* 6. The stored key is validated: garbage in storage boots imagery. */
+    /* 6. The stored key is validated: garbage — and the retired sheets —
+     *    boot the default basemap. */
     {
-        const env = boot('not-a-basemap');
-        assert.strictEqual(env.sandbox.getArcgisBasemap(), 'imagery');
-        assert(env.onMap.has(env.imagery()));
+        assert.strictEqual(boot('not-a-basemap').sandbox.getArcgisBasemap(), 'esri');
+        assert.strictEqual(boot('topographic').sandbox.getArcgisBasemap(), 'esri');
+        const env = boot('terrain');
+        assert.strictEqual(env.sandbox.getArcgisBasemap(), 'esri');
+        assert.deepStrictEqual(env.keys(), ['esri']);
+    }
+
+    /* 7. The sheet's old copy of the choice is read when the map's own key
+     *    is not there yet (a browser that used the Sources sheet before). */
+    {
+        const env = boot(null, JSON.stringify({ base: { key: 'osm', period: 'prezent' } }));
+        assert.strictEqual(env.sandbox.getArcgisBasemap(), 'osm');
+        assert.deepStrictEqual(env.keys(), ['osm']);
+    }
+
+    /* 8. The module's own migration agrees with the block's expectations. */
+    {
+        const basemaps = require('./js/basemap-sources.js');
+        assert.strictEqual(basemaps.normalizeKey('imagery'), 'esri');
+        assert.strictEqual(basemaps.normalizeKey('topographic'), 'esri');
+        assert.strictEqual(basemaps.normalizeKey('terrain'), 'esri');
+        assert.strictEqual(basemaps.normalizeKey('bing'), 'bing');
+        assert.strictEqual(basemaps.normalizeKey(undefined), 'esri');
+        assert.deepStrictEqual(basemaps.ROWS.map((r) => r.key),
+            ['historical', 'google', 'bing', 'esri', 'googlesat', 'osm', 'none']);
     }
 
     console.log('  ✓ the stored basemap is applied at boot and the setter cannot throw');
 }
 
-/* ══════════════════════════════════════════════════════════════════════════
+/* ═══════════════════════════════════════════════════════════
  * B. The 3D sync pass retries instead of freezing
- * ══════════════════════════════════════════════════════════════════════════ */
+ * ═══════════════════════════════════════════════════════════ */
 {
     /* The poll commits the signature ONLY after a pass that really ran. */
     assert(/if \(runSync\('poll'\)\) state\.signature = signature;/.test(viewer),
@@ -209,32 +242,46 @@ const TAG = '20261218-terrain-viewer-only';
      * the 2D basemap through the mirror and the signature poll. */
     assert(!/syncBasemapSelect|map3d-basemap/.test(viewer),
         'the viewer renders no basemap picker');
+    /* The basemap is the mirrored 2D layer — no registry copy of it — and
+     * its key and revision are part of the signature the poll compares. */
+    assert(!/desktopBasemapDefs/.test(viewer), 'no registry-drawn desktop basemap');
+    assert(/signature \+= '\|basemap:' \+ basemap \+ ':' \+ basemapRevision\(\);/.test(viewer),
+        'the poll signature carries the basemap key and what its tiles mean');
+    assert(/if \(mirroredBaseItem\(\) \|\| basemapKey\(\) !== null\) \{/.test(viewer),
+        '"None" stays none: no fallback imagery under a basemap the user chose');
     /* Failures are surfaced, not swallowed silently. */
     assert(/pushError\('sync' \+ \(reason \? ' \[' \+ reason \+ '\]' : ''\) \+ ': ' \+ msg\)/.test(viewer),
         'a failed pass is reported in status().errors');
     console.log('  ✓ every sync pass is guarded, reported and retried');
 }
 
-/* ══════════════════════════════════════════════════════════════════════════
+/* ═══════════════════════════════════════════════════════════
  * C. Cache wiring — the contract for anything touching these files
- * ══════════════════════════════════════════════════════════════════════════ */
+ * ═══════════════════════════════════════════════════════════ */
 {
-    /* map-app.js was re-tagged by the continuous-zoom change (v475,
-       js/zoom-fluid.js); the 3D viewer keeps the terrain-viewer tag. */
-    const TAGS = { 'js/map-app.js': '20261218-fluid-zoom', 'js/map3d-terrain.js': TAG };
+    const TAGS = {
+        'js/basemap-ge-historical.js': TAG,
+        'js/basemap-sources.js': TAG,
+        'js/map-app.js': TAG,
+        'js/layer-registry.js': TAG,
+        'js/map3d-terrain.js': TAG,
+        'js/terrain-options.js': '8',
+        'js/visualization-modes.js': '12',
+        'js/terrain-sources-ui.js': '3',
+        'css/terrain-sheet.css': '7'
+    };
     Object.keys(TAGS).forEach((file) => {
         const url = file + '?v=' + TAGS[file];
         assert(indexHtml.includes(url), 'index.html loads ' + url);
         assert(swJs.includes("'" + url + "'"), 'sw.js precaches ' + url);
     });
+    /* The module builds the layers map-app.js puts on the map: before it. */
+    assert(indexHtml.indexOf('<script src="js/basemap-sources.js') < indexHtml.indexOf('<script src="js/map-app.js'),
+        'js/basemap-sources.js loads before js/map-app.js');
+    assert(indexHtml.indexOf('<script src="js/basemap-ge-historical.js') < indexHtml.indexOf('<script src="js/basemap-sources.js'),
+        'js/basemap-ge-historical.js loads before the module that asks it for tiles');
     const version = Number((swJs.match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1] || 0);
-    assert(version >= 267, 'the shell cache moved to v267 (found v' + version + ')');
-    assert(/Re-tags js\/map-app\.js and js\/map3d-terrain\.js\./.test(swJs),
-        'sw.js logs the re-tag');
-    /* Assets this fix did NOT touch keep their own tags. */
-    assert(indexHtml.includes('css/map3d-terrain.css?v=' + TAG) &&
-        indexHtml.includes('js/layer-registry.js?v=' + TAG),
-        'untagged assets keep the tag of whatever last changed them');
+    assert(version >= 476, 'the shell cache moved to v476 (found v' + version + ')');
     console.log('  ✓ cache wiring: ?v=' + TAG + ', shell v' + version);
 }
 

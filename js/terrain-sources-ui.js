@@ -21,6 +21,7 @@ window.initTerrainSources = function (section) {
     const lang = () => (ro() ? 'ro' : 'en');
     const map = () => window._dlMap;
     const registry = () => window.DetectLabLayers;
+    const BM = window.DetectLabBasemaps || null;
     const STORE = 'dl.sources.v1';
 
     /* ── small DOM helpers ─────────────────────────────────────────────── */
@@ -50,7 +51,8 @@ window.initTerrainSources = function (section) {
         down: 'M6 9l6 6 6-6',
         trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
         link: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',
-        copy: 'M9 9h11v11H9zM5 15H4V4h11v1'
+        copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+        help: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9.6 9.3a2.5 2.5 0 1 1 3.6 2.3c-.8.5-1.2 1-1.2 1.9M12 16.8v.2'
     };
     const icon = (name) => h('span', { class: 'ts-src-icon', html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[name]}"/></svg>` });
     const iconButton = (name, label, onclick, cls = '') => h('button', { type: 'button', class: 'ts-src-iconbtn ' + cls, title: label, 'aria-label': label, onclick }, icon(name));
@@ -66,7 +68,7 @@ window.initTerrainSources = function (section) {
     /* ── state ─────────────────────────────────────────────────────────── */
     const defaults = () => ({
         terrains: [], rasters: [], terrain: '', visible: {}, globalOpacity: 100,
-        base: { key: 'imagery', period: 'prezent' },
+        base: { key: 'esri' },
         coverage: { on: false, picks: [], outlines: false, join: false, extents: false, width: 2, follow: true, centreOnly: false, filter: '' }
     });
     function load() {
@@ -79,8 +81,8 @@ window.initTerrainSources = function (section) {
             if (typeof raw.terrain === 'string') state.terrain = raw.terrain;
             if (raw.visible && typeof raw.visible === 'object') state.visible = raw.visible;
             if (Number.isFinite(raw.globalOpacity)) state.globalOpacity = Math.max(0, Math.min(100, raw.globalOpacity));
-            if (raw.base && ['imagery', 'topographic', 'terrain', 'osm'].includes(raw.base.key))
-                state.base = { key: raw.base.key, period: ['2012', '2018', '2021', 'prezent'].includes(raw.base.period) ? raw.base.period : 'prezent' };
+            // A copy of the basemap choice (the map itself reads its own key).
+            if (raw.base && typeof raw.base.key === 'string') state.base = { key: BM ? BM.normalizeKey(raw.base.key) : raw.base.key };
             if (raw.coverage && typeof raw.coverage === 'object')
                 state.coverage = Object.assign(state.coverage, raw.coverage, { picks: Array.isArray(raw.coverage.picks) ? raw.coverage.picks.filter((x) => typeof x === 'string') : [] });
         } catch (e) { /* private mode or a damaged entry: start clean */ }
@@ -151,50 +153,48 @@ window.initTerrainSources = function (section) {
     };
 
     /* ── basemaps ──────────────────────────────────────────────────────── */
-    const BASEMAPS = [
-        { key: 'imagery', name: ['World Imagery', 'World Imagery'], zoom: 18, service: 'World_Imagery', description: ['Esri World Imagery: satellite and aerial photography of the world, the base map DetectLab opens with.', 'Esri World Imagery: imagini satelitare și aeriene ale lumii, harta de bază cu care pornește DetectLab.'] },
-        { key: 'topographic', name: ['World Topographic', 'World Topographic'], zoom: 18, service: 'World_Topo_Map', description: ['Esri World Topographic Map: the topographic base map with contours, labels and shaded relief.', 'Esri World Topographic Map: harta topografică de bază cu curbe de nivel, etichete și relief umbrit.'] },
-        { key: 'terrain', name: ['World Terrain', 'World Terrain'], zoom: 9, service: 'World_Terrain_Base', description: ['Esri World Terrain Base with the World Terrain Shaded Relief on top: a physical map for use under your own overlays.', 'Esri World Terrain Base cu World Terrain Shaded Relief deasupra: o hartă fizică pentru a fi folosită sub propriile suprapuneri.'] },
-        { key: 'osm', name: ['OpenStreetMap', 'OpenStreetMap'], zoom: 19, service: 'tile.openstreetmap.org', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-            description: ['The OpenStreetMap standard tiles: the free map of the world anyone can edit. The Visualization fold offers it as a basemap.', 'Plăcile standard OpenStreetMap: harta liberă a lumii, pe care oricine o poate edita. Panoul Vizualizare o oferă ca hartă de bază.'] }
-    ];
-    const PERIODS = ['prezent', '2012', '2018', '2021'];
-    const PERIOD_INDEX = { '2012': 0, '2018': 1, '2021': 2, prezent: 3 };
-    const ESRI_LICENSE = { name: 'Esri Master License Agreement and terms of use', url: 'https://goto.arcgis.com/termsofuse/viewsummary' };
-    const liveBaseUrls = () => {
-        const urls = [];
-        const m = map();
-        if (m) m.eachLayer((layer) => { if (layer && layer.options && layer.options.pane === 'pane_satellite' && layer._url && !urls.includes(layer._url)) urls.push(layer._url); });
-        return urls;
-    };
+    /* The default basemaps are the terrain viewer's own (js/basemap-sources.js),
+     * in its order and with its settings. One key names the basemap on the
+     * map, in the Raster Basemap fold and in 3D: the sheet, the fold and the
+     * 2D layers all read and write it through window.getArcgisBasemap() /
+     * window.setArcgisBasemap(). */
+    /* The rows that carry a source record (the viewer's (i)): not Historical
+     * Imagery, OpenStreetMap or None. */
+    const INFO_ROWS = ['google', 'bing', 'esri', 'googlesat'];
     function currentBase() {
-        const period = window._satPeriod || 'prezent';
-        if (period !== 'prezent') return period;
-        // The map publishes the ArcGIS basemap; the Visualization fold's own list is the only place that knows "none", a local XYZ or OSM.
-        const own = baseSelect() ? baseSelect().value : '';
-        if (['osm', 'none', 'local'].includes(own)) return own;
-        return window.getArcgisBasemap?.() || 'imagery';
+        // The fold's own list is the only place that knows "local".
+        if (baseSelect() && baseSelect().value === 'local') return 'local';
+        return window.getArcgisBasemap?.() || BM?.DEFAULT || 'esri';
     }
     const customBasemapOn = () => state.rasters.some((r) => r.role === 'basemap' && state.visible[r.id]);
-    function setBase(value) {
-        // The Visualization fold lists the ArcGIS keys and the periods; "present" is its current ArcGIS basemap.
-        const driven = value === 'prezent' ? (window.getArcgisBasemap?.() || 'imagery') : value;
-        state.base = PERIODS.includes(value) && value !== 'prezent' ? { key: 'imagery', period: value } : { key: driven, period: 'prezent' };
-        save();
-        const select = baseSelect();
-        if (select) {
-            if (select.value !== driven && Array.from(select.options).some((o) => o.value === driven)) { select.value = driven; select.dispatchEvent(new Event('change', { bubbles: true })); }
-        } else {
-            if (['imagery', 'topographic', 'terrain'].includes(driven)) window.setArcgisBasemap?.(driven);
-            window.setSatPeriod?.(PERIOD_INDEX[state.base.period]);
-        }
-        renderBasemaps();
-        renderInfo();
-    }
+    const foldValueOf = (key) => (key === 'local' || !BM ? key : BM.foldValue(key));
     // A raster basemap of your own replaces the default one while it is on: the
     // Visualization fold is set to "none" for as long as it is, and put back to
     // what it had when the raster is switched off again.
     let hiddenBase = '';
+    function showInFold(key) {
+        const select = baseSelect();
+        const shown = foldValueOf(key);
+        if (!select) return;
+        // Under a raster basemap of your own the fold stays on "none": another
+        // default basemap is only remembered, to come back with the raster off.
+        if (customBasemapOn()) { if (shown !== 'none') hiddenBase = shown; return; }
+        if (select.value === shown || !Array.from(select.options).some((o) => o.value === shown)) return;
+        select.value = shown;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    function setBase(value) {
+        // "Historical Imagery" is one row: it means the dated source picked last.
+        const key = value === 'historical' && BM ? BM.lastHistorical() : value;
+        state.base = { key };
+        save();
+        if (key !== 'local') window.setArcgisBasemap?.(key);
+        hiddenBase = '';                    /* a choice made now supersedes the remembered one */
+        showInFold(key);
+        renderBasemaps();
+        renderInfo();
+        scheduleDates();
+    }
     function applyBaseVisibility() {
         const select = baseSelect();
         if (!select) return;
@@ -207,39 +207,179 @@ window.initTerrainSources = function (section) {
             if (select.value !== 'none') { hiddenBase = select.value; set('none'); }
             return;
         }
-        const wanted = hiddenBase || currentBase();
+        const wanted = hiddenBase || foldValueOf(currentBase());
         hiddenBase = '';
         set(wanted);
     }
     function basemapEntry(key) {
-        const def = BASEMAPS.find((b) => b.key === key) || BASEMAPS[0];
-        const urls = liveBaseUrls();
-        const esri = !def.url;
-        const url = urls.find((u) => u.includes(def.service)) || (esri ? urls[0] : null) || def.url || `https://server.arcgisonline.com/ArcGIS/rest/services/${def.service}/MapServer/tile/{z}/{y}/{x}`;
-        const zoom = Number(window.SATELLITE_MAX_NATIVE_Z) || def.zoom;
+        const def = BM && BM.source(key);
+        if (!def) return null;
+        const zoom = def.maxzoom;
         return {
             id: 'base.' + def.key, name: t(def.name), kindLabel: t(['Basemap', 'Hartă de bază']), description: t(def.description),
-            provider: esri ? 'Esri' : 'OpenStreetMap contributors',
-            attribution: esri ? 'Tiles © Esri — Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community' : '© OpenStreetMap contributors',
-            licenseName: esri ? ESRI_LICENSE.name : 'Open Data Commons Open Database Licence (ODbL) 1.0',
-            licenseUrl: esri ? ESRI_LICENSE.url : 'https://www.openstreetmap.org/copyright',
-            resolution: S.gsdText(S.sourceGsd({ maxzoom: key === 'terrain' ? 9 : zoom, tileSize: 256 }, centreLat())),
-            infoUrl: esri ? url.replace(/\/tile\/\{z\}\/\{y\}\/\{x\}.*$/, '') : 'https://www.openstreetmap.org/', url, type: 'xyz', tileSize: 256,
-            maxzoom: key === 'terrain' ? 9 : zoom, gdal: false
+            provider: def.provider || def.attribution || '', attribution: def.attribution || '', attributionNote: def.attributionNote ? t(def.attributionNote) : '',
+            licenseName: def.licenseName || '', licenseUrl: def.licenseUrl || '',
+            resolution: S.gsdText(S.sourceGsd({ maxzoom: zoom, tileSize: def.tileSize || 256 }, centreLat())),
+            infoUrl: def.infoUrl || '', url: def.url || '', type: 'xyz', tileSize: def.tileSize || 256,
+            maxzoom: zoom, gdal: false,
+            // The dated sources have no {z}/{x}/{y} address to print: they bring their own rows.
+            tileRows: def.tileRows || (def.url ? [{ label: 'Tile URL', value: def.url }] : [])
         };
     }
-    function periodEntry(period) {
-        const def = registry()?.get('sat.vhr-' + period);
-        if (!def) return null;
-        const template = window.DetectLabLayers.wmsTemplate ? window.DetectLabLayers.wmsTemplate(def) : def.url;
-        return {
-            id: def.id, name: S.defTitle(def, lang()), kindLabel: t(['Satellite mosaic', 'Mozaic satelitar']),
-            description: t(['Copernicus Very High Resolution mosaic of Europe, served by the European Environment Agency. It replaces the imagery base for the period you pick.', 'Mozaicul Copernicus Very High Resolution al Europei, servit de Agenția Europeană de Mediu. Înlocuiește baza de imagini pentru perioada aleasă.']),
-            provider: S.attributionText(def.attribution), attribution: S.attributionText(def.attribution),
-            licenseName: 'Copernicus licence — free, full and open', licenseUrl: '',
-            resolution: S.gsdText(S.sourceGsd({ maxzoom: def.maxNativeZoom, tileSize: 256 }, centreLat())),
-            infoUrl: String(def.url).replace(/\/WMSServer$/, ''), url: template, type: 'wms', tileSize: 256, maxzoom: def.maxNativeZoom, gdal: false
-        };
+
+    /* ── what the map centre was captured on (Bing, Esri) ─────────────── */
+    const capture = { bing: { at: '', label: '' }, esri: { at: '', label: '', loading: false } };
+    let datesTimer = 0;
+    const centreAt = () => { const c = viewCentre(), m = map(); return c && m ? { lat: c[1], lng: c[0], zoom: Math.round(m.getZoom()) } : null; };
+    function centreKey() {
+        const at = centreAt();
+        if (!at) return '';
+        // A quarter-tile grid: a small pan asks nothing (the viewer's quantizeLocation).
+        const step = 360 / Math.pow(2, at.zoom) / 4;
+        return [Math.round(at.lat / step) * step, Math.round(at.lng / step) * step, at.zoom].map((v) => v.toFixed(6)).join(',');
+    }
+    /* Esri's date is resolved on its own only while the Wayback walk is warm
+     * anyway: the basemap is Esri and the historical source is Wayback (the
+     * viewer's "timeline's Wayback pill on"). Otherwise the "?" resolves it
+     * once, for the centre at the click; map moves do not refetch it. */
+    const esriAuto = () => !!BM && currentBase() === 'esri' && BM.lastHistorical() === 'wayback';
+    function refreshCaptureDates() {
+        if (!BM || !basemapFoldOpen()) return;
+        const at = centreAt();
+        const key = centreKey();
+        if (!at || !key) return;
+        if (capture.bing.at !== key) {
+            capture.bing.at = key;
+            BM.bing.captureDate(at.lat, at.lng, at.zoom).then((result) => {
+                if (capture.bing.at !== key) return;
+                const label = (result && result.label) || '';
+                if (capture.bing.label !== label) { capture.bing.label = label; renderBasemaps(); }
+            });
+        }
+        if (esriAuto() && capture.esri.at !== key && !capture.esri.loading) {
+            capture.esri = { at: key, label: '', loading: true };
+            BM.esri.captureDate(at.lat, at.lng, at.zoom).then((result) => {
+                if (capture.esri.at !== key) return;
+                capture.esri = { at: key, label: (result && result.label) || '', loading: false };
+                renderBasemaps();
+            }, () => {
+                if (capture.esri.at !== key) return;
+                capture.esri = { at: key, label: '', loading: false };
+                renderBasemaps();
+            });
+        }
+    }
+    function resolveEsriDate() {
+        const at = centreAt();
+        const key = centreKey();
+        if (!BM || !at || capture.esri.loading) return;
+        capture.esri = { at: key, label: capture.esri.label, loading: true };
+        renderBasemaps();
+        const done = (label) => { capture.esri = { at: key, label, loading: false }; renderBasemaps(); };
+        BM.esri.captureDate(at.lat, at.lng, at.zoom).then((result) => done((result && result.label) || 'unknown'), () => done('unknown'));
+    }
+
+    /* ── the dates a historical source has at the map centre ──────────── */
+    const hist = { at: '', key: '', items: null, error: '', token: 0 };
+    let histListEl = null;
+    let histStatusEl = null;
+    function refreshHistoricalDates() {
+        if (!BM || !basemapFoldOpen() || !BM.isHistorical(currentBase())) return;
+        const at = centreAt();
+        const key = BM.lastHistorical();
+        if (!at) return;
+        const stamp = key + '@' + centreKey();
+        if (stamp === hist.at) return;
+        hist.at = stamp;
+        hist.key = key;
+        hist.items = null;
+        hist.error = '';
+        fillHistoricalDates();
+        const token = ++hist.token;
+        const done = (items) => { if (token === hist.token) { hist.items = items || []; fillHistoricalDates(); } };
+        const fail = (error) => { if (token === hist.token) { hist.error = (error && error.message) || String(error); fillHistoricalDates(); } };
+        if (key === 'wayback') BM.wayback.listDates(at.lat, at.lng, at.zoom).then(done, fail);
+        else if (key === 'hls') done(BM.hls.listDates());
+        else BM.ge.listDates(at.lng, at.lat, at.zoom).then(done, fail);
+    }
+    function scheduleDates() {
+        clearTimeout(datesTimer);
+        datesTimer = setTimeout(() => { refreshCaptureDates(); refreshHistoricalDates(); }, 600);
+    }
+    function fillHistoricalDates() {
+        const list = histListEl;
+        if (!BM || !list || !list.isConnected) return;
+        const active = BM.lastHistorical();
+        const chosen = BM.getDate(active);
+        // The list on screen belongs to the source it was asked for: the dates
+        // of another one are never shown under this picker.
+        const mine = hist.key === active;
+        const error = mine ? hist.error : '';
+        const items = mine ? hist.items : null;
+        list.replaceChildren(h('option', { value: '', text: error
+            ? t(['The dates could not be read here.', 'Datele nu au putut fi citite aici.'])
+            : items === null ? t(['Looking for the dates here…', 'Se caută datele aici…']) : t(['Newest', 'Cele mai noi']) }));
+        const seen = new Set();
+        (items || []).slice().sort((a, b) => a.dateMs - b.dateMs).reverse().forEach((tick) => {
+            const value = new Date(tick.dateMs).toISOString().slice(0, 10);
+            if (seen.has(value)) return;
+            seen.add(value);
+            list.append(h('option', { value, text: tick.label + (tick.provider ? ' · ' + tick.provider : '') }));
+        });
+        if (chosen && !seen.has(chosen)) list.append(h('option', { value: chosen, text: chosen + t([' (chosen)', ' (aleasă)']) }));
+        list.value = chosen || '';
+    }
+    function renderHistoricalStatus() {
+        const el = histStatusEl;
+        if (!BM || !el || !el.isConnected) return;
+        const key = BM.lastHistorical();
+        let message;
+        if (key === 'wayback') {
+            const now = BM.wayback.current();
+            if (now && now.item) message = t(['Showing the release of ', 'Se afișează lansarea din ']) + now.item.releaseDateLabel + ' (#' + now.item.releaseNum + ')';
+            else if (now && now.pending) message = t(['Looking for the release nearest that date…', 'Se caută lansarea cea mai apropiată de acea dată…']);
+            else message = t(['No release is known at the map centre yet.', 'Nicio lansare cunoscută încă în centrul hărții.']);
+        } else if (key === 'hls') message = t(['The granules of a 30-day window around the date, composited on the fly.', 'Granulele unei ferestre de 30 de zile în jurul datei, compuse pe loc.']);
+        else message = t(['Every tile shows its newest capture on or before the date.', 'Fiecare placă arată cea mai nouă captură de la data aleasă sau anterioară.']);
+        el.textContent = message;
+    }
+    function historicalBox() {
+        const active = BM.lastHistorical();
+        const def = BM.source(active);
+        const box = h('div', { class: 'ts-src-hist' });
+        const pills = h('div', { class: 'ts-src-pills', role: 'group', 'aria-label': t(['Historical imagery source', 'Sursa imaginilor istorice']) });
+        BM.HISTORICAL.forEach((key) => {
+            const source = BM.source(key);
+            pills.append(h('button', { type: 'button', class: 'ts-src-btn', 'aria-pressed': String(key === active), text: source.short, title: t(source.name), onclick: () => {
+                if (key === BM.lastHistorical()) return;
+                BM.setLastHistorical(key);
+                hist.at = '';                     /* another source, another list */
+                setBase('historical');
+            } }));
+        });
+        pills.append(iconButton('info', t(['Source info', 'Informații sursă']), () => openInfo(basemapEntry(active))));
+        const date = h('input', { type: 'date', class: 'ts-src-date', min: def.minDate, max: BM.today(), value: BM.getDate(active), 'aria-label': t(['Date', 'Dată']) + ' · ' + t(def.name), onchange: () => {
+            BM.setDate(active, date.value);
+            fillHistoricalDates();
+            renderHistoricalStatus();
+        } });
+        const newest = h('button', { type: 'button', class: 'ts-src-btn', 'aria-pressed': String(!BM.getDate(active)), text: t(['Newest', 'Cele mai noi']), onclick: () => {
+            BM.setDate(active, '');
+            date.value = '';
+            fillHistoricalDates();
+            renderHistoricalStatus();
+        } });
+        const list = h('select', { class: 'ts-src-select', 'aria-label': t(['Dates at the map centre', 'Date în centrul hărții']), onchange: () => {
+            if (!list.value) return;
+            date.value = list.value;
+            BM.setDate(active, list.value);
+            fillHistoricalDates();
+            renderHistoricalStatus();
+        } });
+        histListEl = list;
+        histStatusEl = h('p', { class: 'ts-src-note' });
+        box.append(pills, h('label', { class: 'ts-src-inline' }, h('span', { text: t(['Date', 'Dată']) }), date, newest), list, histStatusEl);
+        return box;
     }
 
     /* ── raster basemaps and overlays of your own ──────────────────────── */
@@ -353,7 +493,7 @@ window.initTerrainSources = function (section) {
         if (rows.childElementCount) el.append(rows);
         if (entry.attributionNote) el.append(h('p', { class: 'ts-src-note', text: entry.attributionNote }));
         if (entry.citation) el.append(h('p', { class: 'ts-src-note', text: entry.citation }));
-        for (const row of S.tileUrlRows(entry)) el.append(copyRow(row.label, row.value));
+        for (const row of entry.tileRows || S.tileUrlRows(entry)) el.append(copyRow(row.label, row.value));
         const command = entry.gdal === false ? '' : S.gdalCommand(entry, viewBbox());
         if (command) el.append(copyRow(t(['GDAL command for the view', 'Comandă GDAL pentru vizualizare']), command));
         if (entry.provenance) el.append(button(['Show data provenance at map center', 'Arată proveniența datelor în centrul hărții'], () => showProvenance(entry, el), 'ts-src-wide'));
@@ -604,9 +744,7 @@ window.initTerrainSources = function (section) {
     /* ── Basemaps and Overlays ─────────────────────────────────────────── */
     let editRasters = false;
     const basemapRows = h('div', { class: 'ts-src-list' });
-    const periodSelect = h('select', { class: 'ts-src-select', 'aria-label': t(['Satellite period', 'Perioadă satelitară']), onchange: () => { hideCustomBasemaps(); setBase(periodSelect.value); } },
-        PERIODS.map((v) => h('option', { value: v, text: v === 'prezent' ? t(['Present', 'Prezent']) : v })));
-    const basemapOpacity = h('input', { type: 'range', min: 0, max: 100, step: 1, 'aria-label': t(['Basemap opacity', 'Opacitatea hărții de bază']), oninput: () => driveBaseOpacity('input'), onchange: () => driveBaseOpacity('change') });
+    const basemapOpacity = h('input', { type: 'range', min: 0, max: 100, step: 5, 'aria-label': t(['Basemap opacity', 'Opacitatea hărții de bază']), oninput: () => driveBaseOpacity('input'), onchange: () => driveBaseOpacity('change') });
     const rasterLists = { basemap: h('div', { class: 'ts-src-list' }), overlay: h('div', { class: 'ts-src-list' }) };
     const globalOpacity = h('input', { type: 'range', min: 0, max: 100, step: 1, value: state.globalOpacity, 'aria-label': t(['All overlays opacity', 'Opacitatea tuturor suprapunerilor']), oninput: () => { state.globalOpacity = Number(globalOpacity.value); save(); updateRasterOpacity(); } });
     const editRasterButton = button(['Edit', 'Editează'], () => { editRasters = !editRasters; renderRasters(); }, 'ts-src-toggle');
@@ -641,14 +779,32 @@ window.initTerrainSources = function (section) {
         const base = currentBase();
         const custom = customBasemapOn();
         basemapRows.replaceChildren();
-        BASEMAPS.forEach((def) => {
-            const on = !custom && base === def.key;
-            basemapRows.append(h('div', { class: 'ts-src-row' + (on ? ' is-current' : '') },
-                h('input', { type: 'radio', name: 'ts-src-base', checked: on, 'aria-label': t(def.name), onchange: () => { hideCustomBasemaps(); setBase(def.key); } }),
-                h('span', { class: 'ts-src-name', text: t(def.name) }),
-                iconButton('info', t(['Source info', 'Informații sursă']), () => openInfo(basemapEntry(def.key)))));
+        if (!BM) {
+            basemapRows.append(h('p', { class: 'ts-src-empty', text: t(['The default basemaps could not be loaded (js/basemap-sources.js).', 'Hărțile de bază implicite nu au putut fi încărcate (js/basemap-sources.js).']) }));
+            return;
+        }
+        BM.ROWS.forEach((row) => {
+            const on = !custom && (row.sources ? BM.isHistorical(base) : base === row.key);
+            const el = h('div', { class: 'ts-src-row' + (on ? ' is-current' : '') });
+            const name = h('span', { class: 'ts-src-name', text: t(row.name) });
+            if (row.key === 'bing' && capture.bing.label) name.append(h('small', { class: 'ts-src-capture', text: '(' + capture.bing.label + ')' }));
+            if (row.key === 'esri' && capture.esri.label) name.append(h('small', { class: 'ts-src-capture', text: '(' + capture.esri.label + ')' }));
+            el.append(h('input', { type: 'radio', name: 'ts-src-base', checked: on, 'aria-label': t(row.name), onchange: () => { hideCustomBasemaps(); setBase(row.key); } }), name);
+            if (row.key === 'esri' && !esriAuto()) {
+                const help = iconButton('help', t(['Find the capture date of Esri imagery at the map centre', 'Aflați data capturii imaginilor Esri în centrul hărții']), resolveEsriDate);
+                help.disabled = capture.esri.loading;
+                el.append(help);
+            }
+            if (INFO_ROWS.includes(row.key)) el.append(iconButton('info', t(['Source info', 'Informații sursă']), () => openInfo(basemapEntry(row.key))));
+            basemapRows.append(el);
+            if (row.key === 'historical' && on) {
+                basemapRows.append(historicalBox());
+                // The date list and the status line are filled once the box is
+                // on the page (they are skipped while it is not).
+                fillHistoricalDates();
+                renderHistoricalStatus();
+            }
         });
-        periodSelect.value = custom ? 'prezent' : PERIODS.includes(base) ? base : 'prezent';
         const range = baseRange();
         if (range) basemapOpacity.value = range.value;
     }
@@ -1125,14 +1281,17 @@ window.initTerrainSources = function (section) {
         infoBody.replaceChildren();
         const base = currentBase();
         if (customBasemapOn()) state.rasters.filter((r) => r.role === 'basemap' && state.visible[r.id]).forEach((r) => infoBody.append(sourceBlock(rasterEntry(r))));
-        else if (base !== 'prezent' && PERIODS.includes(base)) { const entry = periodEntry(base); if (entry) infoBody.append(sourceBlock(entry)); }
-        else if (BASEMAPS.some((b) => b.key === base)) infoBody.append(sourceBlock(basemapEntry(base)));
+        else if (BM && base !== 'none' && base !== 'local' && BM.source(base)) infoBody.append(sourceBlock(basemapEntry(base)));
         state.rasters.filter((r) => r.role === 'overlay' && state.visible[r.id]).forEach((r) => infoBody.append(sourceBlock(rasterEntry(r))));
         const terrain = currentTerrain();
         if (terrain) infoBody.append(sourceBlock(terrainEntry(terrain)));
     }
 
     /* ── the section ───────────────────────────────────────────────────── */
+    let basemapFold = null;
+    /* The capture dates and the date lists are asked for only while the
+     * Basemaps fold is really on screen (the viewer's isOpen). */
+    const basemapFoldOpen = () => !!basemapFold && basemapFold.open && basemapFold.getClientRects().length > 0;
     const fold = (pair, ...kids) => { const el = h('details', { class: 'ts-src-sub' }); el.append(h('summary', {}, text(pair)), ...kids); return el; };
     const row = (...kids) => h('div', { class: 'ts-src-bar' }, kids);
     const switchRow = (key, pair, tip, after) => {
@@ -1163,9 +1322,8 @@ window.initTerrainSources = function (section) {
                 button(['Remove all', 'Elimină tot'], () => { state.terrains = []; save(); if (String(state.terrain).startsWith('custom:')) selectTerrain(builtinTerrains()[0]?.id || '', false); renderAll(); })),
             terrainStatus,
             h('p', { class: 'ts-src-note', text: t(['The elevation source feeds the 2D terrain overlays (hillshade, hypso, analysis, relief). The 3D terrain mesh keeps the provider it was opened with.', 'Sursa de elevație alimentează suprapunerile 2D (umbrire, hipsometrie, analiză, relief). Rețeaua 3D păstrează furnizorul cu care a fost deschisă.']) })),
-        fold(['Basemaps and Overlays', 'Hărți de bază și suprapuneri'],
+        basemapFold = fold(['Basemaps and Overlays', 'Hărți de bază și suprapuneri'],
             h('div', { class: 'ts-src-heading', text: t(['Default Basemaps', 'Hărți de bază implicite']) }), basemapRows,
-            row(h('label', { class: 'ts-src-inline' }, text(['Satellite period', 'Perioadă satelitară']), periodSelect)),
             row(h('label', { class: 'ts-src-inline' }, text(['Basemap opacity', 'Opacitatea hărții de bază']), basemapOpacity)),
             h('p', { class: 'ts-src-note', text: t(['DetectLab shows one map: the side-by-side split view of basemaps is not available here.', 'DetectLab afișează o singură hartă: vizualizarea alăturată a mai multor hărți de bază nu este disponibilă aici.']) }),
             h('div', { class: 'ts-src-heading', text: t(['Raster basemaps', 'Hărți de bază raster']) }), rasterLists.basemap,
@@ -1198,27 +1356,29 @@ window.initTerrainSources = function (section) {
     let observed = null;
     function onBaseLayers() {
         const base = currentBase();
-        if (customBasemapOn()) {
+        // A default basemap was chosen while a raster basemap of your own was
+        // on (in the fold): the raster makes way for it. "None" in the fold is
+        // the raster's own doing (applyBaseVisibility) and leaves it alone.
+        if (customBasemapOn() && baseSelect()?.value !== 'none') {
             state.rasters.forEach((r) => { if (r.role === 'basemap') state.visible[r.id] = false; });
             save();
+            hiddenBase = '';
             syncRasters();
             renderRasters();
         }
-        state.base = base !== 'prezent' && PERIODS.includes(base) ? { key: 'imagery', period: base } : { key: base, period: 'prezent' };
+        state.base = { key: base };
         save();
-        const select = baseSelect();
-        if (select && select.value !== base && Array.from(select.options).some((o) => o.value === base)) {
-            select.value = base;
-            select.dispatchEvent(new Event('change', { bubbles: true }));
-        }
+        showInFold(base);
         renderBasemaps();
         renderInfo();
+        scheduleDates();
     }
     function sync() {
         const m = map();
         if (m && m !== observed) {
             observed = m;
             m.on('moveend zoomend', onView);
+            m.on('moveend', scheduleDates);
             m.on('mousemove', onMove);
             m.on('mouseout', hideHover);
             m.on('click', onClick);
@@ -1226,8 +1386,7 @@ window.initTerrainSources = function (section) {
                 if (event.layer && event.layer.options && ['pane_satellite', 'pane_sat_hist'].includes(event.layer.options.pane)) queueMicrotask(onBaseLayers);
             });
             m.getContainer().append(hover);
-            const base = currentBase();
-            state.base = base !== 'prezent' && PERIODS.includes(base) ? { key: 'imagery', period: base } : { key: base, period: 'prezent' };
+            state.base = { key: currentBase() };
             syncRasters();
         }
         const select = shadeSelect();
@@ -1250,7 +1409,11 @@ window.initTerrainSources = function (section) {
     const wanted = state.terrain;
     if (wanted && wanted !== (shadeSelect() || {}).value && terrainEntries().some((e) => e.id === wanted)) selectTerrain(wanted, false);
     shadeSelect()?.addEventListener('change', () => { state.terrain = shadeSelect().value; save(); renderTerrain(); renderInfo(); if (coverage.on && coverage.extents) refreshCoverage(); });
-    baseSelect()?.addEventListener('change', () => queueMicrotask(() => { renderBasemaps(); renderInfo(); }));
+    baseSelect()?.addEventListener('change', () => queueMicrotask(() => { renderBasemaps(); renderInfo(); scheduleDates(); }));
+    for (const el of [section, basemapFold]) el?.addEventListener('toggle', () => { if (basemapFoldOpen()) scheduleDates(); });
+    /* A Wayback release is resolved long after the row was drawn: the status
+     * line follows it without rebuilding the picker under the user's hand. */
+    BM?.onChange((key) => { if (key === 'wayback') renderHistoricalStatus(); });
     baseRange()?.addEventListener('input', () => { const range = baseRange(); if (range) basemapOpacity.value = range.value; });
     renderAll();
     return { sync, translate };

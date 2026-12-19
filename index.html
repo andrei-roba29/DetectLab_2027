@@ -868,7 +868,7 @@
         }
 
     </style>
-    <link rel="stylesheet" href="css/terrain-sheet.css?v=6">
+    <link rel="stylesheet" href="css/terrain-sheet.css?v=7">
     <link rel="stylesheet" href="css/tools.css?v=1">
     <script>
         // Standalone (installed PWA) layout. `?pwa=1` forces the same layout in a
@@ -5351,7 +5351,7 @@
     <script src="js/patrimoniu-clustering.js?v=20260914-patrimoniu-cluster"></script>
     <!-- Lightweight local adapter only; the ArcGIS CDN SDK/theme are loaded after the gate opens. -->
     <script src="js/globe-arcgis-gate.js?v=20261013-handoff-zoom"></script>
-    <script src="js/globe-country-picker.js?v=20261213-heritage-geometry"></script>
+    <script src="js/globe-country-picker.js?v=20261219-default-basemaps"></script>
     <!-- Country dock: the slide-down country switcher glued under the search
          bar and the bottom-centre “Exit view” button. Loaded after the globe
          gate (it only talks to it through window.DetectLabGlobeGate) and
@@ -5386,7 +5386,7 @@
          depend on. -->
     <script src="js/finland-tm35.js?v=20261019-finland-filter"></script>
     <script src="js/finland-layers.config.js?v=20261213-ro-country-titles"></script>
-    <script src="js/layer-registry.js?v=20261218-terrain-viewer-only"></script>
+    <script src="js/layer-registry.js?v=20261219-default-basemaps"></script>
     <!-- Roman roads („Drumuri romane”): the parser owns the record/geometry
          format, the layer paints the road network on canvas tiles, and the
          worker streams + parses the NDJSON off the main thread. map-app.js
@@ -5395,7 +5395,13 @@
     <script src="js/roman-roads-parser.js?v=20261015-roman-roads"></script>
     <script src="js/roman-roads.js?v=20261015-roman-roads"></script>
     <script src="js/heritage-legacy-hover.js?v=20261213-legacy-hover"></script>
-    <script src="js/map-app.js?v=20261218-fluid-zoom"></script>
+    <!-- The default basemaps of the terrain sheet (js/basemap-sources.js): the
+         layers js/map-app.js puts under the map. Google Earth Historical
+         (js/basemap-ge-historical.js) is the source it asks for its tiles and
+         its dates. Must load before map-app.js. -->
+    <script src="js/basemap-ge-historical.js?v=20261219-default-basemaps"></script>
+    <script src="js/basemap-sources.js?v=20261219-default-basemaps"></script>
+    <script src="js/map-app.js?v=20261219-default-basemaps"></script>
     <script src="js/romania-heritage.js?v=20261213-legacy-hover"></script>
     <link rel="stylesheet" href="css/romania-heritage.css?v=20261102-ro-heritage">
     <link rel="stylesheet" href="css/rvt-panel.css?v=20261101-robust-train">
@@ -5442,7 +5448,7 @@
          itself is downloaded only when 3D is opened (js/map3d-terrain.js). -->
     <script src="js/map3d-mirror.js?v=20261216-bitmap-tiles"></script>
     <script src="js/map3d-live-lighting.js?v=2"></script>
-    <script src="js/map3d-terrain.js?v=20261218-terrain-viewer-only"></script>
+    <script src="js/map3d-terrain.js?v=20261219-default-basemaps"></script>
     <script src="js/vendor/lerc-3.min.js?v=1"></script>
     <script src="js/terrain-global.js?v=1"></script>
     <script src="js/terrain-reference.js?v=1"></script>
@@ -5452,17 +5458,17 @@
     <script src="js/vendor/tz-lookup.js?v=1"></script>
     <script src="js/terrain-ramps-library.js?v=1"></script>
     <script src="js/terrain-ramps.js?v=1"></script>
-    <script src="js/terrain-options.js?v=7"></script>
+    <script src="js/terrain-options.js?v=8"></script>
     <script src="js/terrain-tiles.js?v=9"></script>
     <!-- Sources section of the sheet: Terrain, Basemaps and Overlays, Sources
          Coverage. The library is generated (tools/build-source-library.mjs);
          the engine has no DOM in it; the section loads before the sheet. -->
     <script src="js/terrain-sources-library.js?v=1"></script>
     <script src="js/terrain-sources.js?v=1"></script>
-    <script src="js/visualization-modes.js?v=11"></script>
+    <script src="js/visualization-modes.js?v=12"></script>
     <script src="js/terrain-export.js?v=3"></script>
     <script src="js/terrain-export-ui.js?v=2"></script>
-    <script src="js/terrain-sources-ui.js?v=2"></script>
+    <script src="js/terrain-sources-ui.js?v=3"></script>
     <!-- Tools: Drawing, Elevation Picker, Sun Shadow Calculator, Animation.
          The folds of the sheet; their own files (js/tools-*.js) are fetched
          when one of them is first opened. Must load before the sheet. -->

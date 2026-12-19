@@ -351,8 +351,22 @@ const RELAY_EXTRA_HOSTS = [
     /* map data the 2D view draws as vectors (never tiles, but a layer of the
      * user's own may be relayed from them) */
     'imperium.ahlfeldt.se', 'atlantides.org', 'pleiades.stoa.org', 'ran.cimec.ro',
-    'overpass-api.de', 'raw.githubusercontent.com', 's3.amazonaws.com'
+    'overpass-api.de', 'raw.githubusercontent.com', 's3.amazonaws.com',
+    /* The default basemaps of the terrain sheet (js/basemap-sources.js). Their
+     * 2D tiles are plain <img> tiles and never needed CORS, so the 3D view
+     * reaches Google, Bing, the Wayback releases and NASA HLS through this
+     * relay whenever one of these hosts does not answer CORS. */
+    'mt1.google.com', 't.ssl.ak.tiles.virtualearth.net',
+    'wayback.maptiles.arcgis.com', 'wayback-a.maptiles.arcgis.com', 'wayback-b.maptiles.arcgis.com',
+    'openveda.cloud'
 ];
+
+/* Google Earth Historical reads its quadtree and imagery packets with fetch()
+ * (js/basemap-ge-historical.js) and Google's hosts send no CORS headers, so
+ * these two — and only these two — may be relayed as raw bytes (`?raw=1&u=`).
+ * A raw answer is attachment-only and never rendered, so nothing an upstream
+ * could put in a packet is ever executed on this origin. */
+const RAW_RELAY_HOSTS = new Set(['khmdb.google.com', 'kh.google.com']);
 
 export function relayAllowedHosts() {
     const hosts = new Set(RELAY_EXTRA_HOSTS);
@@ -386,7 +400,7 @@ function isPrivateHost(host) {
     return false;
 }
 
-export function validateRelayUrl(raw) {
+export function validateRelayUrl(raw, options = {}) {
     const text = String(raw || '').trim();
     if (!text || text.length > 4096 || /[\s\\]/.test(text)) return { ok: false, reason: 'bad-url' };
     let url;
@@ -395,7 +409,8 @@ export function validateRelayUrl(raw) {
     if (url.username || url.password) return { ok: false, reason: 'credentials' };
     const host = url.hostname.toLowerCase();
     if (isPrivateHost(host)) return { ok: false, reason: 'private-host' };
-    if (!relayAllowedHosts().has(host)) return { ok: false, reason: 'host-not-allowed' };
+    const allowed = options.raw ? RAW_RELAY_HOSTS : relayAllowedHosts();
+    if (!allowed.has(host)) return { ok: false, reason: 'host-not-allowed' };
     return { ok: true, url, host };
 }
 
@@ -530,6 +545,45 @@ async function fetchUpstream(target, options = {}) {
     });
 }
 
+/** One upstream answer passed through as it is: the packets of Google Earth
+ *  Historical. Same-origin, never rendered (attachment, nosniff, sandboxed),
+ *  and not kept in the container's tile cache. */
+async function fetchRawUpstream(target, options = {}) {
+    const timeoutMs = options.timeoutMs || 15000;
+    const fail = (status, reason) => new Response(null, {
+        status,
+        headers: { 'X-Map3D-Upstream': 'raw', 'X-Map3D-Reason': reason }
+    });
+    let upstream;
+    try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        upstream = await fetch(target, {
+            signal: controller.signal,
+            headers: {
+                'User-Agent': 'DetectLab-map3d-tile/1.0 (+https://detectlab.ro)',
+                'Accept': '*/*'
+            }
+        });
+        clearTimeout(timer);
+    } catch (err) {
+        return fail(502, String((err && err.message) || err).slice(0, 120));
+    }
+    if (!upstream.ok) return fail(upstream.status === 404 ? 404 : 502, 'http-' + upstream.status);
+    const body = Buffer.from(await upstream.arrayBuffer());
+    return new Response(body, {
+        status: 200,
+        headers: {
+            'Content-Type': 'application/octet-stream',
+            'Content-Disposition': 'attachment',
+            'X-Content-Type-Options': 'nosniff',
+            'Content-Security-Policy': "default-src 'none'; sandbox",
+            'Cache-Control': 'public, max-age=3600',
+            'X-Map3D-Upstream': 'raw'
+        }
+    });
+}
+
 export async function handleTileRequest(request, options = {}) {
     const timeoutMs = options.timeoutMs || 15000;
     const cacheSeconds = options.cacheSeconds || 86400;
@@ -538,7 +592,8 @@ export async function handleTileRequest(request, options = {}) {
     /* ── relay mode — one tile URL from a layer mirrored off the live 2D map ── */
     const relayRaw = url.searchParams.get('u');
     if (relayRaw) {
-        const relay = validateRelayUrl(relayRaw);
+        const raw = url.searchParams.get('raw') === '1';
+        const relay = validateRelayUrl(relayRaw, { raw });
         if (!relay.ok) {
             return new Response(JSON.stringify({
                 error: 'relay-' + relay.reason,
@@ -548,6 +603,7 @@ export async function handleTileRequest(request, options = {}) {
                 headers: { 'Content-Type': 'application/json', 'X-Map3D-Reason': relay.reason }
             });
         }
+        if (raw) return fetchRawUpstream(relay.url.toString(), { timeoutMs });
         return fetchUpstream(relay.url.toString(), {
             cacheKey: 'relay|' + relay.url.toString(),
             timeoutMs,

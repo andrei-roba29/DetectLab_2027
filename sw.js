@@ -1141,6 +1141,18 @@
 //   js/map3d-terrain.js, js/visualization-modes.js (v11), js/terrain-sheet.js
 //   (v8), js/translations.js and css/country-dock.css, css/map3d-terrain.css
 //   changed. Installed PWAs must refetch them.
+// v476: the Sources sheet's Default Basemaps are the terrain viewer's own:
+//   Historical Imagery (Esri Wayback, NASA HLS, Google Earth Historical —
+//   each with its date), Google Hybrid, Bing Aerial, ESRI World Imagery,
+//   Google Satellite, OpenStreetMap (OpenFreeMap Liberty) and None. World
+//   Topographic, World Terrain and the sheet's satellite-period select are
+//   gone, here and in the Raster Basemap fold; the Layers ▸ Satellite period
+//   slider stays. js/basemap-sources.js and js/basemap-ge-historical.js are
+//   new; js/map-app.js, js/layer-registry.js, js/map3d-terrain.js,
+//   js/terrain-options.js (v8), js/visualization-modes.js (v12),
+//   js/terrain-sources-ui.js (v3), css/terrain-sheet.css (v7) and
+//   js/globe-country-picker.js changed, and so did the 3D tile relay (it now
+//   carries the basemap hosts). Installed PWAs must refetch them.
 // v475: the 2D map zooms continuously. The wheel / trackpad eases towards
 //   any zoom level instead of jumping whole levels (Leaflet's handler made
 //   two levels of a 100 px notch and dropped every event that arrived
@@ -1149,7 +1161,7 @@
 //   while the gesture runs. js/zoom-fluid.js is new; js/tile-perf.js,
 //   js/map-app.js (zoomSnap: 0), js/leaflet-hash.js and
 //   js/tools-elevation.js changed. Installed PWAs must refetch them.
-const CACHE_NAME = 'detectlab-v475-fluid-zoom';
+const CACHE_NAME = 'detectlab-v476-default-basemaps';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1224,6 +1236,17 @@ const PROTECTED_SITES_CACHE_KEY = 'protected-sites';
 //   archeo-report-pdf.js and translations.js.
 // ── Static assets to pre-cache on install ──
 const PRECACHE_URLS = [
+  // v476: the default basemaps of the terrain viewer (see the CACHE_NAME note).
+  'js/basemap-ge-historical.js?v=20261219-default-basemaps',
+  'js/basemap-sources.js?v=20261219-default-basemaps',
+  'js/map-app.js?v=20261219-default-basemaps',
+  'js/layer-registry.js?v=20261219-default-basemaps',
+  'js/map3d-terrain.js?v=20261219-default-basemaps',
+  'js/terrain-options.js?v=8',
+  'js/visualization-modes.js?v=12',
+  'js/terrain-sources-ui.js?v=3',
+  'css/terrain-sheet.css?v=7',
+  'js/globe-country-picker.js?v=20261219-default-basemaps',
   // v475: continuous 2D zoom (see the CACHE_NAME note).
   'js/zoom-fluid.js',
   'js/zoom-fluid.js?v=20261218-fluid-zoom',

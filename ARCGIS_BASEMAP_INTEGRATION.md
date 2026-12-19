@@ -1,15 +1,56 @@
 # ArcGIS basemap integration (PR #283 fix — v184, gate layout v185, flat hand-off v186, retractable list v218)
 
+## v476 — the basemaps are the terrain viewer's own
+
+The base map is no longer "the three ArcGIS sheets". The Sources sheet's
+**Default Basemaps** (Sources ▸ Basemaps and Overlays) offers the list of
+Iconem's terrain-viewer, in its order and with its settings:
+
+| Row | What it draws |
+|---|---|
+| **Historical Imagery** | one of three dated sources, each with its own date: Esri World Imagery Wayback, NASA HLS, Google Earth Historical |
+| **Google Hybrid** | Google Maps satellite imagery with the road map's labels |
+| **Bing Aerial** | Bing's one current mosaic (its capture date at the map centre is shown beside the row) |
+| **ESRI World Imagery** | the default; its capture date is read from the newest Wayback release |
+| **Google Satellite** | Google Maps satellite imagery without labels |
+| **OpenStreetMap (OpenFreeMap Liberty)** | the OpenFreeMap Liberty vector style |
+| **None** | no base imagery at all |
+
+World Topographic, World Terrain and the sheet's satellite-period select are
+gone (the Layers ▸ Satellite period slider is unchanged). Mapbox, MapTiler and
+HERE are not offered, and Planet is left out.
+
+- `js/basemap-sources.js` (new) builds the 2D layer for a key and resolves the
+  dates; `js/basemap-ge-historical.js` (new) reads Google Earth's quadtree
+  packets. `js/map-app.js` keeps the one key
+  (`localStorage['detectlab_arcgis_basemap_v1']`, migrated from the sheet's old
+  copy) and puts the layer on `pane_satellite` (z-index 398); the Raster
+  Basemap fold, the sheet and the 3D view read and write it through
+  `window.setArcgisBasemap(key)` / `window.getArcgisBasemap()`.
+- **3D** mirrors that very layer — a dated release, a quadkey tile, a canvas
+  tile — so the deck can never show a different basemap than the 2D map, and
+  "None" stays none. OpenStreetMap is a vector style the mirror does not carry:
+  3D installs its sources and layers (`ofm-liberty-*`), glyphs and sprite
+  itself, and takes them off again when another basemap is chosen.
+- Tiles a browser cannot read cross-origin (Google, Bing, the Wayback releases,
+  NASA HLS) go through the 3D tile relay, whose allow-list now carries their
+  hosts; Google Earth Historical's packets use its `?raw=1` passthrough. The 2D
+  `<img>` tiles are unaffected.
+- Checks: `node test-basemap-restore-and-picker.js`,
+  `node test-desktop-3d-basemap.js`, and the Sources sheet in a real browser:
+  `PUPPETEER_MODULE_DIR=… node test-terrain-sources-browser.js`.
+
 ## v474 — the switcher is gone; the terrain sheet picks the base map
 
 The bottom-left switcher (`#arcgisBasemapCtrl`), its World Hillshade checkbox
 and the country dock's World hillshade are **removed**. What is left of this
 integration is the basemap stack itself:
 
-- the three ArcGIS base maps (Imagery / Topographic / Terrain) stay on
-  `pane_satellite` and are still chosen with `window.setArcgisBasemap(key)` /
+- the three ArcGIS base maps (Imagery / Topographic / Terrain) stayed on
+  `pane_satellite`, chosen with `window.setArcgisBasemap(key)` /
   `window.getArcgisBasemap()` (`js/map-app.js`, stored in
-  `localStorage['detectlab_arcgis_basemap_v1']`);
+  `localStorage['detectlab_arcgis_basemap_v1']`) — *replaced in v476 by the
+  list above; the two functions and the storage key are still the interface*;
 - the only place that calls them is the terrain sheet — Visualization ▸
   **Raster Basemap** and Sources ▸ **Basemaps** (`js/terrain-options.js`,
   `js/terrain-sources-ui.js`). The 3D deck follows the 2D basemap through the
@@ -87,7 +128,8 @@ DetectLab interface must stay primary, visible and functional.
   maps, DARE/Roman layers, reports and offline maps all behave as before the
   PR. The iframe stage and the 2D/3D mode toggles are removed from
   `index.html`; nothing with a high `z-index` covers the panels or buttons.
-- The **basemap engine is the ArcGIS basemap stack** (the retired MapLibre 3D
+- The **basemap engine is the ArcGIS basemap stack** *(v476: the terrain
+  viewer's default basemaps, see the top of this file)* (the retired MapLibre 3D
   globe, `js/globe-base-layer.js` + `js/maplibre-gl.js` +
   `js/leaflet-maplibre-gl.js`, is not restored — it is the old basemap
   implementation the ArcGIS variant replaces). The same Esri tile services the

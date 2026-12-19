@@ -2,8 +2,8 @@
 //   • the DetectLab interface (tabs, search, layer panel, country gate + dock,
 //     APM/LIDAR/historical/DARE/report/offline layers) is the primary,
 //     always-visible map — no embedded ArcGIS iframe, no 2D-toggle gating;
-//   • the basemap engine is the ArcGIS basemap stack (Esri World Imagery /
-//     Topographic / Terrain + World Hillshade) on the existing Leaflet map;
+//   • the basemap engine is the terrain viewer's default basemaps
+//     (js/basemap-sources.js) on the existing Leaflet map;
 //   • the ArcGIS SceneView experience stays available in the lazy country gate
 //     and the full-screen europe-roman-atlas.html page.
 // Run: node test-arcgis-primary-atlas.js
@@ -39,8 +39,8 @@ assert.doesNotMatch(styles, /atlas-primary|atlas-view|legacy-map-tab|atlas-mode-
  * drapes the historical layers over a DEM; see MAP_3D_TERRAIN.md. */
 assert.doesNotMatch(index, /leaflet-maplibre-gl|globe-base-layer/,
     'the retired MapLibre globe basemap is not loaded by the shell');
-assert(index.includes('js/map3d-terrain.js?v=20261218-terrain-viewer-only') &&
-       index.includes('js/layer-registry.js?v=20261218-terrain-viewer-only') &&
+assert(index.includes('js/map3d-terrain.js?v=20261219-default-basemaps') &&
+       index.includes('js/layer-registry.js?v=20261219-default-basemaps') &&
        index.includes('js/map3d-mirror.js?v=20261216-bitmap-tiles'),
     'the 3D terrain viewer, its shared layer registry and the 2D→3D mirror are loaded');
 
@@ -72,9 +72,9 @@ assert.match(index, /id="mapLock"/, 'the members-only lock overlay is restored')
 const order = [
     'js/translations.js?v=20261218-terrain-viewer-only',
     'js/globe-arcgis-gate.js?v=20261013-handoff-zoom',
-    'js/globe-country-picker.js?v=20261213-heritage-geometry',
+    'js/globe-country-picker.js?v=20261219-default-basemaps',
     'js/country-dock.js?v=20261218-terrain-viewer-only',
-    'js/map-app.js?v=20261218-fluid-zoom',
+    'js/map-app.js?v=20261219-default-basemaps',
     'js/offline-maps.js?v=20261024-uk-historical-maps'
 ];
 order.forEach((asset) => assert(index.includes(asset), 'index.html loads ' + asset));
@@ -84,12 +84,16 @@ for (let i = 0; i < order.length - 1; i++) {
 }
 
 /* ── 5. The ArcGIS basemap engine on the working Leaflet map ── */
-assert.match(appJs, /SATELLITE_IMAGERY_URL\s*=\s*'https:\/\/server\.arcgisonline\.com\/ArcGIS\/rest\/services\/World_Imagery\/MapServer\/tile\/\{z\}\/\{y\}\/\{x\}'/,
-    'Imagery basemap uses Esri World Imagery');
-assert.match(appJs, /ARCGIS_TOPOGRAPHIC_URL\s*=\s*'https:\/\/server\.arcgisonline\.com\/ArcGIS\/rest\/services\/World_Topo_Map\/MapServer\/tile\/\{z\}\/\{y\}\/\{x\}'/,
-    'Topographic basemap uses Esri World Topographic Map');
-assert.match(appJs, /World_Terrain_Base\/MapServer\/tile/, 'the terrain basemap uses Esri World Terrain');
-assert.match(appJs, /World_Terrain_Shaded_Relief\/MapServer\/tile/, 'the terrain basemap adds Esri shaded relief');
+/* v476: the basemaps are the terrain viewer's own list (js/basemap-sources.js);
+ * map-app.js asks that module for the one layer it puts under everything else. */
+const basemapsJs = read('js/basemap-sources.js');
+assert.match(basemapsJs, /https:\/\/server\.arcgisonline\.com\/ArcGIS\/rest\/services\/World_Imagery\/MapServer\/tile\/\{z\}\/\{y\}\/\{x\}\.jpg\?blankTile=false/,
+    'ESRI World Imagery is the default basemap');
+assert.match(basemapsJs, /DEFAULT\s*=\s*'esri'/, 'ESRI World Imagery is what DetectLab opens with');
+assert.doesNotMatch(appJs, /World_Topo_Map|World_Terrain_Base|World_Terrain_Shaded_Relief/,
+    'the retired topographic and terrain sheets are gone from the working map');
+assert.doesNotMatch(basemapsJs, /World_Topo_Map|World_Terrain_Base|World_Terrain_Shaded_Relief/,
+    'and are not offered by the basemap module either');
 assert.match(appJs, /window\.setArcgisBasemap = function/, 'the basemap switch is scriptable/testable');
 assert.match(appJs, /window\.getArcgisBasemap = function/, 'the active basemap is queryable');
 /* v474: the bottom-left switcher and the World Hillshade overlay are gone —
@@ -101,7 +105,7 @@ assert.match(appJs, /try \{ window\.localStorage\.setItem\(ARCGIS_BASEMAP_STORAG
     'the choice made in the terrain sheet is still stored');
 assert.match(appJs, /window\.DetectLabGlobeGate\.attach\(map\)/, 'the country gate is attached to the working map');
 assert.match(appJs, /window\.DetectLabCountryDock\.attach\(map\)/, 'the country dock is attached to the working map');
-assert.match(appJs, /var satelliteLayer\s*=\s*L\.tileLayer\(SATELLITE_IMAGERY_URL/, 'the imagery layer keeps the historical _satLayer contract');
+assert.match(appJs, /window\._satLayer = layer;/, 'the basemap layer keeps the historical _satLayer contract');
 assert.doesNotMatch(appJs, /DetectLabGlobeBase|_lidarGlobeTwin/, 'the retired MapLibre globe API is not used');
 
 /* ── 6. The ArcGIS SceneView is preserved (gate + full-screen atlas) ── */

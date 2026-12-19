@@ -1765,6 +1765,9 @@
         });
         var terrain = terrainSource();
         if (terrain.attribution && !seen[terrain.attribution]) list.push(terrain.attribution);
+        var basemaps = root.DetectLabBasemaps;
+        var liberty = basemaps && basemapKey() === 'osm' ? basemaps.source('osm') : null;
+        if (liberty && liberty.attribution && !seen[liberty.attribution]) list.push(liberty.attribution);
         if (!list.length) { attribution.innerHTML = ''; return; }
         attribution.innerHTML = '<b>' + escapeHtml(t('attribution')) + ':</b> ' +
             escapeHtml(list.slice(0, 6).join(' · '));
@@ -2374,6 +2377,19 @@
         return style;
     }
 
+    /** The basemap key the 2D map is showing — null when the 2D stack is
+     *  not in charge (a page without js/map-app.js's basemap). */
+    function basemapKey() {
+        if (typeof root.getArcgisBasemap !== 'function') return null;
+        try { return root.getArcgisBasemap(); } catch (e) { return null; }
+    }
+    /** What a basemap tile means can change without the layer changing (a
+     *  date): the layer's revision says so, the mirror's signature cannot. */
+    function basemapRevision() {
+        var layer = root._satLayer;
+        return layer && layer._dlRev != null ? layer._dlRev : 0;
+    }
+
     /** The 2D basemap the mirror found (lowest raster below z 500). */
     function mirroredBaseItem() {
         var bases = state.mirror.items.filter(function (item) {
@@ -2385,7 +2401,11 @@
 
     function ensureBaseFallback() {
         if (!map) return;
-        if (mirroredBaseItem() || desktopBasemapDefs().length) {
+        /* The 2D basemap stack is the base of the 3D view: whatever the
+         * mirror found in pane_satellite is drawn, and "None" means none — no
+         * registry imagery may sneak in under a choice the user made. Only a
+         * page with no basemap stack of its own gets the registry fallback. */
+        if (mirroredBaseItem() || basemapKey() !== null) {
             /* The boot fallback is not tracked in state.rendered. Remove it
              * explicitly once the real basemap is ready. */
             if (state.status['base.imagery'] && state.status['base.imagery'].fallbackBase) {
@@ -2446,6 +2466,9 @@
         REGISTRY.ordered().forEach(function (def) {
             if (def.stub) return;                                  /* already in the deck */
             if (def.runtimeOverlays) return;
+            /* A basemap the 2D stack owns: its live layer is mirrored, or the
+             * user chose to have none. */
+            if (def.base && basemapKey() !== null) return;
             if (claimed[def.id]) return;
             if (covered(def)) return;                              /* the mirror has it */
             /* A LiDAR layer the focus did not choose is not drawn at all (see
@@ -2538,32 +2561,14 @@
         return false;   /* without a focus none of the registry's own is kept */
     }
 
-    function desktopBasemapDefs() {
-        if (isMobile() || typeof root.getArcgisBasemap !== 'function') return [];
-        var ids = {
-            imagery: ['base.imagery'],
-            topographic: ['base.topographic'],
-            terrain: ['base.terrain-base', 'base.terrain-relief']
-        };
-        var key;
-        try { key = root.getArcgisBasemap(); } catch (e) { return []; }
-        return (ids[key] || []).map(function (id) { return REGISTRY.get(id); }).filter(Boolean);
-    }
-
     function plan() {
         var cfg = REGISTRY.config();
         var lidarKeep = lidarFilter();
+        /* The basemap is a 2D layer like any other (pane_satellite, z 398):
+         * the mirror carries it, so 3D shows the very sheet the 2D map shows —
+         * a dated Wayback release, a Google Earth capture, a Bing quadkey —
+         * instead of a registry copy that would drift from it. */
         var items = state.mirror.items.slice().filter(lidarKeep);
-        /* Desktop basemaps follow the chosen ArcGIS sheet, not a transient snapshot of the
-         * hidden Leaflet stack. Keep overlays mirrored, but give the selected
-         * ArcGIS sheet(s) stable, explicit entries in the 3D deck. */
-        var desktopBases = desktopBasemapDefs();
-        if (desktopBases.length) {
-            items = items.filter(function (item) {
-                var def = item.defId && REGISTRY.get(item.defId);
-                return item.pane !== 'pane_satellite' && !(def && def.base);
-            });
-        }
         var entries = [];
         var seq = 0;
 
@@ -2572,13 +2577,8 @@
             entries.push({ id: 'm3d-2d-' + item.key, z: item.z, seq: seq += 1, kind: item.kind, item: item, mirrored: true });
         });
 
-        desktopBases.forEach(function (def) {
-            entries.push({ id: def.id, z: 398, seq: seq += 1, kind: 'registry', def: def });
-        });
-
         /* 2. registry fallbacks (raster only) */
         activeRegistryFallbacks().forEach(function (def) {
-            if (desktopBases.length && def.base) return;
             entries.push({ id: def.id, z: def.z == null ? 500 : def.z, seq: seq += 1, kind: 'registry', def: def });
         });
 
@@ -4124,6 +4124,222 @@
         return groups;
     }
 
+    /* ═══════════════════════════════════════════════════════════════════════
+     *  OPENFREEMAP LIBERTY — the "OpenStreetMap" basemap in 3D
+     * -----------------------------------------------------------------------
+     *  Liberty is a vector style, not a picture. The 2D layer draws it into
+     *  tile canvases with a hidden MapLibre map (js/basemap-sources.js) and
+     *  is skipped by the mirror (`_dl3dSkip`), so here the style's own
+     *  sources and layers are installed on the 3D map instead: ids prefixed
+     *  (they can never collide with the deck's), inserted at the basemap slot
+     *  — right above the background, under every mirrored layer. The style
+     *  carries the glyphs and the sprite the 3D style has none of; both are
+     *  installed first. Everything is removed again when another basemap is
+     *  chosen. (Iconem's terrain-viewer, VectorBasemapLayer.tsx.)
+     * ═══════════════════════════════════════════════════════════════════════ */
+    var LIBERTY_PREFIX = 'ofm-liberty-';
+    var LIBERTY_OPACITY = {
+        background: 'background-opacity', fill: 'fill-opacity', line: 'line-opacity',
+        symbol: 'icon-opacity', raster: 'raster-opacity', 'fill-extrusion': 'fill-extrusion-opacity'
+    };
+    var liberty3d = { on: false, busy: false, failures: 0, token: 0, layers: [], sources: [], sprite: null, alpha: null, paint: {} };
+
+    function resetLiberty3D() {
+        liberty3d.token += 1;                   /* an install in flight is cancelled */
+        liberty3d.on = false;
+        liberty3d.busy = false;
+        liberty3d.failures = 0;
+        liberty3d.layers = [];
+        liberty3d.sources = [];
+        liberty3d.sprite = null;
+        liberty3d.alpha = null;
+        liberty3d.paint = {};
+    }
+
+    /** The basemap opacity the Raster Basemap fold put on the 2D pane. */
+    function libertyOpacity() {
+        try {
+            var lmap = leafletMap();
+            var pane = lmap && typeof lmap.getPane === 'function' ? lmap.getPane('pane_satellite') : null;
+            var value = pane && pane.style ? parseFloat(pane.style.opacity) : NaN;
+            if (!isNaN(value)) return Math.max(0, Math.min(1, value));
+        } catch (e) { /* the 2D map is not there: fully opaque */ }
+        return 1;
+    }
+
+    /** A style opacity × the basemap opacity (the style's own values stay). */
+    function libertyFade(own, alpha) {
+        if (typeof own === 'number') return own * alpha;
+        if (Array.isArray(own)) return ['*', own, alpha];
+        return alpha;
+    }
+
+    function applyLibertyOpacity(alpha) {
+        if (!liberty3d.on || !map || alpha === liberty3d.alpha) return;
+        liberty3d.alpha = alpha;
+        liberty3d.layers.forEach(function (id) {
+            var spec = map.getLayer(id);
+            if (!spec) return;
+            var props = spec.type === 'symbol' ? ['icon-opacity', 'text-opacity'] : [LIBERTY_OPACITY[spec.type]];
+            props.forEach(function (prop) {
+                if (!prop) return;
+                var own = liberty3d.paint[id] ? liberty3d.paint[id][prop] : undefined;
+                try { map.setPaintProperty(id, prop, libertyFade(own, alpha)); } catch (e) { /* the layer went away */ }
+            });
+        });
+    }
+
+    /** An image name read from the sprite added under `id`: "bus_11" →
+     *  "id:bus_11", tokens kept. (lib/style-overlay.ts in the viewer.) */
+    function libertyImageName(value, id) {
+        var named = function (v) { return (typeof v === 'string' && v.trim() !== '') ? id + ':' + v : v; };
+        if (typeof value === 'string') return named(value);
+        if (Array.isArray(value)) {
+            var op = value[0], args = value.slice(1);
+            var each = function (pick) { return [op].concat(args.map(function (a, i) { return pick(i) ? libertyImageName(a, id) : a; })); };
+            switch (op) {
+                case 'literal': return value;
+                case 'image': return ['image', libertyImageName(args[0], id)];
+                case 'coalesce': return each(function () { return true; });
+                case 'match': return each(function (i) { return i > 0 && (i % 2 === 0 || i === args.length - 1); });
+                case 'case': return each(function (i) { return i % 2 === 1 || i === args.length - 1; });
+                case 'step': return each(function (i) { return i > 0 && i % 2 === 1; });
+                case 'let': return each(function (i) { return i === args.length - 1; });
+                default: return ['concat', id + ':', value];
+            }
+        }
+        if (value && typeof value === 'object') {
+            var out = Object.assign({}, value);
+            if (Array.isArray(out.stops)) out.stops = out.stops.map(function (stop) { return [stop[0], libertyImageName(stop[1], id)]; });
+            if (out.default !== undefined) out.default = libertyImageName(out.default, id);
+            return out;
+        }
+        return value;
+    }
+
+    function libertyLayerSpec(layer, spriteId) {
+        var spec = Object.assign({}, layer);
+        spec.id = LIBERTY_PREFIX + layer.id;
+        if (spec.source) spec.source = LIBERTY_PREFIX + spec.source;
+        if (spriteId && spriteId !== 'default') {
+            var patch = function (group, names) {
+                if (!group) return group;
+                var out = Object.assign({}, group);
+                names.forEach(function (name) { if (out[name] !== undefined) out[name] = libertyImageName(out[name], spriteId); });
+                return out;
+            };
+            spec.layout = patch(spec.layout, ['icon-image']);
+            spec.paint = patch(spec.paint, ['fill-pattern', 'line-pattern', 'fill-extrusion-pattern', 'background-pattern']);
+        }
+        return spec;
+    }
+
+    function installLiberty3D(style) {
+        if (!map || typeof map.getStyle !== 'function' || !map.getStyle()) return;
+        var order = typeof map.getLayersOrder === 'function' ? map.getLayersOrder() : [];
+        var before;
+        for (var i = 0; i < order.length; i += 1) {
+            if (order[i] !== 'm3d-background' && String(order[i]).indexOf(LIBERTY_PREFIX) !== 0) { before = order[i]; break; }
+        }
+        /* Glyphs: the 3D style has none, and every Liberty label needs them. */
+        if (typeof style.glyphs === 'string' && typeof map.setGlyphs === 'function' && typeof map.getGlyphs === 'function') {
+            try { if (map.getGlyphs() !== style.glyphs) map.setGlyphs(style.glyphs); } catch (e) { /* labels stay undrawn */ }
+        }
+        /* Sprite: as the "default" one (image names unprefixed) when the map
+         * has none; shared when the same sprite is already there; else under
+         * an id of its own, its image names prefixed with it. */
+        var spriteId = null;
+        if (typeof style.sprite === 'string' && typeof map.addSprite === 'function') {
+            try {
+                var present = typeof map.getSprite === 'function' ? (map.getSprite() || []) : [];
+                var same = present.filter(function (sp) { return sp && sp.url === style.sprite; })[0];
+                if (same) {
+                    spriteId = same.id;
+                } else {
+                    spriteId = present.some(function (sp) { return sp && sp.id === 'default'; }) ? LIBERTY_PREFIX + 'sprite' : 'default';
+                    map.addSprite(spriteId, style.sprite);
+                    liberty3d.sprite = spriteId;
+                }
+            } catch (e) { spriteId = null; }
+        }
+        Object.keys(style.sources || {}).forEach(function (id) {
+            var sid = LIBERTY_PREFIX + id;
+            try {
+                if (!map.getSource(sid)) { map.addSource(sid, style.sources[id]); liberty3d.sources.push(sid); }
+            } catch (e) { pushError('Liberty source ' + id + ': ' + ((e && e.message) || e)); }
+        });
+        (style.layers || []).forEach(function (layer) {
+            var lid = LIBERTY_PREFIX + layer.id;
+            if (map.getLayer(lid)) return;
+            var spec = libertyLayerSpec(layer, spriteId);
+            try {
+                map.addLayer(spec, before);
+                liberty3d.layers.push(lid);
+                var own = {};
+                Object.keys(LIBERTY_OPACITY).forEach(function (type) {
+                    var prop = LIBERTY_OPACITY[type];
+                    if (spec.paint && spec.paint[prop] !== undefined) own[prop] = spec.paint[prop];
+                });
+                if (spec.paint && spec.paint['text-opacity'] !== undefined) own['text-opacity'] = spec.paint['text-opacity'];
+                liberty3d.paint[lid] = own;
+            } catch (e) { /* one unsupported layer must not sink the rest */ }
+        });
+        liberty3d.on = true;
+        liberty3d.failures = 0;
+        liberty3d.alpha = null;
+        applyLibertyOpacity(libertyOpacity());
+    }
+
+    function removeLiberty3D() {
+        liberty3d.token += 1;
+        liberty3d.busy = false;
+        if (!liberty3d.on) return;
+        if (map) {
+            liberty3d.layers.slice().reverse().forEach(function (id) {
+                try { if (map.getLayer(id)) map.removeLayer(id); } catch (e) { /* already gone */ }
+            });
+            liberty3d.sources.forEach(function (id) {
+                try { if (map.getSource(id)) map.removeSource(id); } catch (e) { /* still in use */ }
+            });
+            if (liberty3d.sprite && typeof map.removeSprite === 'function') {
+                try { map.removeSprite(liberty3d.sprite); } catch (e) { /* already gone */ }
+            }
+        }
+        liberty3d.on = false;
+        liberty3d.failures = 0;
+        liberty3d.layers = [];
+        liberty3d.sources = [];
+        liberty3d.sprite = null;
+        liberty3d.alpha = null;
+        liberty3d.paint = {};
+    }
+
+    /** Called on every sync: installs Liberty when it is the basemap, removes
+     *  it when it is not, and keeps its opacity in step with the fold's. */
+    function syncLiberty3D() {
+        if (!map) return;
+        var basemaps = root.DetectLabBasemaps;
+        var wanted = !!(basemaps && basemaps.liberty && typeof basemaps.liberty.style === 'function' && basemapKey() === 'osm');
+        if (!wanted) { removeLiberty3D(); return; }
+        if (liberty3d.on) { applyLibertyOpacity(libertyOpacity()); return; }
+        if (liberty3d.busy) return;
+        liberty3d.busy = true;
+        var token = liberty3d.token;
+        basemaps.liberty.style().then(function (style) {
+            if (token !== liberty3d.token || !map || !state.open || basemapKey() !== 'osm') return;
+            installLiberty3D(style);
+        }).catch(function (error) {
+            if (token !== liberty3d.token) return;
+            liberty3d.failures += 1;
+            pushError('OpenStreetMap (Liberty) could not be loaded: ' + ((error && error.message) || error));
+            /* A blip is worth another try; a page that is simply offline is
+             * not worth a request every 1.5 s. */
+            if (liberty3d.failures <= 3) root.setTimeout(function () { if (state.open) scheduleSync(); }, 4000);
+        }).then(function () {
+            if (token === liberty3d.token) liberty3d.busy = false;
+        });
+    }
+
     function syncLayers() {
         if (!map || !state.open) return false;
         var ok = true;
@@ -4207,6 +4423,7 @@
 
         try { applyDeck(p); } catch (e) { ok = false; pushError('deck order: ' + String((e && e.message) || e)); }
         try { syncGlobalHeritage(); } catch (e) { ok = false; pushError('Heritage 3D: ' + String((e && e.message) || e)); }
+        try { syncLiberty3D(); } catch (e) { ok = false; pushError('Liberty: ' + String((e && e.message) || e)); }
         try {
             watchSourceHealth();
             syncAttribution();
@@ -4892,6 +5109,7 @@
             try { map.remove(); } catch (e) { /* ignore */ }
             map = null;
         }
+        resetLiberty3D();
         state.loadedSources = {};
         state.status = {};
         state.rendered = {};
@@ -4994,12 +5212,11 @@
             attachLeafletWatchers();
             var result = MIRROR.collect(leafletMap() || {});
             var signature = result.signature;
-            /* A desktop basemap choice must invalidate the deck even if the
-             * hidden Leaflet snapshot has not changed (or the same sheet is
-             * picked again). */
-            if (!isMobile() && typeof root.getArcgisBasemap === 'function') {
-                signature += '|basemap:' + root.getArcgisBasemap();
-            }
+            /* The basemap choice must invalidate the deck even if the hidden
+             * Leaflet snapshot has not changed (the same sheet picked again, a
+             * historical date, the vector Liberty the mirror does not carry). */
+            var basemap = basemapKey();
+            if (basemap !== null) signature += '|basemap:' + basemap + ':' + basemapRevision();
             /* A historical map moved in 2D (js/hist-shift.js): the offset is in
              * the tile template and in the image corners, so the deck has to be
              * re-laid. The event below does this at once; the signature makes
@@ -5422,6 +5639,10 @@
         report: report,
         registry: REGISTRY,
         mirror: MIRROR,
+        /* The vendored MapLibre SDK, one download for everyone: the hidden
+         * map that draws the Liberty basemap in 2D (js/basemap-sources.js)
+         * asks for it through here instead of adding a second script tag. */
+        loadMapLibre: loadMapLibre,
         /* kept for the automated tests: build the style / options without a GPU */
         _buildStyle: function () { return buildStyle(root.maplibregl || {}); },
         _mapOptions: function (safeMode) {

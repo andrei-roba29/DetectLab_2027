@@ -3301,105 +3301,86 @@
                 };
             })();
 
-            // ── ArcGIS basemap (World Imagery / Topographic / Terrain) ──
-            // The working map's base is the ArcGIS basemap stack: the same Esri
-            // tile services the ArcGIS SceneView atlas (europe-roman-atlas.html)
-            // and the country gate use, served as plain Web Mercator tiles so
-            // every existing Leaflet overlay (APM, LIDAR, historical maps,
-            // DARE/Roman, reports, offline maps) stays fully functional on top
-            // of it. The full 3D SceneView experience (Imagery/Topographic,
-            // hillshade, elevation terrain, Roman layers) remains available on
-            // the separate atlas page and in the lazy country gate; this 2D
-            // stack is the engine that hosts the analytical layers. The retired
-            // MapLibre 3D globe is gone — nothing else in the app references it.
-            // The sheet picks the sheet (window.setArcgisBasemap, below).
-            var SATELLITE_LAST_NATIVE_Z =
-                (window.SATELLITE_MAX_NATIVE_Z !== undefined) ? window.SATELLITE_MAX_NATIVE_Z : 18;
-            var SATELLITE_IMAGERY_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
-            var ARCGIS_TOPOGRAPHIC_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}';
-            var ARCGIS_TERRAIN_BASE_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Terrain_Base/MapServer/tile/{z}/{y}/{x}';
-            var ARCGIS_TERRAIN_RELIEF_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Terrain_Shaded_Relief/MapServer/tile/{z}/{y}/{x}';
-            var SATELLITE_ATTRIBUTION = 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community';
+            // ── The basemap ──
+            // The working map's base is one of the default basemaps of
+            // js/basemap-sources.js — the terrain viewer's list, in its order
+            // and with its settings (Historical Imagery, Google Hybrid, Bing
+            // Aerial, ESRI World Imagery, Google Satellite, OpenStreetMap,
+            // None) — served as plain Web Mercator tiles so every existing
+            // Leaflet overlay (APM, LIDAR, historical maps, DARE/Roman,
+            // reports, offline maps) stays fully functional on top of it. One
+            // key names it everywhere: the terrain sheet (Sources ▸ Basemaps),
+            // the Raster Basemap fold and the 3D view all read and write it
+            // through the two functions below, and it is remembered in
+            // localStorage. There is no separate base-layer switcher on the
+            // map any more.
+            var BM = window.DetectLabBasemaps;
             var ARCGIS_BASEMAP_STORAGE_KEY = 'detectlab_arcgis_basemap_v1';
 
             map.createPane('pane_satellite');
             map.getPane('pane_satellite').style.zIndex = 398;
             map.getPane('pane_satellite').style.pointerEvents = 'none';
-            var satelliteLayer = L.tileLayer(SATELLITE_IMAGERY_URL, {
-                pane: 'pane_satellite',
-                opacity: 1.0,
-                attribution: SATELLITE_ATTRIBUTION,
-                minZoom: 1,
-                maxZoom: 20,
-                maxNativeZoom: SATELLITE_LAST_NATIVE_Z
-            }).addTo(map);
-            window._satLayer = satelliteLayer;
 
-            // World Topographic and the World Terrain pair (base + shaded
-            // relief) share the satellite pane, so every data pane (OSM places
-            // 401, UAT 402, LIDAR 610, historical maps 640+…) paints above
-            // whichever ArcGIS basemap is active.
-            function _arcgisBasemapTile(url, extra) {
-                var opts = {
-                    pane: 'pane_satellite',
-                    opacity: 1.0,
-                    attribution: SATELLITE_ATTRIBUTION,
-                    minZoom: 1,
-                    maxZoom: 20,
-                    maxNativeZoom: SATELLITE_LAST_NATIVE_Z
-                };
-                if (extra) Object.keys(extra).forEach(function (k) { opts[k] = extra[k]; });
-                return L.tileLayer(url, opts);
-            }
-            var topographicLayer = _arcgisBasemapTile(ARCGIS_TOPOGRAPHIC_URL);
-            var terrainBaseLayer = _arcgisBasemapTile(ARCGIS_TERRAIN_BASE_URL, { maxNativeZoom: 9 });
-            var terrainReliefLayer = _arcgisBasemapTile(ARCGIS_TERRAIN_RELIEF_URL, { maxNativeZoom: 9 });
-
-            var ARCGIS_BASEMAPS = {
-                imagery: { layers: [satelliteLayer] },
-                topographic: { layers: [topographicLayer] },
-                terrain: { layers: [terrainBaseLayer, terrainReliefLayer] }
-            };
-            var _arcgisCurrentBasemap = 'imagery';
+            var _basemapLayer = null;
+            var _arcgisCurrentBasemap = BM ? BM.DEFAULT : 'esri';
             try {
                 var _storedBasemap = window.localStorage.getItem(ARCGIS_BASEMAP_STORAGE_KEY);
-                if (_storedBasemap && ARCGIS_BASEMAPS[_storedBasemap]) _arcgisCurrentBasemap = _storedBasemap;
+                if (!_storedBasemap) {
+                    // The sheet used to keep a copy of the choice of its own.
+                    var _legacySources = JSON.parse(window.localStorage.getItem('dl.sources.v1') || 'null');
+                    _storedBasemap = _legacySources && _legacySources.base && _legacySources.base.key;
+                }
+                // A key the list no longer has (the retired topographic and
+                // terrain sheets) opens on the default basemap instead.
+                _arcgisCurrentBasemap = BM ? BM.normalizeKey(_storedBasemap) : 'esri';
             } catch (e) {}
 
             /* The base map is chosen in the terrain sheet — Visualization ▸
              * Raster Basemap, or Sources ▸ Basemaps — and these two functions
-             * are that choice's whole interface. There is no separate
-             * base-layer switcher on the map any more. */
+             * are that choice's whole interface. */
             window.setArcgisBasemap = function (key) {
-                if (!ARCGIS_BASEMAPS[key]) return _arcgisCurrentBasemap;
-                Object.keys(ARCGIS_BASEMAPS).forEach(function (k) {
-                    ARCGIS_BASEMAPS[k].layers.forEach(function (layer) {
-                        /* One sheet failing to move must not abort the swap:
-                         * a throw mid-loop used to leave half a basemap
-                         * behind. */
-                        try {
-                            if (k === key && !map.hasLayer(layer)) layer.addTo(map);
-                            else if (k !== key && map.hasLayer(layer)) map.removeLayer(layer);
-                        } catch (e) {
-                            console.warn('[ArcGIS] basemap layer "' + k + '" could not be applied:', e);
+                key = BM ? BM.normalizeKey(key) : 'esri';
+                /* Already what the map shows? "None" has no layer to look
+                 * for, and a basemap that is not on the map (the boot call
+                 * below, or a layer that refused to load) is never "already
+                 * applied": it is created here. */
+                var applied = key === 'none' || !!(_basemapLayer && map.hasLayer(_basemapLayer));
+                if (key === _arcgisCurrentBasemap && applied) {
+                    try { window.localStorage.setItem(ARCGIS_BASEMAP_STORAGE_KEY, key); } catch (e) {}
+                    return key;
+                }
+                /* The old sheet comes off first, in a guard of its own: a
+                 * throw mid-swap used to leave half a basemap behind. */
+                try {
+                    if (_basemapLayer && map.hasLayer(_basemapLayer)) map.removeLayer(_basemapLayer);
+                } catch (e) {
+                    console.warn('[basemap] the previous basemap could not be removed:', e);
+                }
+                _basemapLayer = null;
+                window._satLayer = null;
+                if (key !== 'none' && BM) {
+                    try {
+                        var layer = BM.createLayer(key, { pane: 'pane_satellite', opacity: 1, minZoom: 1, maxZoom: 20 });
+                        if (layer) {
+                            layer.addTo(map);
+                            _basemapLayer = layer;
+                            window._satLayer = layer;
                         }
-                    });
-                });
+                    } catch (e) {
+                        console.warn('[basemap] "' + key + '" could not be applied:', e);
+                    }
+                }
                 _arcgisCurrentBasemap = key;
                 try { window.localStorage.setItem(ARCGIS_BASEMAP_STORAGE_KEY, key); } catch (e) {}
                 return key;
             };
             window.getArcgisBasemap = function () { return _arcgisCurrentBasemap; };
 
-            /* The stored choice IS the map's choice after a reload. The stack
-             * above always boots on satellite imagery, so without this apply
-             * the sheet reported a basemap the map was not showing: the user's
-             * stored "terrain" made the selector claim terrain while imagery
-             * was on, and picking "Imagery" (already the visible sheet) was a
-             * layer no-op that read as "changing the basemap does nothing". */
-            if (_arcgisCurrentBasemap && _arcgisCurrentBasemap !== 'imagery') {
-                try { window.setArcgisBasemap(_arcgisCurrentBasemap); } catch (e) {}
-            }
+            /* The stored choice IS the map's choice after a reload: without
+             * this apply the sheet reported a basemap the map was not
+             * showing, and picking the already-visible one was a layer no-op
+             * that read as "changing the basemap does nothing". */
+            window.setArcgisBasemap(_arcgisCurrentBasemap);
 
             // ── SATELIT / ISTORIC — mozaicurile Copernicus VHR (EEA discomap) ──
             // Stratul „Satelit” are patru perioade, comutate din sliderul „Istoric”:

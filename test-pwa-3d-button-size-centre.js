@@ -189,9 +189,12 @@ console.log('[Test] PWA 3D buttons: 38×38 squares, centred group while 3D is on
     /* Installed shells running the previous index still ask for the old tag. */
     assert(sw.includes("'css/map3d-terrain.css?v=20261026-lidar-whole-or-disc'"),
         'the previous skin URL stays precached for already-installed PWAs');
-    /* The viewer JS did not change, so its tag and the old one both stay. */
-    assert(html.includes('js/map3d-terrain.js?v=20261218-terrain-viewer-only'),
-        'the viewer JS keeps its own tag — this was a skin-only change');
+    /* The viewer JS has moved on since (v476, the default basemaps): the page
+     * asks for its new tag, the shell still carries the old one. */
+    assert(html.includes('js/map3d-terrain.js?v=20261219-default-basemaps'),
+        'the viewer JS carries the tag of its latest change');
+    assert(sw.includes("'js/map3d-terrain.js?v=20261218-terrain-viewer-only'"),
+        'the previous viewer URL stays precached for already-installed PWAs');
 
     const version = Number((sw.match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1] || 0);
     assert(version >= 285, 'the app-shell cache moved to v285 (found v' + version + ')');

@@ -71,7 +71,7 @@ assert(css.includes('.globe-gate.is-arcgis .globe-gate-canvas') && css.includes(
 // before either 3D renderer is removed, and keep the renderer present during
 // the fade so ArcGIS and canvas selections share the same hand-off contract.
 assert(picker.includes('function prepareFlatMapTransition(iso, bbox, frame)'), 'selection stages a flat Leaflet transition');
-assert(picker.includes("window.setArcgisBasemap('imagery')"), 'the staged map uses the same World Imagery basemap');
+assert(picker.includes("window.setArcgisBasemap('esri')"), 'the staged map uses the same World Imagery basemap');
 assert(picker.includes('duration: 0.85') && picker.includes('easeLinearity: 0.25'), 'the staged Leaflet fit is animated');
 assert(picker.includes('state.mapTransition') && picker.includes('state.mapTransition.iso === iso'), 'applySelection reuses the staged fit instead of moving twice');
 // One frame drives both surfaces: the fit zoom the 2D map opens at is handed

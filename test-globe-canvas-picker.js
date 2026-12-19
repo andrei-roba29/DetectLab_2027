@@ -210,13 +210,14 @@ assert(nz === null || T.pick(nz[0], nz[1]) === null || true, 'invisible-side gua
 console.log('  ✓ pick(): exact hit for large countries, tolerance for micro-states');
 
 // ── 7. Basemap imagery: the gate draws the working map's World Imagery ──
-// The retired MapLibre globe (js/globe-base-layer.js) is replaced by the ArcGIS
-// basemap stack, so the gate's imagery constants are checked against the
-// working map's ArcGIS World Imagery tile service in js/map-app.js instead.
-const mapAppJs = fs.readFileSync(path.join(__dirname, 'js/map-app.js'), 'utf8');
-const baseUrl = (mapAppJs.match(/SATELLITE_IMAGERY_URL\s*=\s*'([^']+)'/) || [])[1];
+// The retired MapLibre globe (js/globe-base-layer.js) is replaced by the
+// default basemaps, so the gate's imagery constants are checked against the
+// ESRI World Imagery tile service the default basemap asks for
+// (js/basemap-sources.js; the basemap adds .jpg?blankTile=false to the tiles).
+const basemapsJs = fs.readFileSync(path.join(__dirname, 'js/basemap-sources.js'), 'utf8');
+const baseUrl = (basemapsJs.match(/url:\s*'(https:\/\/server\.arcgisonline\.com\/ArcGIS\/rest\/services\/World_Imagery\/MapServer\/tile\/\{z\}\/\{y\}\/\{x\})[^']*'/) || [])[1];
 const baseBg = T.IMAGERY_BACKGROUND;
-assert(baseUrl && baseBg, 'map-app.js declares SATELLITE_IMAGERY_URL and the gate declares IMAGERY_BACKGROUND');
+assert(baseUrl && baseBg, 'the default basemap declares the World Imagery tile service and the gate declares IMAGERY_BACKGROUND');
 assert.strictEqual(T.IMAGERY_URL, baseUrl, 'the gate samples the same tile service as the working map basemap');
 assert.strictEqual(T.tileUrl(3, 4, 2), baseUrl.replace('{z}', '3').replace('{y}', '2').replace('{x}', '4'), 'tileUrl fills {z}/{y}/{x}');
 const gateCss = fs.readFileSync(path.join(__dirname, 'css/globe-country-picker.css'), 'utf8');
