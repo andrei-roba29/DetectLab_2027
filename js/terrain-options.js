@@ -2077,30 +2077,30 @@ window.buildTerrainOptions = function (rows, panels, refresh, openLayers) {
     node(
         parent,
         'p',
-        'What the Raster Basemap mode shows: a default basemap, a satellite period, a local XYZ folder, or nothing at all.|Ce afișează modul Raster Basemap: o hartă de bază implicită, o perioadă satelitară, un director XYZ local sau nimic.',
+        'What the Raster Basemap mode shows: one of the default basemaps, a local XYZ folder, or nothing at all. The dates of the historical imagery are picked in Sources ▸ Basemaps.|Ce afișează modul Raster Basemap: una dintre hărțile de bază implicite, un director XYZ local sau nimic. Datele imaginilor istorice se aleg în Surse ▸ Hărți de bază.',
         'vm-note'
     );
     select(
         'source',
         'Basemap|Hartă de bază',
-        'imagery',
+        'esri',
         {
-            imagery: 'World Imagery',
-            topographic: 'Topographic',
-            terrain: 'World Terrain',
-            2012: 'Copernicus 2012',
-            2018: 'Copernicus 2018',
-            2021: 'Copernicus 2021',
+            historical: 'Historical Imagery|Imagini istorice',
+            google: 'Google Hybrid',
+            bing: 'Bing Aerial',
+            esri: 'ESRI World Imagery',
+            googlesat: 'Google Satellite',
             osm: 'OpenStreetMap',
             local: 'Local XYZ',
             none: 'None|Fără hartă'
         },
         {
             onChange: (next) => {
-                if (['local', 'none', 'osm'].includes(next)) return;
-                const historical = ['2012', '2018', '2021'].indexOf(next);
-                window.setArcgisBasemap(historical < 0 ? next : 'imagery');
-                window.setSatPeriod?.(historical < 0 ? 3 : historical);
+                if (next === 'local') return;
+                const BM = window.DetectLabBasemaps;
+                /* One row in the sheet is three dated sources: the fold shows
+                 * the row, the sheet's pills say which source it means. */
+                window.setArcgisBasemap(next === 'historical' ? (BM ? BM.lastHistorical() : 'wayback') : next);
             }
         }
     );

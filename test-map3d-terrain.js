@@ -81,10 +81,10 @@ const skin = read('css/map3d-terrain.css');
 
 const TAG = '20261215-live-lighting';           /* MapLibre itself (6.22.0)             */
 const TAG_3D = '20261216-bitmap-tiles';       /* mirror (canvas tiles)          */
-const TAG_VIEWER = '20261218-terrain-viewer-only'; /* viewer (js)           */
+const TAG_VIEWER = '20261219-default-basemaps'; /* viewer (js)           */
 const TAG_CSS = '20261218-terrain-viewer-only';  /* viewer skin (css)              */
 const TAG_FOCUS = '20261118-all-lidar-sublayers'; /* LiDAR focus (3D, one disc)   */
-const TAG_REGISTRY = '20261218-terrain-viewer-only'; /* shared registry (Mapterhorn DEM + live lighting) */
+const TAG_REGISTRY = '20261219-default-basemaps'; /* shared registry (Mapterhorn DEM + live lighting) */
 
 // ══════════════════════════════════════════════════════════════
 // 1. Static wiring — the viewer must be reachable in the app

@@ -112,11 +112,15 @@ console.log('[2] Period switching (setSatPeriod)');
         /SAT_PERIOD_ORDER\s*=\s*\[\s*'2012',\s*'2018',\s*'2021',\s*'prezent'\s*\]/.test(mapApp));
     check('the last stop index is derived from the order, not hard-coded',
         /SAT_PERIOD_LAST_INDEX\s*=\s*SAT_PERIOD_ORDER\.length - 1/.test(mapApp));
-    check('the Esri imagery raster remains the standard base across historical periods',
-        /var SATELLITE_IMAGERY_URL\s*=\s*'https:\/\/server\.arcgisonline\.com\/ArcGIS\/rest\/services\/World_Imagery\/MapServer\/tile/.test(mapApp) &&
-        /var satelliteLayer\s*=\s*L\.tileLayer\(SATELLITE_IMAGERY_URL/.test(mapApp) &&
-        /\}\)\.addTo\(map\);\s*\n\s*window\._satLayer = satelliteLayer/.test(mapApp) &&
-        !/map\.removeLayer\(satelliteLayer\)/.test(mapApp));
+    /* v476: the base is the default basemap layer (pane_satellite), and the
+     * period switch only ever adds or removes a historical mosaic. */
+    const satPeriodFn = mapApp.slice(mapApp.indexOf('window.setSatPeriod = function'),
+        mapApp.indexOf('window.setSatPeriod = function') + 1500);
+    check('the default basemap stays the standard base across historical periods',
+        /BM\.createLayer\(key, \{ pane: 'pane_satellite'/.test(mapApp) &&
+        /window\._satLayer = layer;/.test(mapApp) &&
+        /map\.removeLayer\(layer\)/.test(satPeriodFn) &&
+        !/satelliteLayer|_basemapLayer|_satLayer/.test(satPeriodFn));
     check('historical WMS imagery is still added/removed as an overlay',
         /if \(p === period\)[\s\S]*?layer\.addTo\(map\)[\s\S]*?map\.removeLayer\(layer\)/.test(mapApp));
     check('opacity applies to every historical mosaic, not one hard-coded year',

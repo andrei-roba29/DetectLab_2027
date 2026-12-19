@@ -96,7 +96,7 @@ for (const action of ['reset', 'north', 'flat']) {
 }
 assert(!/\.m3d-lidar\b/.test(ensureBar) && !/\.m3d-lidar\b/.test(skin),
     'the duplicate .m3d-lidar box in #map3d-bar is removed from both desktop and PWA');
-const SLIDER_TAGS = { 'js/map3d-terrain.js': '20261218-terrain-viewer-only', 'css/map3d-terrain.css': '20261218-terrain-viewer-only' };
+const SLIDER_TAGS = { 'js/map3d-terrain.js': '20261219-default-basemaps', 'css/map3d-terrain.css': '20261218-terrain-viewer-only' };
 for (const file of ['js/map3d-terrain.js', 'css/map3d-terrain.css']) {
     const url = file + '?v=' + SLIDER_TAGS[file];
     assert(html.includes(url) && sw.includes("'" + url + "'"), 'updated asset cache wiring: ' + file);

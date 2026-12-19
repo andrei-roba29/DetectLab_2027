@@ -217,7 +217,6 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
         if (!map) return;
         const { settings, groups, files } = options;
         const local = key === 'base' && settings.base.source === 'local';
-        const osm = key === 'base' && settings.base.source === 'osm';
 
         const sub = groups[key];
         const active = sub.length
@@ -282,14 +281,14 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
             backgroundChanged = true;
             return;
         }
-        if (rebuild || !row.box.checked || (key === 'base' && !local && !osm)) {
+        if (rebuild || !row.box.checked || (key === 'base' && !local)) {
             row.extra?.forEach((layer) => layer.remove());
             row.extra = [];
             row.layer?.remove();
             row.layer = null;
             report(key, false);
         }
-        if (!row.box.checked || (key === 'base' && !local && !osm) || !active.length) return;
+        if (!row.box.checked || (key === 'base' && !local) || !active.length) return;
         if (
             (local || (active.includes('difference') && settings.difference.source === 'local')) &&
             !files[key]?.size
@@ -314,8 +313,7 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
             const created = [];
             const create = (mode, keys, pass) =>
                 window.createTerrainOverlay(map, mode, snapshot, keys, row.name, files[key], pass);
-            if (osm) created.push(osmLayer(map));
-            else if (key === 'analysis' || key === 'relief') {
+            if (key === 'analysis' || key === 'relief') {
                 // Apply master opacity to each effect, not a flattened bitmap.
                 // Independent slots also let LRM sit between TPI and roughness.
                 for (const effect of active) {
@@ -353,27 +351,13 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
             report(key, true);
         }
     }
-    function osmLayer(map) {
-        // The existing catalogue uses global OSM XYZ tiles, not a new service.
-        const def = window.DANISH_LAYERS_CONFIG.byId('osm');
-        const pane = 'dl-viz-osm';
-        const host = map.getPane(pane) || map.createPane(pane);
-        host.style.zIndex = 399;
-        host.style.pointerEvents = 'none';
-        return L.tileLayer(def.url, {
-            pane,
-            attribution: def.attribution,
-            maxNativeZoom: def.maxNativeZoom,
-            maxZoom: 20,
-            updateWhenIdle: true,
-            keepBuffer: 1,
-            name: 'OpenStreetMap'
-        });
-    }
     function baseOpacity() {
         const source = options.settings.base.source;
         if (source === 'local' && !options.files.base?.size) return opacity(rows.base);
-        return ['none', 'local', 'osm'].includes(source) ? 0 : opacity(rows.base);
+        /* None has no layer to fade, and a local XYZ folder replaces the
+         * default basemap while it is on. Every other source — OpenStreetMap
+         * included, now a default basemap like the rest — fades in its pane. */
+        return ['none', 'local'].includes(source) ? 0 : opacity(rows.base);
     }
     function updateRow(row) {
         if (!row.range) return;
@@ -629,12 +613,17 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
             if (rows.lighting.box.checked) commit('lighting', true);
         }
         if (!backgroundChanged) rows.background.box.checked = !!(gl && gl.getSky?.());
+        /* The fold shows the basemap the map is on (the sheet's rows, the
+         * 2D layers and the 3D view all read the same key). "Historical
+         * Imagery" is one option here for the three dated sources. */
         const base = options.settings.base;
-        if (!['local', 'none', 'osm'].includes(base.source)) {
-            base.source =
-                window._satPeriod && window._satPeriod !== 'prezent'
-                    ? window._satPeriod
-                    : window.getArcgisBasemap?.() || 'imagery';
+        /* "None" is left alone: it is the user's choice, and the Sources sheet
+         * sets it for as long as a raster basemap of your own is on (the
+         * default basemap is hidden under it, not replaced). */
+        if (base.source !== 'local' && base.source !== 'none') {
+            const BM = window.DetectLabBasemaps;
+            const key = window.getArcgisBasemap?.() || (BM ? BM.DEFAULT : 'esri');
+            base.source = BM ? BM.foldValue(key) : key;
         }
         updateRow(rows.shade);
         options.update();

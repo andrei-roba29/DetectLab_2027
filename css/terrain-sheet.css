@@ -401,6 +401,13 @@ terrainSheet .vm-preview { height: 10px; border-radius: 4px; margin: 6px 0 8px; 
 #terrainSheet .ts-src-filter { width: 100%; min-height: 36px; padding: 6px 8px; font: inherit; color: #181818; background: white; border: 1px solid #ddd; border-radius: 6px; }
 #terrainSheet .ts-src-select { max-width: 100%; min-height: 32px; padding: 4px 6px; font: inherit; font-size: 13px; color: #181818; background: white; border: 1px solid #ddd; border-radius: 6px; }
 #terrainSheet .ts-src-opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 0 0 6px 27px; }
+/* The capture date at the map centre, next to the row's name (Bing, Esri). */
+#terrainSheet .ts-src-row small.ts-src-capture { display: inline; margin-left: 6px; font-size: 10px; font-weight: 400; color: #606060; font-variant-numeric: tabular-nums; }
+/* Under the Historical Imagery row: its sources, then the date of the one in use. */
+#terrainSheet .ts-src-hist { display: grid; gap: 6px; padding: 2px 0 8px 27px; }
+#terrainSheet .ts-src-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+#terrainSheet .ts-src-date { min-width: 0; min-height: 32px; padding: 4px 6px; font: inherit; font-size: 13px; color: #181818; background: white; border: 1px solid #ddd; border-radius: 6px; }
+#terrainSheet .ts-src-hist .ts-src-note { margin: 0; }
 #terrainSheet .ts-src-inline { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; min-height: 36px; font-size: 13px; }
 #terrainSheet .ts-src-inline > span { flex: none; }
 #terrainSheet .ts-src-inline input[type=range] { flex: 1; min-width: 0; }

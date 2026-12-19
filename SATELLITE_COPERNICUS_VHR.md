@@ -17,7 +17,7 @@ Sliderul are acum **patru** poziții: `2012 · 2018 · 2021 · 2025`.
 | **2012** | `https://copernicus.discomap.eea.europa.eu/arcgis/services/GioLand/VeryHighResolution2012/MapServer/WMSServer` | `Image` | 2,5 m |
 | **2018** | `https://image.discomap.eea.europa.eu/arcgis/services/GioLand/VHR_2018_WM/ImageServer/WMSServer` | `VHR_2018_WM` | 2,5 m |
 | **2021** | `https://image.discomap.eea.europa.eu/arcgis/services/GioLand/VHR_2021_LAEA/ImageServer/WMSServer` | `VHR_2021_LAEA` | 2 m |
-| **2025** | Esri World Imagery (`window._satLayer`, neschimbat) | — | variabil |
+| **2025** | Harta de bază curentă — implicit ESRI World Imagery (`window._satLayer`, neschimbat) | — | variabil |
 
 Numele de strat nu sunt evidente și au fost citite din `GetCapabilities`:
 

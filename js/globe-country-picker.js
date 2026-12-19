@@ -369,12 +369,12 @@
         if (!map || !window.L || !Array.isArray(bbox) || bbox.length !== 4) return false;
         try {
             rememberBaseZoom(map);
-            // The globe and the flat working map share World Imagery. If the
-            // basemap switcher has been restored from an older session, return
-            // to imagery for the hand-off; the user can switch to topographic
-            // or terrain again once the country view is visible.
+            // The globe and the flat working map share World Imagery. If
+            // another basemap was left on from an earlier session, return to
+            // ESRI World Imagery for the hand-off; the user can switch again
+            // once the country view is visible.
             if (typeof window.setArcgisBasemap === 'function') {
-                try { window.setArcgisBasemap('imagery'); } catch (e) {}
+                try { window.setArcgisBasemap('esri'); } catch (e) {}
             }
             if (typeof map.stop === 'function') map.stop();
             // Country fits/globe hand-offs are north-up. Do not carry a

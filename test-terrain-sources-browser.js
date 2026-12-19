@@ -13,9 +13,9 @@ const zlib = require('zlib');
 
 const root = __dirname;
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
-for (const asset of ['js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=2',
+for (const asset of ['js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=3',
     'js/terrain-kernels.js?v=5', 'js/vendor/tz-lookup.js?v=1', 'js/terrain-ramps-library.js?v=1', 'js/terrain-ramps.js?v=1',
-    'js/terrain-options.js?v=7', 'js/terrain-tiles.js?v=9', 'js/visualization-modes.js?v=11', 'js/terrain-sheet.js?v=8', 'css/terrain-sheet.css?v=6']) {
+    'js/terrain-options.js?v=8', 'js/terrain-tiles.js?v=9', 'js/visualization-modes.js?v=12', 'js/terrain-sheet.js?v=8', 'css/terrain-sheet.css?v=7']) {
     assert(read('index.html').includes(asset) && read('sw.js').includes(asset), 'missing asset ' + asset);
 }
 assert(Number((read('sw.js').match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1]) >= 471, 'the service worker cache name');
@@ -199,7 +199,7 @@ const server = http.createServer((request, response) => {
     const send = (body, type, extra) => { response.writeHead(200, Object.assign({ 'content-type': type, 'access-control-allow-origin': '*' }, extra || {})); response.end(body); };
     const file = (name) => { try { return fs.readFileSync(path.join(root, name)); } catch (e) { return null; } };
     if (url.pathname === '/test.html') {
-        const scripts = ['leaflet', 'map3d-mirror', 'finland-tm35', 'danish-layers.config', 'vendor/lerc-3.min', 'terrain-global', 'terrain-reference', 'terrain-kernels', 'vendor/tz-lookup', 'terrain-ramps-library', 'terrain-ramps', 'terrain-options', 'terrain-tiles', 'visualization-modes',
+        const scripts = ['leaflet', 'map3d-mirror', 'finland-tm35', 'danish-layers.config', 'vendor/lerc-3.min', 'terrain-global', 'terrain-reference', 'terrain-kernels', 'vendor/tz-lookup', 'terrain-ramps-library', 'terrain-ramps', 'basemap-ge-historical', 'basemap-sources', 'terrain-options', 'terrain-tiles', 'visualization-modes',
             'terrain-sources-library', 'terrain-sources', 'terrain-export', 'terrain-export-ui', 'terrain-sources-ui', 'terrain-sheet'];
         return send(`<!doctype html><meta charset="utf-8"><style>${read('css/leaflet.css')}\n${read('css/styles.css')}\n${read('css/terrain-sheet.css')}
             body{margin:0}.map-frame{height:100vh;position:relative}</style><body class="is-pwa">
@@ -315,19 +315,41 @@ const server = http.createServer((request, response) => {
         check(await ev(() => { const names = Array.from(__t.fold(0).querySelectorAll('.ts-src-name')).map((n) => n.textContent); return names.length === 6 && !names.includes('Local DEM') && document.querySelector('#vm-shade [data-param=source]').value !== 'custom:' + 'x'; }), 'edit mode removes a source of your own', await ev(() => Array.from(__t.fold(0).querySelectorAll('.ts-src-name')).map((n) => n.textContent).join(' | ')));
 
         section('Basemaps and Overlays');
-        await ev(() => __t.click('.ts-src-row input[type=radio]', 'World Topographic'));
-        check(await ev(() => __calls.includes('base:topographic') && __base === 'topographic'), 'a default basemap goes through the map\'s own setter');
-        await ev(() => { const s = document.querySelector('.ts-sources .ts-src-select'); s.value = '2012'; s.dispatchEvent(new Event('change', { bubbles: true })); });
-        check(await ev(() => __calls.includes('period:0') && window._satPeriod === '2012' && __base === 'imagery'), 'the satellite period is the map\'s own period');
+        // The rows are the terrain viewer's own (js/basemap-sources.js), in its order.
+        check(await ev(() => Array.from(__t.fold(1).querySelector('.ts-src-list').querySelectorAll('.ts-src-row .ts-src-name')).map((n) => n.firstChild.textContent).join('|'))
+            === 'Historical Imagery|Google Hybrid|Bing Aerial|ESRI World Imagery|Google Satellite|OpenStreetMap (OpenFreeMap Liberty)|None',
+            'the seven default basemaps, in the viewer\'s order');
+        await ev(() => __t.click('.ts-src-row input[type=radio]', 'Bing Aerial'));
+        check(await ev(() => __calls.includes('base:bing') && __base === 'bing' && document.querySelector('#vm-base [data-param=source]').value === 'bing'
+            && __t.text('.ts-src-row input[type=radio]', 'Bing Aerial').checked),
+            'a default basemap goes through the map\'s own setter, and the fold follows');
+        await ev(() => __t.click('.ts-src-row input[type=radio]', 'Historical Imagery'));
+        check(await ev(() => __base === 'wayback' && document.querySelector('#vm-base [data-param=source]').value === 'historical'
+            && Array.from(document.querySelectorAll('.ts-src-hist .ts-src-pills .ts-src-btn')).map((b) => b.textContent).join('|') === 'Wayback|HLS|GE Historical'
+            && !!document.querySelector('.ts-src-hist input[type=date]') && !!document.querySelector('.ts-src-hist select')
+            && !!document.querySelector('.ts-src-hist select option')),
+            'Historical Imagery is the dated source picked last, with its three sources and a date');
+        await ev(() => { Array.from(document.querySelectorAll('.ts-src-hist .ts-src-pills .ts-src-btn')).find((b) => b.textContent === 'HLS').click(); });
+        check(await ev(() => __base === 'hls' && __calls.includes('base:hls') && document.querySelector('#vm-base [data-param=source]').value === 'historical'
+            && Array.from(document.querySelectorAll('.ts-src-hist .ts-src-pills .ts-src-btn')).map((b) => b.getAttribute('aria-pressed')).join('') === 'falsetruefalse'),
+            'another dated source can be picked under the same row');
+        await ev(() => { const d = document.querySelector('.ts-src-hist input[type=date]'); d.value = '2021-06-15'; d.dispatchEvent(new Event('change', { bubbles: true })); });
+        check(await ev(() => window.DetectLabBasemaps.getDate('hls') === '2021-06-15' && document.querySelector('.ts-src-hist select').value === '2021-06-15'),
+            'a date typed in is kept for that source');
+        await ev(() => { Array.from(document.querySelectorAll('.ts-src-hist .ts-src-btn')).find((b) => b.textContent === 'Newest').click(); });
+        check(await ev(() => window.DetectLabBasemaps.getDate('hls') === '' && document.querySelector('.ts-src-hist input[type=date]').value === ''),
+            'and "Newest" clears it');
         await ev(() => { const r = document.querySelectorAll('.ts-sources .ts-src-inline input[type=range]')[0]; r.value = 40; r.dispatchEvent(new Event('input', { bubbles: true })); r.dispatchEvent(new Event('change', { bubbles: true })); });
         check(await ev(() => document.querySelector('.vm-mode[data-mode=base] input[type=range]').value === '40'), 'the basemap opacity drives the Visualization fold\'s slider');
-        await ev(() => { const s = document.querySelector('.ts-sources .ts-src-select'); s.value = 'prezent'; s.dispatchEvent(new Event('change', { bubbles: true })); });
-        check(await ev(() => __calls.includes('period:3') && window._satPeriod === 'prezent' && !__calls.includes('base:') && __base === 'imagery'), 'Present goes back to the current ArcGIS basemap');
-        await ev(() => __t.click('.ts-src-row input[type=radio]', 'OpenStreetMap'));
-        check(await ev(() => document.querySelector('#vm-base [data-param=source]').value === 'osm' && !__calls.includes('base:osm') && __base === 'imagery' && __t.text('.ts-src-row input[type=radio]', 'OpenStreetMap').checked), 'OpenStreetMap is the fold\'s own basemap, not an ArcGIS one');
-        check(await ev(() => { let layer = null; _dlMap.eachLayer((l) => { if (l.options && l.options.pane === 'dl-viz-osm') layer = l; }); return !!layer && /^https:\/\/tile\.openstreetmap\.org\//.test(layer._url) && layer.options.maxNativeZoom === 19 && _dlMap.getPane('dl-viz-osm').style.zIndex === '399' && document.querySelector('.vm-mode[data-mode=base] input').checked; }),
-            'and it is drawn from the catalogue\'s own OSM tiles, under the overlays', await ev(() => { let n = 0; _dlMap.eachLayer((l) => { if (l.options && l.options.pane === 'dl-viz-osm') n++; }); return n + ' layer(s), base row checked: ' + document.querySelector('.vm-mode[data-mode=base] input').checked; }));
-        await ev(() => __t.click('.ts-src-row input[type=radio]', 'World Imagery'));
+        await ev(() => __t.click('.ts-src-row input[type=radio]', 'None'));
+        check(await ev(() => __base === 'none' && document.querySelector('#vm-base [data-param=source]').value === 'none'
+            && !document.querySelector('.ts-src-hist')),
+            'None is a basemap like any other, and shows no dated sources');
+        await ev(() => __t.click('.ts-src-row input[type=radio]', 'ESRI World Imagery'));
+        await ev(() => { const row = __t.text('.ts-src-row input[type=radio]', 'ESRI World Imagery').closest('.ts-src-row'); __t.text('.ts-src-iconbtn', 'Source info', row).click(); });
+        check(await ev(() => { const m = document.querySelector('.ts-src-modal'); return !m.hidden && /ESRI World Imagery/.test(m.querySelector('.ts-src-modal-title').textContent) && /Esri/.test(m.querySelector('.ts-src-modal-body').textContent); }),
+            'the rows with a source record open it');
+        await ev(() => __t.click('.ts-src-iconbtn', 'Close'));
         await ev(() => __t.click('.ts-src-btn', 'Add Overlay', __t.fold(1)));
         await ev((origin) => { const f = document.querySelector('.ts-src-form').querySelectorAll('input, select, textarea'); f[0].value = 'Test overlay'; f[2].value = origin + '/tiles/{z}/{x}/{y}.png'; f[9].value = '25,44,26,45'; document.querySelector('.ts-src-form').requestSubmit(); }, base);
         check(await modalHidden(), 'an overlay of your own is saved');
@@ -342,7 +364,7 @@ const server = http.createServer((request, response) => {
         await ev((origin) => { const f = document.querySelector('.ts-src-form').querySelectorAll('input, select, textarea'); f[0].value = 'My base'; f[2].value = origin + '/tiles/{z}/{x}/{y}.png'; document.querySelector('.ts-src-form').requestSubmit(); }, base);
         check(await modalHidden() && await ev(() => document.querySelector('#vm-base [data-param=source]').value === 'none' && !document.querySelector('.ts-sources input[name="ts-src-base"]:checked')), 'a basemap of your own replaces the default one');
         await ev(() => { const box = __t.text('.ts-src-row input[type=checkbox]', 'My base'); box.click(); });
-        check(await ev(() => document.querySelector('#vm-base [data-param=source]').value === 'imagery' && __base === 'imagery'), 'and gives it back when it is switched off');
+        check(await ev(() => document.querySelector('#vm-base [data-param=source]').value === 'esri' && __base === 'esri'), 'and gives it back when it is switched off');
 
         section('Sources Coverage');
         // The terrain test flew to New Zealand with its last source: back to the test area.
@@ -427,7 +449,7 @@ const server = http.createServer((request, response) => {
         const infoText = await ev(() => document.querySelector('.ts-src-infos').textContent);
         check(/World Imagery/.test(infoText) && /AWS Terrain/.test(infoText) && /Licence/.test(infoText) && /Dataset page/.test(infoText), 'the active basemap and the active terrain are described');
         check(/Tile URL/.test(infoText) && /GDAL command for the view/.test(infoText), 'with their tile addresses and GDAL commands');
-        check(await ev(() => { const names = Array.from(document.querySelectorAll('.ts-src-infos > .ts-src-info > .ts-src-info-head > strong')).map((n) => n.textContent); return names.join('|') === 'World Imagery|Test overlay|Town plan|AWS Terrain - Terrarium Mapzen'; }), 'the basemap first, the overlays next, the terrain last', await ev(() => Array.from(document.querySelectorAll('.ts-src-infos > .ts-src-info > .ts-src-info-head > strong')).map((n) => n.textContent).join('|')));
+        check(await ev(() => { const names = Array.from(document.querySelectorAll('.ts-src-infos > .ts-src-info > .ts-src-info-head > strong')).map((n) => n.textContent); return names.join('|') === 'ESRI World Imagery|Test overlay|Town plan|AWS Terrain - Terrarium Mapzen'; }), 'the basemap first, the overlays next, the terrain last', await ev(() => Array.from(document.querySelectorAll('.ts-src-infos > .ts-src-info > .ts-src-info-head > strong')).map((n) => n.textContent).join('|')));
         await ev(() => __t.click('.ts-src-btn', 'Show data provenance at map center'));
         check(await until(() => /SRTM/.test(document.querySelector('.ts-src-prov').textContent) && /USGS 3DEP/.test(document.querySelector('.ts-src-prov').textContent)), 'data provenance at the map centre names the datasets');
 
@@ -444,7 +466,7 @@ const server = http.createServer((request, response) => {
         }));
         const picksBefore = await ev(() => JSON.parse(localStorage.getItem('dl.sources.v1')).coverage.picks.slice().sort().join());
         check(kept.terrain === left.terrain, 'the elevation source is the one left', kept.terrain + ' vs ' + left.terrain);
-        check(kept.rows === left.rows && kept.rows === 6 + 4 + 3, 'the terrain sources, the basemaps and the overlays are still there (' + kept.rows + ')', JSON.stringify(kept));
+        check(kept.rows === left.rows && kept.rows === 6 + 7 + 3, 'the terrain sources, the basemaps and the overlays are still there (' + kept.rows + ')', JSON.stringify(kept));
         check(kept.rasters === 'Test overlay|Town plan', 'the visible rasters are back on the map: ' + kept.rasters);
         check(kept.master && kept.picks === picksBefore && kept.picks.includes('reg:uat.test'), 'the coverage selection is kept', kept.picks + ' vs ' + picksBefore);
         await page.goto(base + '/test.html?coverage=reg%3Ahist.sheet-1855');

@@ -129,6 +129,17 @@ through the mirror (`window.setArcgisBasemap` / `window.getArcgisBasemap` in
 `js/map-app.js` are the only state). `computeDeckOrder()` stacks
 `m3d-background` ▸ base map ▸ every 2D layer in its pane order.
 
+Since v476 the base map is one of the terrain viewer's default basemaps
+(`js/basemap-sources.js`: Historical Imagery, Google Hybrid, Bing Aerial, ESRI
+World Imagery, Google Satellite, OpenStreetMap / OpenFreeMap Liberty, None).
+The mirror carries the very layer the 2D map shows — a dated Wayback release,
+a Google Earth capture, a Bing quadkey, a canvas tile — and the registry draws
+no basemap of its own while that stack is there; `base.imagery` is only the
+fallback for a page without it. "None" stays none. OpenStreetMap is a vector
+style the mirror does not carry: 3D installs its sources and layers
+(`ofm-liberty-*`), glyphs and sprite itself, under the deck's layers, and takes
+them off again when another basemap is chosen.
+
 ### Uploading the DEM
 
 | Provider | Tiles | Encoding | Key |
@@ -223,10 +234,7 @@ registry (`diagnostics()` + `proxyReport()`), so it cannot drift from the code.
 
 | Layer id | Title | Group | Kind | CRS requested | Format / version | Zoom | Host | CORS | 3D mode | 3D status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `base.imagery` | Satellite imagery (Esri World Imagery) | base | xyz | EPSG:3857 | xyz tiles | 1–20 | `server.arcgisonline.com` | yes | direct | works directly |
-| `base.topographic` | Topographic (Esri World Topo) | base | xyz | EPSG:3857 | xyz tiles | 1–20 | `server.arcgisonline.com` | yes | direct | works directly |
-| `base.terrain-base` | Terrain base (Esri World Terrain Base) | base | xyz | EPSG:3857 | xyz tiles | 1–20 | `server.arcgisonline.com` | yes | direct | works directly |
-| `base.terrain-relief` | Shaded relief (Esri World Shaded Relief) | base | xyz | EPSG:3857 | xyz tiles | 1–20 | `server.arcgisonline.com` | yes | direct | works directly |
+| `base.imagery` | Satellite imagery (Esri World Imagery) — fallback for a page with no basemap stack of its own | base | xyz | EPSG:3857 | xyz tiles | 1–20 | `server.arcgisonline.com` | yes | direct | works directly |
 | `sat.vhr-2012` | Satellite 2012 (Copernicus VHR) | sat-hist | wms | EPSG:3857 | image/jpeg 1.1.1 opaque | 1–20 | `copernicus.discomap.eea.europa.eu` | no | proxied | works via proxy |
 | `sat.vhr-2018` | Satellite 2018 (Copernicus VHR) | sat-hist | wms | EPSG:3857 | image/jpeg 1.1.1 opaque | 1–20 | `image.discomap.eea.europa.eu` | no | proxied | works via proxy |
 | `sat.vhr-2021` | Satellite 2021 (Copernicus VHR) | sat-hist | wms | EPSG:3857 | image/jpeg 1.1.1 opaque | 1–20 | `image.discomap.eea.europa.eu` | no | proxied | works via proxy |

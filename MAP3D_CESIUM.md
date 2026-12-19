@@ -4,6 +4,10 @@ Date: 2026-10-24 · Files: `js/layer-registry.js`, `js/map3d-terrain.js`,
 `css/map3d-terrain.css`, `index.html` (unchanged tags), `sw.js` (unchanged)
 Test: `node test-map3d-cesium.js`
 
+Superseded: the Cesium engine and the 3D basemap picker are gone. The deck
+follows the 2D basemap through the mirror (v476 — see `MAP_3D_TERRAIN.md`);
+what follows is the history of that engine.
+
 ## The ask
 
 > also add this basemap alternative named "Cesium" for 3D mode:
