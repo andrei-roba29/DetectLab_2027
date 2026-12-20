@@ -4589,24 +4589,26 @@
             present
         );
 
-        /* The live lighting layers (js/map3d-live-lighting.js) take the slot
-         * the 2D lighting overlays have there: above everything the terrain
-         * tools draw (pane z ≤ 400), below historical sheets, markers and
-         * labels. They are added once, so from then on this is a fixed part
-         * of the wanted order. */
-        if (liveLighting) {
-            var lighting = liveLighting.ids().filter(function (id) { return !!map.getLayer(id); });
-            if (lighting.length) {
-                var slot = order.length;
-                for (var e = 0; e < entries.length; e += 1) {
-                    if (entries[e].z > 400) {
-                        var first = (entries[e].layerIds || [entries[e].id])[0];
-                        var found = order.indexOf(first);
-                        if (found >= 0) { slot = found; break; }
-                    }
+        /* The terrain layers MapLibre draws itself (js/terrain-gl.js: the
+         * native hillshade and colour relief, the raster layers over the
+         * tiles the kernels draw) and the live lighting layers
+         * (js/map3d-live-lighting.js) take the slot the 2D terrain panes have
+         * there: above everything the terrain tools draw (pane z ≤ 400),
+         * below historical sheets, markers and labels. They are added once, so
+         * from then on this is a fixed part of the wanted order. */
+        var native = root.DLTerrainGL && typeof root.DLTerrainGL.deckIds === 'function' ? root.DLTerrainGL.deckIds(map) : null;
+        var lighting = liveLighting ? liveLighting.ids().filter(function (id) { return !!map.getLayer(id); }) : [];
+        var terrain = (native ? native.below : []).concat(lighting, native ? native.above : []);
+        if (terrain.length) {
+            var slot = order.length;
+            for (var e = 0; e < entries.length; e += 1) {
+                if (entries[e].z > 400) {
+                    var first = (entries[e].layerIds || [entries[e].id])[0];
+                    var found = order.indexOf(first);
+                    if (found >= 0) { slot = found; break; }
                 }
-                order.splice.apply(order, [slot, 0].concat(lighting));
             }
+            order.splice.apply(order, [slot, 0].concat(terrain));
         }
 
         state.deckMoves = restack(order);

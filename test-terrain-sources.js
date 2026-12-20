@@ -40,6 +40,7 @@ const sandbox = {
     document: {
         createElement: () => ({
             getContext: () => ({
+                clearRect() {},
                 drawImage() {},
                 getImageData(x, y, n) {
                     const data = new Uint8ClampedArray(n * n * 4);

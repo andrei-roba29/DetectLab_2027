@@ -1,0 +1,776 @@
+/* Iconem's terrain-viewer draws its terrain layers with MapLibre itself: a
+ * native `hillshade` and a native `color-relief` over a `raster-dem` source,
+ * plain `raster` layers over tiles its own kernels compute, and live GL layers
+ * for matcap / phong / shadows. DetectLab drew the same modes twice — CPU
+ * canvas tiles in Leaflet panes (2D) and those tiles mirrored into the 3D deck
+ * — which is why hillshade made zooming slower, why hillshade + relief drifted
+ * apart while zooming, and why the lighting effects did the same.
+ *
+ * This file draws them once, the viewer's way:
+ *
+ *   2D   a hidden, non-interactive MapLibre map (the host) glued to the
+ *        Leaflet map: same centre, zoom (Leaflet zoom − 1 with 256 px tiles)
+ *        and size, redrawn in the frame that moves it. It stays north-up:
+ *        its pane is a child of Leaflet's map pane, which js/map-rotate.js
+ *        turns with CSS, so the light stays anchored to the map exactly as on
+ *        a rotated viewer map.
+ *   3D   the same layer definitions on the terrain map itself, in the deck's
+ *        z ≤ 400 slot, instead of the mirrored canvas tiles.
+ *
+ * The paint rules are the viewer's own (lib/layer-paints.ts, lib/color-ramps.ts
+ * — MIT, see js/vendor/terrain-viewer-LICENSE.txt). js/terrain-tiles.js keeps
+ * its Leaflet overlays as the fallback for a browser without WebGL, and for
+ * the tests that run without MapLibre. */
+(function (root) {
+    'use strict';
+    const T = root.DLTerrainTiles || null;
+    const DEM_ID = 'dl-gl-dem';
+    // The live lighting layers of js/map3d-live-lighting.js, by the slot they
+    // take in the stack (its ids are fixed; the layers are added on top).
+    const LIVE_IDS = { matcap: 'm3d-live-matcap', lighting: 'm3d-live-phong', materials: 'm3d-live-shadow' };
+    // Bottom → top: Terrain Viewer's LayerOrderSlots, with building shadows as
+    // their own slot above the terrain shadows.
+    const ORDER = T ? T.order.concat(['buildings']) : [];
+    const DEM_HOLE_M = -10000;
+    const clamp01 = (v) => Math.max(0, Math.min(1, v));
+    const num = (v, fallback) => (Number.isFinite(Number(v)) ? Number(v) : fallback);
+    const hexToRgb = (hex) => {
+        const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(String(hex));
+        return m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : [0, 0, 0];
+    };
+
+    // ── paint: the viewer's rules, over DetectLab's settings ────────────────
+    /** computeHillshadePaint (lib/layer-paints.ts). `shade` is DetectLab's
+     *  Hillshade settings (method combined | standard | aspect | duotone |
+     *  igor | basic); `opacity` is the row's 0..1. As in the viewer the
+     *  opacity is the alpha of the shadow / highlight colours, so the two
+     *  multi-directional presets (which carry their own colours) ignore it. */
+    function hillshadePaint(shade, opacity) {
+        const s = shade || {};
+        const method = s.method || 'combined';
+        const paint = {};
+        if (method === 'aspect' || method === 'duotone') {
+            paint['hillshade-method'] = 'multidirectional';
+            if (method === 'aspect') {
+                // multidr-colors
+                paint['hillshade-highlight-color'] = ['#FF4000', '#FFFF00', '#40ff00', '#00FF80'];
+                paint['hillshade-shadow-color'] = ['#00bfff', '#0000ff', '#bf00ff', '#FF0080'];
+                paint['hillshade-illumination-direction'] = [270, 315, 0, 45];
+                paint['hillshade-illumination-altitude'] = [30, 30, 30, 30];
+            } else {
+                // duotone-nw-ne
+                paint['hillshade-highlight-color'] = ['#FFFFFF', '#4A90D9'];
+                paint['hillshade-shadow-color'] = ['#000000', '#B8692E'];
+                paint['hillshade-illumination-direction'] = [315, 45];
+                paint['hillshade-illumination-altitude'] = [35, 35];
+            }
+        } else {
+            const alpha = clamp01(num(opacity, 1));
+            const shadow = hexToRgb(s.shadow || '#000000');
+            const highlight = hexToRgb(s.highlight || '#ffffff');
+            paint['hillshade-illumination-direction'] = num(s.azimuth, 315);
+            paint['hillshade-shadow-color'] = `rgba(${shadow[0]}, ${shadow[1]}, ${shadow[2]}, ${alpha})`;
+            paint['hillshade-highlight-color'] = `rgba(${highlight[0]}, ${highlight[1]}, ${highlight[2]}, ${alpha})`;
+            if (method === 'combined' || method === 'basic') {
+                const altitude = num(s.altitude, 45);
+                // "Fix something that looks like a bug on mapillary side"
+                paint['hillshade-illumination-altitude'] = method === 'basic' ? 90 - (90 - altitude) / 6.28 : altitude;
+            }
+            paint['hillshade-exaggeration'] = num(s.exaggeration, 1);
+            if (method === 'standard') paint['hillshade-accent-color'] = s.accent || '#808080';
+            else paint['hillshade-method'] = method;
+        }
+        paint['hillshade-illumination-anchor'] = 'map';
+        return paint;
+    }
+
+    const css = (color) => {
+        const m = /^#([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})?$/i.exec(String(color));
+        if (!m) return String(color);
+        const r = parseInt(m[1], 16),
+            g = parseInt(m[2], 16),
+            b = parseInt(m[3], 16);
+        return m[4] ? `rgba(${r}, ${g}, ${b}, ${Number((parseInt(m[4], 16) / 255).toFixed(4))})` : `rgb(${r}, ${g}, ${b})`;
+    };
+    /** A resolved ramp (js/terrain-ramps.js: stops over 0..1, the range they
+     *  were drawn for) as the viewer's real-unit stops: [elevation, colour],
+     *  strictly ascending, in metres. The range is what the kernels draw over
+     *  (js/terrain-kernels.js render): Min/Max, else the ramp's own bounds. */
+    function realStops(p) {
+        const list =
+            Array.isArray(p.rampStops) && p.rampStops.length
+                ? p.rampStops
+                : root.DLTerrainRamps
+                  ? root.DLTerrainRamps.resolve(p).stops
+                  : [];
+        let lo = p.min ?? p.rampLo ?? 0,
+            hi = p.max ?? p.rampHi ?? 1;
+        if (p.symmetric) {
+            hi = Math.max(Math.abs(lo), Math.abs(hi));
+            lo = -hi;
+        }
+        if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi === lo) return [];
+        let stops = list.map(([pos, color]) => [pos, color]);
+        // Invert: the colour of the mirrored position.
+        if (p.invert) stops = stops.map(([pos, color]) => [1 - pos, color]).reverse();
+        const out = [];
+        for (const [pos, color] of stops) {
+            const value = lo + pos * (hi - lo);
+            if (!Number.isFinite(value)) continue;
+            const last = out[out.length - 1];
+            // MapLibre's validator wants strictly ascending stops: equal
+            // values collapse to the later colour.
+            if (last && value <= last[0]) {
+                if (value === last[0]) out[out.length - 1] = [value, css(color)];
+                continue;
+            }
+            out.push([value, css(color)]);
+        }
+        return out;
+    }
+    /** withTopStop (lib/layer-paints.ts): a discrete ramp's last pair a hair
+     *  apart collapses in the DEM's own encoding, and the shader then divides
+     *  0 by 0 for every value at or above it. One more stop keeps it apart. */
+    function withTopStop(colors) {
+        if (!Array.isArray(colors) || colors[0] !== 'interpolate' || colors.length < 7) return colors;
+        const last = colors[colors.length - 2],
+            before = colors[colors.length - 4];
+        if (typeof last !== 'number' || typeof before !== 'number' || last - before >= 0.25) return colors;
+        return [...colors, last + 0.25, colors[colors.length - 1]];
+    }
+    /** withHoleStop (lib/layer-paints.ts): the DEM floor (nodata) is painted
+     *  transparent instead of taking the ramp's lowest colour. */
+    function withHoleStop(colors) {
+        if (!Array.isArray(colors) || colors[0] !== 'interpolate' || colors.length < 7) return colors;
+        const firstValue = colors[3];
+        if (typeof firstValue !== 'number' || firstValue <= DEM_HOLE_M + 1) return colors;
+        return [...colors.slice(0, 3), DEM_HOLE_M, 'rgba(0, 0, 0, 0)', DEM_HOLE_M + 0.5, colors[4], ...colors.slice(3)];
+    }
+    /** computeColorReliefPaint (lib/layer-paints.ts) over DetectLab's resolved
+     *  ramp: `p` is the Elevation Hypso settings, `opacity` the row's 0..1. */
+    function colorReliefPaint(p, opacity) {
+        const settings = p || {};
+        const stops = realStops(settings);
+        const colors = ['interpolate', ['linear'], ['elevation']];
+        if (stops.length < 2) colors.push(0, 'rgb(0, 0, 0)', 1, 'rgb(255, 255, 255)');
+        else if (settings.rampDiscrete) {
+            // Hard bands: hold each colour up to a hair before the next stop
+            // (buildCustomRampColors).
+            let minGap = Infinity;
+            for (let i = 1; i < stops.length; i++) minGap = Math.min(minGap, stops[i][0] - stops[i - 1][0]);
+            const eps = Number.isFinite(minGap) && minGap > 0 ? Math.min(1e-3, minGap / 1000) : 1e-3;
+            colors.push(stops[0][0], stops[0][1]);
+            for (let i = 1; i < stops.length; i++) colors.push(stops[i][0] - eps, stops[i - 1][1], stops[i][0], stops[i][1]);
+        } else for (const [value, color] of stops) colors.push(value, color);
+        return { 'color-relief-opacity': clamp01(num(opacity, 1)), 'color-relief-color': withTopStop(withHoleStop(colors)) };
+    }
+
+    /** A 256 × 256 grid of heights as a Terrarium tile (1/256 m). Nodata is
+     *  the DEM floor, exactly as the viewer writes its holes: RGB (88, 240, 0)
+     *  is −10000 m, which the colour relief paints transparent. */
+    function encodeDem(grid, n) {
+        const out = new Uint8ClampedArray(n * n * 4);
+        for (let i = 0, k = 0; i < grid.length; i++, k += 4) {
+            const v = grid[i];
+            if (!Number.isFinite(v)) {
+                out[k] = 88;
+                out[k + 1] = 240;
+                out[k + 2] = 0;
+                out[k + 3] = 255;
+                continue;
+            }
+            const whole = Math.floor((Math.max(-32768, Math.min(32767.99, v)) + 32768) * 256);
+            out[k] = (whole >> 16) & 255;
+            out[k + 1] = (whole >> 8) & 255;
+            out[k + 2] = whole & 255;
+            out[k + 3] = 255;
+        }
+        return out;
+    }
+    const demUrl = (sourceId) => 'dl-dem://' + encodeURIComponent(sourceId) + '/{z}/{x}/{y}';
+    const tileUrl = (id, rev) => 'dl-tile://' + id + '/' + rev + '/{z}/{x}/{y}';
+
+    // ── protocols: the DEM, and the tiles the kernels draw ──────────────────
+    const tiles = new Map(); // layer id → { spec, rev, stamp }
+    let protocols = false;
+    function registerProtocols(maplibre) {
+        if (protocols || !maplibre || typeof maplibre.addProtocol !== 'function' || !T) return false;
+        protocols = true;
+        maplibre.addProtocol('dl-dem', async ({ url }) => {
+            const m = /^dl-dem:\/\/([^/]+)\/(\d+)\/(\d+)\/(\d+)$/.exec(String(url || ''));
+            if (!m) throw Error('malformed dl-dem:// URL');
+            const source = T.sources()[decodeURIComponent(m[1])];
+            if (!source) return { data: null };
+            const n = T.size;
+            const grid = await T.elevation(source, { x: Number(m[3]), y: Number(m[4]), z: Number(m[2]) });
+            const pixels = new ImageData(encodeDem(grid, n), n, n);
+            return { data: await createImageBitmap(pixels, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }) };
+        });
+        maplibre.addProtocol('dl-tile', async ({ url }, abortController) => {
+            const m = /^dl-tile:\/\/([^/]+)\/(\d+)\/(\d+)\/(\d+)\/(\d+)$/.exec(String(url || ''));
+            if (!m) throw Error('malformed dl-tile:// URL');
+            const record = tiles.get(m[1]);
+            // The layer is gone, or this tile belongs to a light that has
+            // moved on: nothing to draw.
+            if (!record || Number(m[2]) !== record.rev) return { data: null };
+            if (abortController && abortController.signal && abortController.signal.aborted) return { data: null };
+            return { data: await T.tileBitmap(record.spec, { x: Number(m[4]), y: Number(m[5]), z: Number(m[3]) }) };
+        });
+        return true;
+    }
+
+    // ── one stack of layers on one MapLibre map ─────────────────────────────
+    const stacks = new WeakMap(); // MapLibre map → stack
+    function createStack(maplibre, map, opts) {
+        const o = opts || {};
+        const prefix = o.prefix || 'dl-gl-';
+        const slots = Object.create(null); // slot → { id, kind, shape?, live? }
+        const listeners = [];
+        let demKey = null;
+        let live = null,
+            liveKey = null;
+        const idOf = (slot) => prefix + slot;
+        const ready = () => (typeof map.isStyleLoaded === 'function' ? map.isStyleLoaded() : true);
+        const changed = () => {
+            if (typeof o.onChange === 'function') o.onChange();
+        };
+        function whenReady() {
+            if (ready()) return Promise.resolve();
+            return new Promise((resolve) => {
+                const started = Date.now();
+                const check = () => {
+                    if (ready() || Date.now() - started > 8000) resolve();
+                    else setTimeout(check, 50);
+                };
+                check();
+            });
+        }
+        function beforeIdOf(slot) {
+            for (let i = ORDER.indexOf(slot) + 1; i < ORDER.length; i++) {
+                const entry = slots[ORDER[i]];
+                if (entry && map.getLayer(entry.id)) return entry.id;
+            }
+            return undefined;
+        }
+        function removeSlot(slot) {
+            const entry = slots[slot];
+            if (!entry) return;
+            delete slots[slot];
+            if (entry.live) return; // the live lighting module owns its layers
+            if (map.getLayer(entry.id)) map.removeLayer(entry.id);
+            const sourceId = entry.id + '-src';
+            if (entry.kind === 'raster' && map.getSource(sourceId)) map.removeSource(sourceId);
+            tiles.delete(entry.id);
+        }
+        /** The stack's own order, bottom → top. On the 3D map the deck does
+         *  the stacking (it owns every layer), so nothing moves here. */
+        function reorder() {
+            if (o.external) return;
+            const ids = ORDER.map((slot) => slots[slot] && map.getLayer(slots[slot].id) && slots[slot].id).filter(Boolean);
+            if (!ids.length) return;
+            const current = typeof map.getLayersOrder === 'function' ? map.getLayersOrder() : null;
+            if (current && current.filter((id) => ids.includes(id)).join() === ids.join()) return;
+            for (let i = ids.length - 1; i >= 0; i--) map.moveLayer(ids[i], ids[i + 1]);
+        }
+        /** The elevation source every native layer reads. A raster-dem source
+         *  cannot change its tiles once it exists, so a new source replaces
+         *  the old one (the layers that read it are added again by their rows). */
+        function setDem(sourceId) {
+            let source = null;
+            try {
+                source = T.sources()[sourceId];
+            } catch {
+                source = null;
+            }
+            if (!source || source.missingKey || (!source.load && !(source.tiles && source.tiles.length)))
+                throw Error('DEM unavailable');
+            const key = sourceId + '|' + (source.tiles ? source.tiles[0] : source.protocol || '');
+            if (key === demKey && map.getSource(DEM_ID)) return true;
+            for (const slot of ['hypsometry', 'shade']) removeSlot(slot);
+            if (map.getSource(DEM_ID)) map.removeSource(DEM_ID);
+            const minzoom = source.minzoom || 0;
+            map.addSource(DEM_ID, {
+                type: 'raster-dem',
+                tiles: [demUrl(sourceId)],
+                tileSize: 256,
+                encoding: 'terrarium',
+                minzoom,
+                maxzoom: Math.max(T.maxZoom(source), minzoom)
+            });
+            demKey = key;
+            changed();
+            return true;
+        }
+        function native(slot, type, paint) {
+            if (!paint) {
+                removeSlot(slot);
+                return true;
+            }
+            if (!demKey || !map.getSource(DEM_ID)) return false;
+            const id = idOf(slot);
+            /* Scalar ⇄ array paint values cannot be interpolated into each
+             * other (MapLayers.tsx keys the viewer's layer on them): a change
+             * of shape rebuilds the layer. */
+            const shape = JSON.stringify(
+                [paint['hillshade-highlight-color'], paint['hillshade-shadow-color'], paint['hillshade-method'] || ''].map(
+                    (v) => (Array.isArray(v) ? 'a' + v.length : typeof v)
+                )
+            );
+            const entry = slots[slot];
+            if (entry) {
+                if (entry.kind === type && entry.shape === shape && map.getLayer(id)) {
+                    for (const key of Object.keys(paint)) map.setPaintProperty(id, key, paint[key]);
+                    return true;
+                }
+                removeSlot(slot);
+            }
+            map.addLayer({ id, type, source: DEM_ID, paint }, beforeIdOf(slot));
+            slots[slot] = { id, kind: type, shape };
+            reorder();
+            changed();
+            return true;
+        }
+        /** A layer over tiles the kernels draw (js/terrain-tiles.js). */
+        function raster(slot, spec, opacity) {
+            if (!spec) {
+                removeSlot(slot);
+                return true;
+            }
+            const id = idOf(slot),
+                sourceId = id + '-src';
+            const stamp = JSON.stringify([spec.settings, spec.active, spec.pass, spec.shadows]);
+            const entry = slots[slot];
+            if (entry && entry.kind === 'raster' && map.getLayer(id) && map.getSource(sourceId)) {
+                const record = tiles.get(id);
+                record.spec = spec;
+                if (record.stamp !== stamp) {
+                    record.stamp = stamp;
+                    record.rev += 1;
+                    map.getSource(sourceId).setTiles([tileUrl(id, record.rev)]);
+                }
+                map.setPaintProperty(id, 'raster-opacity', clamp01(num(opacity, 1)));
+                return true;
+            }
+            removeSlot(slot);
+            tiles.set(id, { spec, rev: 1, stamp });
+            map.addSource(sourceId, { type: 'raster', tiles: [tileUrl(id, 1)], tileSize: 256, minzoom: 0 });
+            map.addLayer(
+                {
+                    id,
+                    type: 'raster',
+                    source: sourceId,
+                    /* The viewer's raster layers: no cross-fade, linear
+                     * resampling (MapLayers.tsx MatcapRasterLayer). */
+                    paint: { 'raster-opacity': clamp01(num(opacity, 1)), 'raster-resampling': 'linear', 'raster-fade-duration': 0 }
+                },
+                beforeIdOf(slot)
+            );
+            slots[slot] = { id, kind: 'raster' };
+            reorder();
+            changed();
+            return true;
+        }
+        /** Matcap / Phong / terrain shadows as live GL layers. On the 3D map
+         *  the viewer module owns them (externalLighting). */
+        function lighting(snapshot, sourceId) {
+            if (o.externalLighting) return true;
+            const api = root.DetectLabLiveLighting;
+            if (!snapshot) {
+                if (live) {
+                    live.dispose();
+                    live = null;
+                    liveKey = null;
+                    for (const slot of Object.keys(LIVE_IDS)) if (slots[slot] && slots[slot].live) delete slots[slot];
+                }
+                return true;
+            }
+            if (!api || typeof api.create !== 'function') return false;
+            let source = null;
+            try {
+                source = T.sources()[sourceId];
+            } catch {
+                source = null;
+            }
+            const encoding = (source && source.encoding) || 'terrarium';
+            const dem =
+                source && source.tiles && source.tiles.length && !source.missingKey && !source.protocol && !source.load &&
+                (encoding === 'terrarium' || encoding === 'mapbox')
+                    ? {
+                          template: source.tiles[0],
+                          encoding,
+                          tileSize: source.tileSize || 256,
+                          minzoom: source.minzoom || 0,
+                          maxzoom: source.maxzoom
+                      }
+                    : null;
+            if (!dem) {
+                if (live) live.hide();
+                return false;
+            }
+            const key = JSON.stringify(dem);
+            if (live && liveKey !== key) {
+                live.dispose();
+                live = null;
+            }
+            if (!live) {
+                live = api.create(maplibre, map, {
+                    dem,
+                    imagesBase: 'images/terrain/',
+                    maxTextures: o.maxTextures || 32,
+                    maxTiles: o.maxTiles || 24,
+                    farField: o.farField !== false
+                });
+                liveKey = key;
+            }
+            const ok = live.apply(snapshot);
+            for (const slot of Object.keys(LIVE_IDS))
+                if (map.getLayer(LIVE_IDS[slot])) slots[slot] = { id: LIVE_IDS[slot], kind: 'live', live: true };
+            reorder();
+            changed();
+            return ok;
+        }
+        const clear = (slot) => {
+            if (slot === 'shade') native(slot, 'hillshade', null);
+            else if (slot === 'hypsometry') native(slot, 'color-relief', null);
+            else if (slot === 'lighting') lighting(null);
+            else raster(slot, null);
+        };
+        const ids = (from, to) =>
+            ORDER.slice(ORDER.indexOf(from), to == null ? undefined : ORDER.indexOf(to))
+                .map((slot) => slots[slot] && map.getLayer(slots[slot].id) && slots[slot].id)
+                .filter(Boolean);
+        if (typeof map.on === 'function')
+            map.on('error', (event) => {
+                const error = (event && event.error) || event;
+                listeners.slice().forEach((fn) => fn(error));
+            });
+        return {
+            map,
+            whenReady,
+            setDem,
+            hillshade: (paint) => native('shade', 'hillshade', paint),
+            colorRelief: (paint) => native('hypsometry', 'color-relief', paint),
+            raster,
+            lighting,
+            clear,
+            /* For the 3D deck: what sits below the live lighting layers
+             * (everything up to the hillshade) and what sits above them. */
+            below: () => ids('local', 'matcap'),
+            above: () => ids('materials'),
+            onError: (fn) => listeners.push(fn),
+            stats: () => ({ dem: demKey, slots: Object.keys(slots), live: live ? live.stats() : null })
+        };
+    }
+    function stackFor(map) {
+        if (!stacks.has(map))
+            stacks.set(
+                map,
+                createStack(root.maplibregl, map, {
+                    external: true,
+                    externalLighting: true,
+                    onChange: () => {
+                        const viewer = root.DetectLabMap3D;
+                        if (!viewer || typeof viewer.syncLayers !== 'function') return;
+                        clearTimeout(stackFor.timer);
+                        stackFor.timer = setTimeout(() => viewer.syncLayers(), 60);
+                    }
+                })
+            );
+        return stacks.get(map);
+    }
+
+    // ── the 2D host: a MapLibre map glued to the Leaflet map ────────────────
+    const hosts = new WeakMap(); // Leaflet map → Promise<stack|null>
+    let enabled = false;
+    function createHost(lmap, maplibre) {
+        const parent = lmap.getPane('mapPane') || lmap.getContainer();
+        const pane = document.createElement('div');
+        pane.className = 'dl-terrain-gl-pane';
+        pane.style.cssText =
+            'position:absolute;left:0;top:0;z-index:400;pointer-events:none;overflow:hidden;contain:strict;';
+        const wrap = document.createElement('div');
+        /* Leaflet only animates a zoom when something in the container is
+         * zoom-animated (js/leaflet.js _nothingToAnimate): the host says so. */
+        wrap.className = 'leaflet-zoom-animated';
+        wrap.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;transform-origin:0 0;';
+        pane.append(wrap);
+        parent.append(pane);
+        const center = lmap.getCenter();
+        const map = new maplibre.Map({
+            container: wrap,
+            style: {
+                version: 8,
+                sources: {},
+                layers: [{ id: 'dl-gl-bg', type: 'background', paint: { 'background-color': 'rgba(0,0,0,0)' } }]
+            },
+            center: [center.lng, center.lat],
+            zoom: lmap.getZoom() - 1,
+            bearing: 0,
+            interactive: false,
+            attributionControl: false,
+            fadeDuration: 0,
+            trackResize: false,
+            canvasContextAttributes: { antialias: false }
+        });
+        const stack = createStack(maplibre, map, {});
+        let lastSize = { x: 0, y: 0 },
+            lastPos = { x: 0, y: 0 },
+            lastSig = '',
+            zoomed = false,
+            zoomTurn = 0,
+            raf = 0,
+            awake = 0;
+        const paused = () => !!root.DetectLabMap3D?.isOpen?.();
+        function sync() {
+            const size = lmap.getSize();
+            if (size.x !== lastSize.x || size.y !== lastSize.y) {
+                lastSize = size;
+                pane.style.width = size.x + 'px';
+                pane.style.height = size.y + 'px';
+                map.resize();
+            }
+            /* The map pane moves under a pan (inertia, flyTo): the host stays
+             * where the viewport is, so it is moved the opposite way. */
+            const pos = typeof lmap._getMapPanePos === 'function' ? lmap._getMapPanePos() : null;
+            const px = pos ? pos.x : 0,
+                py = pos ? pos.y : 0;
+            if (px !== lastPos.x || py !== lastPos.y) {
+                lastPos = { x: px, y: py };
+                pane.style.transform = `translate3d(${-px}px, ${-py}px, 0)`;
+            }
+            const animating = !!lmap._animatingZoom;
+            /* While Leaflet animates a zoom, its panes keep the view they have
+             * and are scaled by CSS: so does the host (see zoomAnim). It is
+             * moved to the new view when the animation is over. */
+            if (!paused() && !(zoomed && animating)) {
+                const c = lmap.getCenter(),
+                    z = lmap.getZoom();
+                const sig = c.lng + ',' + c.lat + ',' + z;
+                if (sig !== lastSig) {
+                    lastSig = sig;
+                    /* North-up, always: the pane turns with Leaflet's map
+                     * pane, so a bearing here would turn the terrain twice. */
+                    map.jumpTo({ center: [c.lng, c.lat], zoom: z - 1, bearing: 0 });
+                    map.redraw();
+                }
+            }
+            /* A CSS zoom animation is over: the host is drawn at the new view
+             * first, then let go of the transform that scaled the old one. */
+            if (zoomed && !animating) {
+                zoomed = false;
+                const turn = ++zoomTurn;
+                const drop = () => {
+                    // A new zoom animation took over: its transform stays.
+                    if (turn !== zoomTurn) return;
+                    wrap.style.transition = 'none';
+                    wrap.style.transform = 'none';
+                };
+                map.once('render', drop);
+                setTimeout(drop, 120);
+            }
+        }
+        /** Leaflet's own zoom animation: the panes are scaled with the same
+         *  transform and the same 250 ms curve, so the host is glued to them
+         *  (js/leaflet.js _setZoomTransform). */
+        function zoomAnim(event) {
+            if (paused() || typeof lmap._getNewPixelOrigin !== 'function') return;
+            const scale = lmap.getZoomScale(event.zoom, lmap._zoom);
+            const from = lmap._pixelOrigin,
+                to = lmap._getNewPixelOrigin(event.center, event.zoom);
+            /* What a tile level gets: origin × scale − new origin (js/leaflet.js
+             * _setZoomTransform). The host's pane is moved back by the map
+             * pane's position, which the scale has to undo as well. */
+            const pos = typeof lmap._getMapPanePos === 'function' ? lmap._getMapPanePos() : null;
+            const tx = Math.round(from.x * scale - to.x + (pos ? pos.x * (1 - scale) : 0)),
+                ty = Math.round(from.y * scale - to.y + (pos ? pos.y * (1 - scale) : 0));
+            wrap.style.transition = 'transform 0.25s cubic-bezier(0,0,0.25,1)';
+            wrap.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${scale})`;
+            zoomed = true;
+            zoomTurn++;
+        }
+        function frame() {
+            raf = 0;
+            sync();
+            if (--awake > 0) raf = requestAnimationFrame(frame);
+        }
+        const wake = () => {
+            awake = Math.max(awake, 120);
+            if (!raf) raf = requestAnimationFrame(frame);
+        };
+        for (const name of ['movestart', 'zoomstart', 'move', 'zoom', 'rotate', 'resize', 'viewreset', 'moveend', 'zoomend'])
+            lmap.on(name, () => {
+                sync();
+                wake();
+            });
+        lmap.on('zoomanim', (event) => {
+            zoomAnim(event);
+            wake();
+        });
+        sync();
+        return stack;
+    }
+    /** Load MapLibre and glue a host to this Leaflet map. Resolves null (and
+     *  the Leaflet overlays stay) when there is no MapLibre or no WebGL. */
+    function enable(lmap) {
+        if (!lmap) return Promise.resolve(null);
+        if (hosts.has(lmap)) return hosts.get(lmap);
+        const promise = (async () => {
+            const viewer = root.DetectLabMap3D;
+            if (!T || !viewer || typeof viewer.loadMapLibre !== 'function') return null;
+            const maplibre = await viewer.loadMapLibre();
+            if (!registerProtocols(maplibre)) return null;
+            const stack = createHost(lmap, maplibre);
+            enabled = true;
+            if (typeof root.dispatchEvent === 'function' && typeof root.CustomEvent === 'function')
+                root.dispatchEvent(new root.CustomEvent('dl-terrain-gl-ready'));
+            return stack;
+        })().catch(() => null);
+        hosts.set(lmap, promise);
+        return promise;
+    }
+    const viewerMap = () => {
+        const viewer = root.DetectLabMap3D;
+        try {
+            return viewer && typeof viewer.isOpen === 'function' && viewer.isOpen() && typeof viewer.getMap === 'function'
+                ? viewer.getMap()
+                : null;
+        } catch {
+            return null;
+        }
+    };
+    const isEnabled = () => enabled || !!viewerMap();
+
+    // ── what a row of the sheet gets instead of a Leaflet overlay ───────────
+    /** A layer with the interface js/visualization-modes.js uses (addTo,
+     *  remove, setOpacity, on, relight), backed by the stack. Null when this
+     *  mode has no MapLibre form, or MapLibre is not there: the row then
+     *  falls back to the Leaflet overlay. */
+    function layer(lmap, mode, settings, active, name, files, pass) {
+        if (!T || !ORDER.includes(mode) || !isEnabled()) return null;
+        const keys = Array.isArray(active) ? active.slice() : [];
+        const listeners = {};
+        let attached = false,
+            bound = null,
+            lit = null,
+            queued = false;
+        const snapshot = () => {
+            const on = (id) => keys.includes(id);
+            return {
+                enabled: true,
+                master: layer.options.opacity,
+                matcap: { ...settings.matcap, enabled: on('matcap') },
+                phong: { ...settings.phong, enabled: on('phong') },
+                shadow: { ...settings.shadow, enabled: on('shadow') }
+            };
+        };
+        const target = () => {
+            const map = viewerMap();
+            if (map) return stackFor(map);
+            return hosts.get(lmap) || null;
+        };
+        function applyNow() {
+            queued = false;
+            const wanted = target();
+            return Promise.resolve(wanted)
+                .then((stack) => {
+                    if (bound && bound !== stack) {
+                        try {
+                            bound.clear(mode);
+                        } catch {
+                            /* the map it was on is gone */
+                        }
+                    }
+                    bound = stack || null;
+                    if (!stack) return null;
+                    return stack.whenReady().then(() => stack);
+                })
+                .then((stack) => {
+                    if (!stack) return;
+                    if (!attached) {
+                        stack.clear(mode);
+                        return;
+                    }
+                    if (mode === 'shade') {
+                        stack.setDem(settings.shade.source);
+                        stack.hillshade(hillshadePaint(settings.shade, layer.options.opacity));
+                    } else if (mode === 'hypsometry') {
+                        stack.setDem(settings.shade.source);
+                        stack.colorRelief(colorReliefPaint(settings.elevation, layer.options.opacity));
+                    } else if (mode === 'lighting') stack.lighting(snapshot(), settings.shade.source);
+                    else stack.raster(mode, T.overlaySpec(mode, settings, keys.slice(), files, pass), layer.options.opacity);
+                })
+                .catch((error) => layer.fire('tileerror', { error }));
+        }
+        const schedule = () => {
+            if (queued) return;
+            queued = true;
+            Promise.resolve().then(applyNow);
+        };
+        const layer = {
+            options: { name, pane: 'dl-viz-' + mode, opacity: 1, gl: true },
+            _dlGl: true,
+            on(type, fn) {
+                (listeners[type] = listeners[type] || []).push(fn);
+                return layer;
+            },
+            once(type, fn) {
+                return layer.on(type, fn);
+            },
+            fire(type, data) {
+                (listeners[type] || []).slice().forEach((fn) => fn(data));
+                return layer;
+            },
+            isLoading: () => false,
+            setOpacity(value) {
+                layer.options.opacity = value;
+                if (attached) schedule();
+                return layer;
+            },
+            addTo() {
+                attached = true;
+                schedule();
+                return layer;
+            },
+            remove() {
+                attached = false;
+                schedule();
+                return layer;
+            },
+            /** The shared light turned (js/visualization-modes.js relight). */
+            relight(next) {
+                const LIT = ['shade', 'phong', 'shadow', 'buildings', 'matcap'];
+                const stamp = JSON.stringify(LIT.map((key) => (next && next[key]) || null));
+                if (stamp === lit) return { changed: false, tiles: 0 };
+                lit = stamp;
+                for (const key of LIT) if (settings[key] && next && next[key]) Object.assign(settings[key], next[key]);
+                if (attached) schedule();
+                return { changed: true, tiles: 0 };
+            },
+            /** 2D ⇄ 3D: the same layer on the other map. */
+            retarget: schedule
+        };
+        return layer;
+    }
+
+    const api = {
+        VERSION: '2026-12-20-terrain-gl-v1',
+        ORDER,
+        hillshadePaint,
+        colorReliefPaint,
+        realStops,
+        encodeDem,
+        demUrl,
+        registerProtocols,
+        enable,
+        isEnabled,
+        layer,
+        /** The stack on a MapLibre map (the 3D deck reads its layer ids). */
+        stackFor,
+        deckIds(map) {
+            const stack = stacks.get(map);
+            return stack ? { below: stack.below(), above: stack.above() } : null;
+        }
+    };
+    root.DLTerrainGL = api;
+    if (typeof module === 'object' && module && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : typeof globalThis !== 'undefined' ? globalThis : this);

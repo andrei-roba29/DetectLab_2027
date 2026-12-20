@@ -264,9 +264,9 @@ const KEYS = ['wayback', 'hls', 'ge', 'google', 'bing', 'esri', 'googlesat', 'os
         'js/basemap-sources.js': TAG,
         'js/map-app.js': TAG,
         'js/layer-registry.js': TAG,
-        'js/map3d-terrain.js': TAG,
+        'js/map3d-terrain.js': '20261220-terrain-gl',
         'js/terrain-options.js': '8',
-        'js/visualization-modes.js': '12',
+        'js/visualization-modes.js': '13',
         'js/terrain-sources-ui.js': '3',
         'css/terrain-sheet.css': '7'
     };
