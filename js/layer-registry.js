@@ -104,7 +104,10 @@
                 'horizon-fog-blend': 0.6,
                 'fog-color': '#a8c6dd',
                 'fog-ground-blend': 0.12,
-                'atmosphere-blend': 0.7
+                /* The atmosphere glow around the globe, fading out between
+                 * zoom 5 and 7: close in, the limb is off screen or a haze
+                 * over the map. */
+                'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 5, 1, 7, 0]
             }
         },
         camera: {

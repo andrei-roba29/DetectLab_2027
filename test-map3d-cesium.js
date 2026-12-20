@@ -14,9 +14,9 @@ assert(!/<option value="(?:imagery|topographic|terrain)">/.test(viewer) && !view
     'the 3D viewer offers no basemap picker of its own');
 assert(viewer.includes("engine: 'maplibre'"), 'MapLibre 3D remains available');
 for (const [asset, tag] of Object.entries({
-    'js/map3d-terrain.js': '20261220-terrain-gl',
-    'js/layer-registry.js': '20261219-default-basemaps',
-    'css/map3d-terrain.css': '20261218-terrain-viewer-only'
+    'js/map3d-terrain.js': '20261220-lidar-globe',
+    'js/layer-registry.js': '20261220-lidar-globe',
+    'css/map3d-terrain.css': '20261220-lidar-globe'
 })) {
     const url = asset + '?v=' + tag;
     assert(html.includes(url) && sw.includes(url), url + ' is updated in the page and service worker');

@@ -81,10 +81,10 @@ const skin = read('css/map3d-terrain.css');
 
 const TAG = '20261215-live-lighting';           /* MapLibre itself (6.22.0)             */
 const TAG_3D = '20261216-bitmap-tiles';       /* mirror (canvas tiles)          */
-const TAG_VIEWER = '20261220-terrain-gl'; /* viewer (js)           */
-const TAG_CSS = '20261218-terrain-viewer-only';  /* viewer skin (css)              */
+const TAG_VIEWER = '20261220-lidar-globe'; /* viewer (js)           */
+const TAG_CSS = '20261220-lidar-globe';  /* viewer skin (css)              */
 const TAG_FOCUS = '20261118-all-lidar-sublayers'; /* LiDAR focus (3D, one disc)   */
-const TAG_REGISTRY = '20261219-default-basemaps'; /* shared registry (Mapterhorn DEM + live lighting) */
+const TAG_REGISTRY = '20261220-lidar-globe'; /* shared registry (Mapterhorn DEM + live lighting) */
 
 // ══════════════════════════════════════════════════════════════
 // 1. Static wiring — the viewer must be reachable in the app
@@ -120,9 +120,9 @@ const TAG_REGISTRY = '20261219-default-basemaps'; /* shared registry (Mapterhorn
     /* MapLibre 6.22 ships its worker as a second file, and the live lighting
      * module the 3D view loads: both must be in the shell, and the lighting
      * module before the viewer that reads it. */
-    assert(swJs.includes("'js/maplibre-gl-worker.js'") && swJs.includes("'js/map3d-live-lighting.js?v=3'"),
+    assert(swJs.includes("'js/maplibre-gl-worker.js'") && swJs.includes("'js/map3d-live-lighting.js?v=4'"),
         'sw.js precaches the MapLibre worker and the live lighting module');
-    const lightingTag = indexHtml.indexOf('js/map3d-live-lighting.js?v=3');
+    const lightingTag = indexHtml.indexOf('js/map3d-live-lighting.js?v=4');
     assert(lightingTag !== -1 && lightingTag < viewerTag, 'index.html loads the live lighting module before the viewer');
     const shellVersion = Number((swJs.match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1]);
     assert(shellVersion >= 196, 'sw.js cache is v196 or newer so installed PWAs get the mobile 3D fix');
@@ -559,7 +559,9 @@ const TAG_REGISTRY = '20261219-default-basemaps'; /* shared registry (Mapterhorn
     viewApi = api;
     ['open', 'close', 'toggle', 'isOpen', 'getMap', 'syncLayers', 'setExaggeration', 'getExaggeration',
      'setPitch', 'setBearing', 'resetView', 'refreshTiles', 'prefetchTiles', '_planTileRefresh',
-     'status', 'report', 'registry', 'mirror', '_blendedTile', '_setSourceData', '_setSourceTiles']
+     'setGlobe', 'getGlobe', 'setLidarOpacity', 'getLidarOpacity', 'setBasemapOpacity', 'getBasemapOpacity',
+     'status', 'report', 'registry', 'mirror', '_blendedTile', '_setSourceData', '_setSourceTiles',
+     '_resolveTerrain', '_lidarPaint']
         .forEach(function (fn) {
         assert(typeof api[fn] === 'function' || typeof api[fn] === 'object', 'API exposes ' + fn);
     });
@@ -576,10 +578,11 @@ const TAG_REGISTRY = '20261219-default-basemaps'; /* shared registry (Mapterhorn
     assert(Array.isArray(status.capped) && typeof status.retintedTiles === 'number',
         'status() carries the deck budget (“capped”) and the count of repainted blend tiles');
 
-    /* The style: background + the DEM. The base map itself is a mirrored
-     * layer, added later; the deck has carried no hillshade since v474 (the
-     * only one is the terrain sheet's Hillshade row, draped like any other
-     * 2D overlay). */
+    /* The style: background, the white underbase, the basemap veil + the DEM.
+     * The base map itself is a mirrored layer, added later; the deck carries no
+     * hillshade of the registry DEM (the only one is the terrain sheet's
+     * Hillshade row, draped like any other 2D overlay — or, with a LiDAR
+     * archive configured, the archive's own layer: §5b). */
     const style = api._buildStyle();
     assert(style.version === 8 && style.layers[0].id === 'm3d-background',
         'the style starts with the background');
@@ -587,11 +590,25 @@ const TAG_REGISTRY = '20261219-default-basemaps'; /* shared registry (Mapterhorn
            style.sources['detectlab-dem'].encoding === 'terrarium' &&
            style.terrain.source === 'detectlab-dem',
         'the DEM is a raster-dem source, used by the terrain');
-    assert(style.layers.length === 1, 'the style holds the background layer only');
+    assert(style.layers.map(function (l) { return l.id; }).join() ===
+           'm3d-background,m3d-underbase,m3d-basemap-veil',
+        'the style holds the background, the white underbase and the basemap veil only');
+    assert(style.projection && style.projection.type === 'globe',
+        'the Earth is drawn as a sphere (MapLibre globe projection)');
+    const veil = style.layers[2];
+    assert(veil.type === 'background' && veil.paint['background-color'] === '#ffffff' &&
+           veil.paint['background-opacity'] === 0,
+        'the veil over the basemap is white and fully transparent until the 3D basemap slider moves');
+    assert(style.layers[1].paint['background-color'] === '#ffffff',
+        'the underbase is solid white: a 0 % basemap leaves a white sphere');
     assert(!style.sources['detectlab-dem-shade'], 'no second DEM source feeds a hillshade');
     assert(!style.layers.some(function (l) { return l.type === 'hillshade'; }) &&
            !viewer.includes('m3d-hillshade'),
-        'the deck builds no hillshade layer (DEM or Esri service)');
+        'the deck builds no hillshade layer of the registry DEM (or an Esri service)');
+    const sky = api.registry.config().sky.paint;
+    assert(Array.isArray(sky['atmosphere-blend']) && sky['atmosphere-blend'].join() ===
+           'interpolate,linear,zoom,5,1,7,0',
+        'the atmosphere glow around the globe fades out between zoom 5 and 7');
 
     /* The deck order: background ▸ base ▸ overlays in 2D pane order. */
     const entries = [
@@ -621,9 +638,29 @@ const TAG_REGISTRY = '20261219-default-basemaps'; /* shared registry (Mapterhorn
     assert(noBase.join() === 'm3d-background,m3d-2d-2d.77',
         'without a base map the overlays still draw above the background');
 
+    /* With the LiDAR archive configured the deck gains three layers of its
+     * own: the white underbase, the veil that fades the basemap, and the
+     * archive's hillshade — over the basemap, under every overlay. */
+    const withLidar = api._deckOrder(entries, Object.assign({}, present, {
+        'm3d-underbase': true, 'm3d-basemap-veil': true, 'm3d-lidar-hillshade': true
+    }));
+    assert(withLidar.join() === 'm3d-background,m3d-underbase,m3d-2d-2d.9,m3d-basemap-veil,' +
+           'm3d-lidar-hillshade,m3d-2d-2d.31,m3d-2d-2d.56-fill,m3d-2d-2d.56-line,m3d-2d-2d.77',
+        'underbase ▸ basemap ▸ veil ▸ LiDAR hillshade ▸ overlays in 2D pane order');
+    const noBaseLidar = api._deckOrder([entries[1]], {
+        'm3d-background': true, 'm3d-underbase': true, 'm3d-basemap-veil': true,
+        'm3d-lidar-hillshade': true, 'm3d-2d-2d.77': true
+    });
+    assert(noBaseLidar.join() === 'm3d-background,m3d-underbase,m3d-basemap-veil,m3d-lidar-hillshade,m3d-2d-2d.77',
+        'without a basemap the relief still sits above the veil and under the overlays');
+
     /* A raster-dem source must never be drawn as a visible raster layer. */
     assert(!style.layers.some(function (l) { return l.type === 'raster' && l.source === 'detectlab-dem'; }),
         'the DEM source is never also rendered as a visible raster layer');
+    /* The bar: the globe toggle and this view's two opacity sliders. */
+    assert(viewer.includes("'.m3d-globe'") && viewer.includes("'.m3d-shade-alpha'") &&
+           viewer.includes("'.m3d-base-alpha'") && viewer.includes('aria-pressed'),
+        'the 3D bar carries the globe toggle and the LiDAR / basemap opacity sliders');
     /* A live 2D map, so §6 can drive the real mirror → viewer path: the
      * Romanian 1 m hillshade, added exactly as map-app.js adds it (an ArcGIS
      * XYZ tile layer with the stylesheet's blend class). */
@@ -651,6 +688,138 @@ const TAG_REGISTRY = '20261219-default-basemaps'; /* shared registry (Mapterhorn
     viewRo1m = ro1mLayer;
     console.log('  ✓ the viewer boots headless and stacks base ▸ overlays in 2D pane order, with no hillshade of its own');
 }
+
+// ══════════════════════════════════════════════════════════════
+// 5b. The LiDAR archive is the elevation model (async: the header is a promise)
+// ══════════════════════════════════════════════════════════════
+(async function lidarSection() {
+    const stubElement = function () {
+        return {
+            style: {}, dataset: {}, children: [], checked: false, value: '',
+            classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+            setAttribute() {}, getAttribute() { return null; }, addEventListener() {},
+            removeEventListener() {}, appendChild(c) { return c; }, removeChild() {},
+            querySelector() { return stubElement(); }, querySelectorAll() { return []; },
+            insertBefore(c) { return c; }, contains() { return false; }, focus() {}
+        };
+    };
+    const documentStub = {
+        readyState: 'complete',
+        head: stubElement(), body: stubElement(), documentElement: stubElement(),
+        createElement() { return stubElement(); },
+        getElementById() { return null; },
+        querySelector() { return null; }, querySelectorAll() { return []; },
+        addEventListener() {}, removeEventListener() {}
+    };
+    const windowStub = {
+        document: documentStub, Blob: Blob, URL: URL,
+        setTimeout: setTimeout, clearTimeout: clearTimeout,
+        setInterval: function () { return 0; }, clearInterval: function () {},
+        addEventListener() {}, removeEventListener() {},
+        localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} },
+        navigator: { onLine: true }, console: console
+    };
+    windowStub.window = windowStub;
+    const quietConsole = { log: console.log, warn: console.warn, error: console.error,
+        table: function () {}, info: console.info, debug: console.debug };
+
+    /* js/lidar-source.js reads the PMTiles header at open time; the viewer
+     * builds its style from what the header said: ONE source, used by the
+     * terrain and by the hillshade layer. No Mapterhorn, no fallback. */
+    const lidarCalls = { register: 0, header: 0, attribution: 0, protocol: [] };
+    const archiveSpec = {
+        type: 'raster-dem',
+        tiles: ['pmtiles://https://storage.example/planet.pmtiles?token=t/{z}/{x}/{y}'],
+        encoding: 'terrarium', tileSize: 512, minzoom: 0, maxzoom: 12,
+        bounds: [-180, -85.05, 180, 85.05], attribution: 'LiDAR elevation — Producer (CC BY 4.0): a; b'
+    };
+    const lidarStub = {
+        isConfigured: function () { return true; },
+        register: function (maplibre) {
+            lidarCalls.register += 1;
+            maplibre.addProtocol('pmtiles', function () {});
+            return true;
+        },
+        header: function () { lidarCalls.header += 1; return Promise.resolve({ minZoom: 0, maxZoom: 12 }); },
+        attribution: function () { lidarCalls.attribution += 1; return Promise.resolve(archiveSpec.attribution); },
+        sourceSpec: function () { return Object.assign({}, archiveSpec); },
+        terrainSource: function () {
+            return {
+                id: 'm3d-lidar-dem', provider: 'lidar-pmtiles', label: 'LiDAR PMTiles',
+                tiles: archiveSpec.tiles, encoding: 'terrarium', tileSize: 512,
+                minzoom: 0, maxzoom: 12, bounds: archiveSpec.bounds,
+                attribution: archiveSpec.attribution, requiresKey: null, missingKey: false
+            };
+        },
+        status: function () { return { configured: true, ready: true, error: null, header: { minzoom: 0, maxzoom: 12 } }; },
+        decodeTile: function () { return Promise.resolve(null); }
+    };
+    const lidarWindow = Object.assign({}, windowStub, {
+        DetectLabLidar: lidarStub,
+        maplibregl: { Map: function () {}, addProtocol: function (name) { lidarCalls.protocol.push(name); } }
+    });
+    lidarWindow.window = lidarWindow;
+    const lidarSandbox = { window: lidarWindow, document: documentStub, console: quietConsole,
+        Blob: Blob, URL: URL, Promise: Promise,
+        setTimeout: setTimeout, clearTimeout: clearTimeout, navigator: windowStub.navigator };
+    vm.createContext(lidarSandbox);
+    vm.runInContext(registrySource, lidarSandbox, { filename: 'js/layer-registry.js' });
+    vm.runInContext(mirrorSource, lidarSandbox, { filename: 'js/map3d-mirror.js' });
+    vm.runInContext(viewer, lidarSandbox, { filename: 'js/map3d-terrain.js' });
+    const lidarApi = lidarWindow.DetectLabMap3D;
+    const lidarDem = await lidarApi._resolveTerrain();
+    assert(lidarDem.provider === 'lidar-pmtiles' && lidarDem.maxzoom === 12 && lidarDem.minzoom === 0,
+        'the archive is the DEM, with the zoom range its header reported');
+    assert(lidarCalls.register === 1 && lidarCalls.header === 1 && lidarCalls.attribution === 1 &&
+           lidarCalls.protocol.join() === 'pmtiles',
+        'the pmtiles protocol is registered once, the header and the attribution read once');
+    const lidarStyle = lidarApi._buildStyle();
+    assert(lidarStyle.terrain && lidarStyle.terrain.source === 'm3d-lidar-dem' &&
+           !lidarStyle.sources['detectlab-dem'],
+        'the terrain is the archive; Mapterhorn is not used when it is configured');
+    assert.strictEqual(Object.keys(lidarStyle.sources).join(), 'm3d-lidar-dem',
+        'one source only: the terrain and the hillshade read the same tiles (fetched once)');
+    assert(lidarStyle.sources['m3d-lidar-dem'].maxzoom === 12 &&
+           String(lidarStyle.sources['m3d-lidar-dem'].bounds) === String(archiveSpec.bounds),
+        'minzoom / maxzoom / bounds come from the header, not from a constant');
+    const shade = lidarStyle.layers.filter(function (l) { return l.id === 'm3d-lidar-hillshade'; })[0];
+    assert(shade && shade.type === 'hillshade' && shade.source === 'm3d-lidar-dem' &&
+           shade.layout.visibility === 'visible',
+        'a native hillshade layer reads that source');
+    assert(shade.paint['hillshade-shadow-color'] === 'rgba(0,0,0,0.6)' &&
+           shade.paint['hillshade-highlight-color'] === 'rgba(255,255,255,0.6)',
+        'its opacity is the alpha of the shadow / highlight colours (60 % by default)');
+    assert(lidarApi._lidarPaint(0)['hillshade-shadow-color'] === 'rgba(0,0,0,0)' &&
+           lidarApi._lidarPaint(1.5)['hillshade-highlight-color'] === 'rgba(255,255,255,1)' &&
+           lidarApi._lidarPaint(-1)['hillshade-shadow-color'] === 'rgba(0,0,0,0)',
+        'the LiDAR opacity is clamped to 0..1');
+    const lidarStatus = lidarApi.status();
+    assert(lidarStatus.globe.on === true && lidarStatus.basemapAlpha === 1 &&
+           lidarStatus.lidarArchive.configured && lidarStatus.lidarArchive.ready &&
+           lidarStatus.lidarArchive.opacity === 0.6 && lidarStatus.lidarArchive.error === null,
+        'status() reports the projection, the basemap opacity and the archive');
+    /* An archive that cannot be read is reported, not papered over: no
+     * terrain, no other DEM, and the library's own message. */
+    lidarStub.header = function () {
+        return Promise.reject(new Error('Server returned no content-length header or content-length ' +
+            'exceeding request. Check that your storage backend supports HTTP Byte Serving.'));
+    };
+    const failedDem = await lidarApi._resolveTerrain();
+    assert(failedDem.unavailable === true && failedDem.tiles.length === 0 &&
+           /no content-length header/.test(failedDem.error),
+        'a storage backend without byte serving leaves the view flat and keeps the reason');
+    const failedStyle = lidarApi._buildStyle();
+    assert(!failedStyle.terrain && Object.keys(failedStyle.sources).length === 0,
+        'no terrain and no fallback DEM when the archive cannot be read');
+    assert(/no content-length header/.test(lidarApi.status().lidarArchive.error),
+        'the reason is in status() for a support session');
+    /* The bar: the globe toggle and this view's two opacity sliders. */
+
+    console.log('  ✓ the LiDAR archive is the DEM (one source for terrain + hillshade), and a failure is reported');
+}()).catch(function (err) {
+    console.error(err);
+    process.exit(1);
+});
 
 // ══════════════════════════════════════════════════════════════
 // 6. Tile proxy — URLs, validation, reprojection, relay allow-list

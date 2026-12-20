@@ -2,6 +2,11 @@
 .env
 backend/.env
 
+# The signed URL of the LiDAR PMTiles archive, written by
+# tools/build-lidar-source.mjs from SUPABASE_PMTILES_URL (.env locally, the
+# host's environment on a deploy). index.html loads it; it must never be committed.
+js/lidar-source.generated.js
+
 # Dependencies (tracked legacy — new installs should not be committed)
 node_modules/
 backend/node_modules/

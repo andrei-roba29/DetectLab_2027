@@ -10,7 +10,15 @@
  *  Build command: `node tools/cloudflare-build.mjs`,
  *  Build output directory: `cloudflare-dist`. Nothing else is configured.)
  *
- * It runs three steps, in the order Netlify's own pipeline implies:
+ * It runs the same steps, in the order Netlify's own pipeline implies:
+ *
+ *   0. node tools/build-lidar-source.mjs
+ *      js/lidar-source.generated.js — the signed URL of the LiDAR PMTiles
+ *      archive, from the SUPABASE_PMTILES_URL environment variable (the same
+ *      script netlify.toml runs first). The file is git-ignored; without the
+ *      variable the script writes "not configured" and exits 0, so the deploy
+ *      carries on. A failure of the script fails the build — as it fails the
+ *      Netlify deploy (`node tools/build-lidar-source.mjs && (…)`).
  *
  *   1. node tools/sync-cloudflare-generated.mjs
  *      Regenerate functions/_generated/* from their canonical sources and prove
@@ -66,6 +74,10 @@ function run(command, args, { tolerateFailure = false, label = '' } = {}) {
     }
     return !failed;
 }
+
+/* ── 0. the LiDAR archive's signed URL (identical to the first Netlify step) ─ */
+run(process.execPath, ['tools/build-lidar-source.mjs'],
+    { label: 'step 0 — js/lidar-source.generated.js from SUPABASE_PMTILES_URL' });
 
 /* ── 1. the generated Cloudflare copies of the Node-only server modules ───── */
 run(process.execPath,

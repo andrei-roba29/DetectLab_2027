@@ -31,7 +31,7 @@
          maplibre-gl.css must come before our own sheet, which re-skins its
          controls; the SDK itself is only downloaded when 3D is opened. -->
     <link rel="stylesheet" href="css/maplibre-gl.css?v=20261215-live-lighting">
-    <link rel="stylesheet" href="css/map3d-terrain.css?v=20261218-terrain-viewer-only">
+    <link rel="stylesheet" href="css/map3d-terrain.css?v=20261220-lidar-globe">
     <link rel="stylesheet" href="css/hist-shift.css?v=20261014-hist-shift">
     <!-- „Alte hărți / Other maps” — punctele verzi + suprapunerea liberă a
          hărților ne-georeferențiate (Hungaricana + NLS Map Finder). -->
@@ -5386,7 +5386,7 @@
          depend on. -->
     <script src="js/finland-tm35.js?v=20261019-finland-filter"></script>
     <script src="js/finland-layers.config.js?v=20261213-ro-country-titles"></script>
-    <script src="js/layer-registry.js?v=20261219-default-basemaps"></script>
+    <script src="js/layer-registry.js?v=20261220-lidar-globe"></script>
     <!-- Roman roads („Drumuri romane”): the parser owns the record/geometry
          format, the layer paints the road network on canvas tiles, and the
          worker streams + parses the NDJSON off the main thread. map-app.js
@@ -5429,10 +5429,16 @@
     <script src="js/finland-layers.js?v=20261103-layer-i18n"></script>
     <link rel="stylesheet" href="css/heritage-global.css?v=20261213-zoom-aligned">
     <script src="js/vendor/pmtiles.js?v=4.4.0"></script>
+    <!-- The LiDAR archive's signed URL, written by tools/build-lidar-source.mjs
+         from SUPABASE_PMTILES_URL (git-ignored, never precached). Absent when
+         the variable is not set: js/lidar-source.js then reports "not
+         configured" and the 3D view keeps its registry DEM. -->
+    <script src="js/lidar-source.generated.js"></script>
+    <script src="js/lidar-source.js?v=20261220-lidar-source"></script>
     <script src="js/heritage-i18n.js?v=20261213-panel-locale"></script>
     <link rel="stylesheet" href="css/heritage-popup.css?v=20261213-no-place-links">
     <script src="js/heritage-popup.js?v=20261213-no-place-links"></script>
-    <script src="js/heritage-global.js?v=20261215-live-lighting"></script>
+    <script src="js/heritage-global.js?v=20261220-lidar-globe"></script>
     <script src="js/historical-eu-maps.js?v=20261101-ro-hist-sheets"></script>
     <!-- The layers window's own row chrome: tags every nested `*SubLayers`
          row with the shared glass material and gives each historical-map row
@@ -5447,8 +5453,8 @@
          — so nothing can be visible in 2D and missing in 3D. MapLibre GL
          itself is downloaded only when 3D is opened (js/map3d-terrain.js). -->
     <script src="js/map3d-mirror.js?v=20261216-bitmap-tiles"></script>
-    <script src="js/map3d-live-lighting.js?v=3"></script>
-    <script src="js/map3d-terrain.js?v=20261220-terrain-gl"></script>
+    <script src="js/map3d-live-lighting.js?v=4"></script>
+    <script src="js/map3d-terrain.js?v=20261220-lidar-globe"></script>
     <script src="js/vendor/lerc-3.min.js?v=1"></script>
     <script src="js/terrain-global.js?v=1"></script>
     <script src="js/terrain-reference.js?v=1"></script>

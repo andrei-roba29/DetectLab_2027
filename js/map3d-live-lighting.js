@@ -149,7 +149,9 @@
     var decoded = new Map();
     var missing = new Map();
 
-    function fetchDecoded(url, encoding, signal) {
+    function fetchDecoded(dem, z, x, y, signal) {
+        var url = tileUrl(dem.template, z, x, y);
+        var encoding = dem.encoding;
         var key = encoding + '|' + url;
         var hit = decoded.get(key);
         if (hit) {
@@ -160,7 +162,11 @@
         var failedAt = missing.get(key);
         if (failedAt && Date.now() - failedAt < RETRY_MS) return Promise.resolve(null);
         missing.delete(key);
-        var promise = decodeTile(url, encoding, signal).then(
+        /* A DEM that brings its own loader — the LiDAR archive, read through
+         * the one shared PMTiles instance — answers with the same tile shape
+         * (or null for a tile it does not have), without an HTTP request. */
+        var request = typeof dem.load === 'function' ? dem.load(z, x, y, signal) : decodeTile(url, encoding, signal);
+        var promise = request.then(
             function (tile) {
                 if (!tile) {
                     decoded.delete(key);
@@ -226,9 +232,8 @@
             var ty = y + tdy;
             if (ty < 0 || ty >= world) continue;
             for (var tdx = -rings; tdx <= rings; tdx++) {
-                var url = tileUrl(dem.template, z, wrapX(x + tdx, z), ty);
                 waits.push(
-                    fetchDecoded(url, dem.encoding, signal).then(
+                    fetchDecoded(dem, z, wrapX(x + tdx, z), ty, signal).then(
                         (function (key) {
                             return function (tile) {
                                 jobs[key] = tile;
@@ -285,7 +290,7 @@
      *  texels without data sit far below any ground (they neither cast nor receive). */
     function fetchTileGrid(dem, z, x, y, signal) {
         var n = dem.tileSize;
-        return fetchDecoded(tileUrl(dem.template, z, wrapX(x, z), y), dem.encoding, signal).then(function (tile) {
+        return fetchDecoded(dem, z, wrapX(x, z), y, signal).then(function (tile) {
             if (!tile) return null;
             var src = fitTile(tile, n);
             var data = new Float32Array(n * n);

@@ -98,8 +98,15 @@ check('netlify/, netlify.toml, backend/, the frontend, the PWA and data/ are byt
 /* netlify.toml still says exactly what the live site needs. */
 const toml = read('netlify.toml');
 check('netlify.toml still publishes the repository root', /publish\s*=\s*"\."/.test(toml));
-check('netlify.toml still builds the Corona catalogue, tolerating a CAST outage',
-    /command\s*=\s*"node tools\/build-corona-europe-catalog\.mjs \|\| true"/.test(toml));
+/* The build command may run another step before the Corona catalogue (the
+ * LiDAR archive's signed URL, tools/build-lidar-source.mjs); what must not
+ * change is that the catalogue is built at deploy time and that a CAST outage
+ * does not fail the deploy. */
+{
+    const buildCommand = (toml.match(/\[build\][\s\S]*?command\s*=\s*"([^"]*)"/) || [])[1] || '';
+    check('netlify.toml still builds the Corona catalogue, tolerating a CAST outage',
+        /(?:^|[;&(]\s*)node tools\/build-corona-europe-catalog\.mjs \|\| true\s*[);]?\s*$/.test(buildCommand), buildCommand);
+}
 check('netlify.toml still declares netlify/functions', /\[functions\][\s\S]{0,80}directory\s*=\s*"netlify\/functions"/.test(toml));
 for (const [route, fn] of ROUTES) {
     check(`netlify.toml still rewrites ${route} → /.netlify/functions/${fn}`,

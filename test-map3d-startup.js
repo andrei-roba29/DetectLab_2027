@@ -41,7 +41,16 @@ async function testCountryRace() {
     const sdk = new Promise(resolve => { resolveSDK = resolve; });
     const state = { open: false, healthTimers: [] };
     const noop = () => {};
+    /* Everything openNow() reaches for that is not part of this test: the
+     * first sync (the deck itself is tested in test-map3d-terrain.js), the
+     * projection restore after a style reload, and the LiDAR registration. */
+    const styledata = [];
+    let projections = 0, lidarRegistrations = 0, syncs = 0;
     const ctx = vm.createContext({ state, map: null, openGeneration: 0,
+        applyProjection: () => { projections++; },
+        hideVeil: noop, showDesktopHint: noop, terrainSource: () => ({}), runSync: () => { syncs++; },
+        startPanelWatcher: noop, announce3dReady: noop, pushError: noop, reportLidarError: noop,
+        root: { setTimeout: () => 1, DetectLabLidar: { register: () => { lidarRegistrations++; return true; } } },
         hasPremiumAccess: () => true, wrapper: () => true, ensureSurface: noop, ensureBar: noop, ensureToggle: noop,
         document: { body: { classList: { add: noop } }, addEventListener: noop },
         refreshToggle: noop, queueAnchorSync: noop, showVeil: noop, t: x => x,
@@ -49,7 +58,7 @@ async function testCountryRace() {
         resolveTerrain: () => Promise.resolve({}),
         registerProtocols: noop, REGISTRY: { config: () => ({}) },
         focusCamera: x => x, cameraFrom2D: noop, deviceProfile: () => ({}),
-        buildMapOptions: noop, watchContextLoss: noop, watchResume: noop, settleOpeningView: noop, settleCameraElevation: noop, refreshBarCopy: noop, root: { setTimeout: () => 1 },
+        buildMapOptions: noop, watchContextLoss: noop, watchResume: noop, settleOpeningView: noop, settleCameraElevation: noop, refreshBarCopy: noop,
         fail3D() { failures++; }, console });
     const start = source.indexOf('    function openNow()');
     vm.runInContext(source.slice(start, source.indexOf('\n    /**', start)), ctx);
@@ -61,12 +70,18 @@ async function testCountryRace() {
     resolveSDK({ Map: function () {
         constructions++;
         this.touchZoomRotate = { enableRotation: noop };
-        this.on = noop;
+        this.on = (name, handler) => { if (name === 'styledata') styledata.push(handler); };
     } });
     assert.strictEqual(await old, false);
     assert.strictEqual(await current, true);
     assert.strictEqual(constructions, 1, 'only the current country creates a map');
     assert.strictEqual(failures, 0);
+    assert.strictEqual(lidarRegistrations, 1, 'the LiDAR archive registers its protocol once per open');
+    /* A style reload (Liberty, a restored basemap…) must not lose the globe:
+     * openNow() re-applies the projection on every styledata. */
+    styledata.forEach(handler => handler({}));
+    assert.ok(projections >= 1, 'the projection is restored after a style reload');
+    assert.strictEqual(syncs, 1, 'the first styledata also runs the first deck sync');
 }
 function testOpeningSettle() {
     const frames = [], timers = [], calls = [];
@@ -96,8 +111,8 @@ function testOpeningSettle() {
     frames[0]();
     assert.strictEqual(calls.length, 6, 'replacement map is not touched');
     assert(source.includes('settleOpeningView(map, generation);'));
-    assert(fs.readFileSync('index.html', 'utf8').includes('js/map3d-terrain.js?v=20261220-terrain-gl'));
-    assert(fs.readFileSync('sw.js', 'utf8').includes('js/map3d-terrain.js?v=20261220-terrain-gl'));
+    assert(fs.readFileSync('index.html', 'utf8').includes('js/map3d-terrain.js?v=20261220-lidar-globe'));
+    assert(fs.readFileSync('sw.js', 'utf8').includes('js/map3d-terrain.js?v=20261220-lidar-globe'));
 }
 (async () => {
     await testLoader(0);
