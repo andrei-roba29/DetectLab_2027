@@ -278,6 +278,107 @@ async function main() {
         assert.strictEqual(after.zoom, 13);
         await page.evaluate(() => _dlMap.setView([0, 0], 12, { animate: false }));
 
+        // ── glued to the panes: the same place, a tile corner against the host ──
+        /* A reference tile layer in one of Leaflet's own panes. The screen
+         * position of one of its tile corners is read through the real DOM
+         * transforms (so through a CSS zoom, the panes' rotation and the map
+         * pane's translation), and the host has to put the same geographic
+         * point in the same place through its own transforms. */
+        const glue = await page.evaluate(async () => {
+            const lmap = _dlMap;
+            const ref = L.gridLayer({ tileSize: 256, pane: 'overlayPane', opacity: 0 });
+            ref.createTile = () => {
+                const c = document.createElement('canvas');
+                c.width = c.height = 256;
+                return c;
+            };
+            ref.addTo(lmap);
+            await new Promise((resolve) => {
+                if (Object.keys(ref._tiles).length) return resolve();
+                ref.once('load', resolve);
+                setTimeout(resolve, 3000);
+            });
+            const marker = L.marker(lmap.getCenter(), { opacity: 0, interactive: false, icon: L.divIcon({ iconSize: [0, 0], iconAnchor: [0, 0] }) }).addTo(lmap);
+            const pane = document.querySelector('.dl-terrain-gl-pane');
+            const wrap = pane.firstElementChild;
+            const matrix = (el) => {
+                const t = getComputedStyle(el).transform;
+                return t && t !== 'none' ? new DOMMatrix(t) : new DOMMatrix();
+            };
+            const apply = (el, p, offset) => {
+                const o = getComputedStyle(el).transformOrigin.split(' ').map(parseFloat);
+                const q = new DOMPoint(p.x - o[0], p.y - o[1]).matrixTransform(matrix(el));
+                return new DOMPoint(q.x + o[0] + offset[0], q.y + o[1] + offset[1]);
+            };
+            const chain = (els, p) => els.reduce((acc, [el, off]) => apply(el, acc, off || [0, 0]), new DOMPoint(p[0], p[1]));
+            const hostChain = [[wrap, [0, 0]], [pane, [0, 0]], [lmap._mapPane, [0, 0]]];
+            const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+            const corner = () => {
+                const size = lmap.getSize();
+                let best = null;
+                for (const tile of Object.values(ref._tiles)) {
+                    const pos = tile.el._leaflet_pos;
+                    if (!pos || !tile.el.isConnected) continue;
+                    const level = tile.el.parentElement;
+                    const p = chain([[level, [0, 0]], [level.parentElement, [0, 0]], [lmap._mapPane, [0, 0]]], [pos.x, pos.y]);
+                    const d = Math.hypot(p.x - size.x / 2, p.y - size.y / 2);
+                    if (!best || d < best.d) best = { d, level, container: level.parentElement, pos: [pos.x, pos.y], p };
+                }
+                return best;
+            };
+            const results = [];
+            for (const c of [
+                { name: 'north-up, map pane translated', bearing: 0, pan: [37, -23] },
+                { name: 'turned 30 degrees', bearing: 30, pan: [0, 0] },
+                { name: 'turned 30 degrees, map pane translated', bearing: 30, pan: [37, -23] }
+            ]) {
+                lmap.setView([0, 0], 12, { animate: false });
+                lmap.setBearing(c.bearing);
+                lmap.panBy(c.pan, { animate: false });
+                await frame();
+                await frame();
+                const tp = corner();
+                const ll = lmap.containerPointToLatLng([tp.p.x, tp.p.y]);
+                marker.setLatLng(ll);
+                await frame();
+                const h0 = __stack.map.project(ll);
+                const sH = chain(hostChain, [h0.x, h0.y]);
+                const rest = Math.hypot(sH.x - tp.p.x, sH.y - tp.p.y);
+                const during = [];
+                lmap.setZoomAround(lmap.containerPointToLatLng([128, 128]), 13);
+                const t0 = performance.now();
+                while (performance.now() - t0 < 200) {
+                    await frame();
+                    if (!lmap._animatingZoom || !tp.level.isConnected) continue;
+                    const sL = chain([[tp.level, [0, 0]], [tp.container, [0, 0]], [lmap._mapPane, [0, 0]]], tp.pos);
+                    const h = __stack.map.project(ll);
+                    const sH2 = chain(hostChain, [h.x, h.y]);
+                    during.push(Math.hypot(sH2.x - sL.x, sH2.y - sL.y));
+                }
+                await new Promise((resolve) => {
+                    const wait = () => (!lmap._animatingZoom && __stack.map.getZoom() === 12 && wrap.style.transform === 'none' ? resolve() : requestAnimationFrame(wait));
+                    wait();
+                });
+                const icon = marker._icon;
+                const sL = chain([[icon, [0, 0]], [icon.parentElement, [0, 0]], [lmap._mapPane, [0, 0]]], [0, 0]);
+                const h = __stack.map.project(ll);
+                const sH3 = chain(hostChain, [h.x, h.y]);
+                const pos = lmap._getMapPanePos();
+                results.push({ name: c.name, rest, during, after: Math.hypot(sH3.x - sL.x, sH3.y - sL.y), panePos: [pos.x, pos.y] });
+            }
+            lmap.removeLayer(ref);
+            lmap.removeLayer(marker);
+            lmap.setBearing(0);
+            lmap.setView([0, 0], 12, { animate: false });
+            return results;
+        });
+        for (const g of glue) {
+            assert(g.rest <= 1, `${g.name}: at rest the host is on the tile corner (${g.rest.toFixed(2)} px)`);
+            assert(g.during.length >= 2 && Math.max(...g.during) <= 1.5,
+                `${g.name}: through a CSS zoom the host stays on the tile corner (${g.during.map((d) => d.toFixed(2)).join(', ')} px)`);
+            assert(g.after <= 1, `${g.name}: after the zoom the host is on the marker (${g.after.toFixed(2)} px)`);
+        }
+
         // ── Elevation Hypso: a native colour relief under the hillshade ────
         await tick('[data-mode=hypsometry] .vm-line input[type=checkbox]');
         await page.waitForFunction(() => __stack.map.getLayer('dl-gl-hypsometry'));
