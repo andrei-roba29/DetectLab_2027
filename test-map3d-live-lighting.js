@@ -365,6 +365,42 @@ async function main() {
         console.log('  ✓ a slot with no data anywhere is remembered, not re-requested every frame');
     }
 
+    /* ══════════════════════════════════════════════════════════════════════
+     * 5. The map is idle when the answer comes: the frame that asks for the
+     *    ancestor is scheduled by the layer, not waited for
+     * ══════════════════════════════════════════════════════════════════════ */
+    {
+        const server = makeServer(256, (z) => z <= 12);
+        globalThis.fetch = server.fetch;
+        const gl = makeGl();
+        const tile = { z: 14, x: 9352, y: 5861 };
+        const map = makeMap(gl, { zoom: 14, tiles: [tile], flat: [], center: [25.5, 45.5], bounds: [25.45, 45.45, 25.55, 45.55] });
+        const api = lighting.create(maplibre, map, { dem: dem('e'), imagesBase: 'images/terrain/' });
+        api.apply(only('phong'));
+        const phong = api.layers.phong;
+        const askedFor = (z) => server.log.some((u) => u.indexOf('dem.test/e/' + z + '/') !== -1);
+
+        /* The one frame the row was switched on in; then the map goes idle. */
+        const idle = map.repaints;
+        phong.prerender(gl);
+        await flush();
+        assert.strictEqual(phong.store.entries.size, 0, 'the tile this DEM does not serve did not arrive');
+        assert(askedFor(14), 'the tile itself was asked for');
+        assert(!askedFor(13), 'and nothing below it yet: that takes a frame');
+        assert(map.repaints > idle, 'the tile that did not arrive scheduled a frame — the map is idle, so nothing else would');
+
+        /* The frames MapLibre renders because it was asked to, one level each. */
+        phong.prerender(gl);
+        await flush();
+        assert(askedFor(13) && !askedFor(12), 'the scheduled frame asks for the next ancestor');
+        assert(map.repaints > idle + 1, 'and its failure schedules the frame after it');
+        phong.prerender(gl);
+        await flush();
+        assert.deepStrictEqual(Array.from(phong.store.entries.keys()), ['12/2338/1465'],
+            'the third frame asks for the ancestor the DEM serves, which arrives and stands in');
+        console.log('  ✓ a tile that does not arrive schedules the frame that asks for its ancestor');
+    }
+
     console.warn = warn;
     const unexpected = warnings.filter((w) => !/unavailable/.test(w));
     assert.deepStrictEqual(unexpected, [], 'nothing but "tile unavailable" was reported');

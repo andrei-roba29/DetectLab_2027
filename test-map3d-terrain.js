@@ -120,9 +120,9 @@ const TAG_REGISTRY = '20261219-default-basemaps'; /* shared registry (Mapterhorn
     /* MapLibre 6.22 ships its worker as a second file, and the live lighting
      * module the 3D view loads: both must be in the shell, and the lighting
      * module before the viewer that reads it. */
-    assert(swJs.includes("'js/maplibre-gl-worker.js'") && swJs.includes("'js/map3d-live-lighting.js?v=2'"),
+    assert(swJs.includes("'js/maplibre-gl-worker.js'") && swJs.includes("'js/map3d-live-lighting.js?v=3'"),
         'sw.js precaches the MapLibre worker and the live lighting module');
-    const lightingTag = indexHtml.indexOf('js/map3d-live-lighting.js?v=2');
+    const lightingTag = indexHtml.indexOf('js/map3d-live-lighting.js?v=3');
     assert(lightingTag !== -1 && lightingTag < viewerTag, 'index.html loads the live lighting module before the viewer');
     const shellVersion = Number((swJs.match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1]);
     assert(shellVersion >= 196, 'sw.js cache is v196 or newer so installed PWAs get the mobile 3D fix');

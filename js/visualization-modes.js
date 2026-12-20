@@ -316,6 +316,11 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
              * on the 2D host or on the 3D map. Without it, the Leaflet
              * overlays below draw the same modes. */
             const gl = window.DLTerrainGL?.isEnabled?.() ? window.DLTerrainGL : null;
+            /* Lighting Effects as live GL layers: only over a DEM the live
+             * layers can take, on a host that has WebGL2 (js/terrain-gl.js
+             * canLight). Over any other source the row is the Leaflet
+             * overlays it always was, which read every kind of source. */
+            const lit = !!gl && (typeof gl.canLight !== 'function' || !!gl.canLight(settings, map));
             const create = (mode, keys, pass, raw) =>
                 (gl && gl.layer(map, mode, raw || snapshot, keys, row.name, files[key], pass)) ||
                 window.createTerrainOverlay(map, mode, snapshot, keys, row.name, files[key], pass);
@@ -326,23 +331,24 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
                     const slot = effect === 'slope' || effect === 'lrm' ? key : effect;
                     created.push(create(slot, [effect]));
                 }
-            } else if (key === 'lighting' && gl) {
+            } else if (key === 'lighting' && lit) {
                 // The live layers take the settings as they are: the shaders
                 // read the camera themselves, nothing is baked into a tile.
                 created.push(create('lighting', active.filter((id) => id !== 'buildings'), undefined, settings));
                 if (active.includes('buildings')) created.push(create('buildings', ['buildings']));
             } else if (key === 'lighting') {
-                if (active.includes('matcap')) created.push(create('matcap', ['matcap']));
+                // The whole row as Leaflet overlays: Matcap, Phong (multiply
+                // and add, so it shades the basemap), the terrain shadows.
+                const overlay = (mode, keys, pass) =>
+                    window.createTerrainOverlay(map, mode, snapshot, keys, row.name, files[key], pass);
+                if (active.includes('matcap')) created.push(overlay('matcap', ['matcap']));
                 if (active.includes('phong')) {
                     if (snapshot.phong.live && !viewer?.isOpen())
-                        created.push(
-                            create('lighting', ['phong'], 'multiply'),
-                            create('highlights', ['phong'], 'add')
-                        );
-                    else created.push(create('lighting', ['phong']));
+                        created.push(overlay('lighting', ['phong'], 'multiply'), overlay('highlights', ['phong'], 'add'));
+                    else created.push(overlay('lighting', ['phong']));
                 }
                 const shadows = active.filter((id) => id === 'shadow' || id === 'buildings');
-                if (shadows.length) created.push(create('materials', shadows));
+                if (shadows.length) created.push(overlay('materials', shadows));
             } else created.push(create(local ? 'local' : key, active));
             row.layer = created[0];
             row.extra = created.slice(1);

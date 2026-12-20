@@ -667,6 +667,17 @@ void main() {
                     layer.loggedFetchError = true;
                     console.warn('[live-lighting] DEM tile ' + key + ' unavailable: ' + ((error && error.message) || error));
                 }
+                /* A tile that never arrives changes what has to be asked for
+                 * next: resolve() turns to the nearest ancestor the provider
+                 * does serve. That happens on a rendered frame, and a map that
+                 * was idle when the answer came renders none — the fallback
+                 * was never started and the light stayed invisible until the
+                 * user happened to move the map. Schedule the frame here. */
+                if (!self.disposed) {
+                    self.layers.forEach(function (each) {
+                        each.changed();
+                    });
+                }
             });
     };
     DemTextures.prototype.prune = function () {
@@ -2276,7 +2287,7 @@ void main() {
     }
 
     var api = {
-        VERSION: '2026-12-15-live-lighting-v1',
+        VERSION: '2026-12-15-live-lighting-v2',
         create: create,
         /* exposed for the tests: the pure parts of the shadow renderer */
         _math: {
