@@ -23,7 +23,16 @@
 # momentarily down — the runtime proxy then covers for the missing snapshot.
 [build]
   publish = "."
-  command = "node tools/build-corona-europe-catalog.mjs || true"
+  # First: js/lidar-source.generated.js, the signed URL of the LiDAR PMTiles
+  # archive, from the SUPABASE_PMTILES_URL environment variable (Netlify →
+  # Site configuration → Environment variables). Without the variable the
+  # script writes "not configured" and exits 0 — a missing variable must not
+  # fail the deploy, and the 3D view then keeps its registry DEM. A script
+  # that FAILS does fail the deploy (`&&`): a site that silently lost the
+  # archive would look like a working deploy. The parentheses keep the Corona
+  # step's own `|| true` (a CAST outage) from swallowing that failure.
+  # The generated file is git-ignored; see tools/cloudflare-build.mjs step 0.
+  command = "node tools/build-lidar-source.mjs && (node tools/build-corona-europe-catalog.mjs || true)"
 
 # ── CORONA ("Satellite imagery 60's") catalogue proxy ───────────────────────
 # The map needs the Corona Atlas product catalogue

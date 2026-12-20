@@ -1440,10 +1440,13 @@
                 }
                 var creditsEl = doc.getElementById('map3d-sources');
                 var credits = creditsEl ? creditsEl.textContent.replace(/^\s*(Surse|Sources)\s*:\s*/i, '') : '';
-                if (!creditsOf(credits)) {
-                    var inner = map.getContainer().querySelector('.maplibregl-ctrl-attrib-inner');
-                    credits = inner ? inner.textContent : '';
-                }
+                /* The on-map line is a one-line summary when a source's full
+                 * credits are long (the LiDAR archive lists 151 datasets);
+                 * MapLibre's control holds every source's complete text, so
+                 * the picture gets whichever says more. */
+                var inner = map.getContainer().querySelector('.maplibregl-ctrl-attrib-inner');
+                var full = inner ? inner.textContent : '';
+                if (!creditsOf(credits) || creditsOf(full).length > creditsOf(credits).length) credits = full;
                 drawCredits(ctx, credits, canvas.width / k, canvas.height / k, k);
                 /* A tilted view is a perspective picture, not a map
                  * projection: no affine can georeference it. */

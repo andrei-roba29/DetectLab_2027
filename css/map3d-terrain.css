@@ -364,18 +364,91 @@ body.is-3d #map3d-bar { display: flex; }
 
 .m3d-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 
+/* The bar sits on whatever the map shows — imagery, or the white underbase
+ * when the basemap is faded out or still loading — so every control carries
+ * its own dark backing. A translucent tint over white left the labels
+ * unreadable. */
 .m3d-actions button {
     flex: 1 1 auto;
     padding: 5px 8px;
     border-radius: 6px;
     border: 1px solid rgba(184, 216, 240, 0.24);
-    background: rgba(184, 216, 240, 0.08);
+    background: rgba(6, 14, 30, 0.72);
     color: inherit;
     font: inherit;
     cursor: pointer;
 }
 
-.m3d-actions button:hover { background: rgba(184, 216, 240, 0.18); }
+.m3d-actions button:hover { background: rgba(22, 36, 62, 0.9); }
+
+/* The globe ⇄ flat toggle reads as a switch: lit while the Earth is a sphere. */
+.m3d-actions button[aria-pressed="true"] {
+    background: rgba(200, 169, 110, 0.94);
+    border-color: rgba(200, 169, 110, 1);
+    color: #060e1e;
+    font-weight: 600;
+}
+
+/* ── this view's own opacity controls ───────────────────────────────────────
+ * Two sliders that belong to the 3D view alone: the LiDAR archive's hillshade
+ * (above the basemap, below the labels) and the basemap itself (0 % leaves the
+ * white underbase). The 2D map's own sliders are never touched from here. */
+.m3d-layers { display: flex; flex-direction: column; gap: 6px; }
+
+.m3d-layer-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 8px;
+    border-radius: 6px;
+    border: 1px solid rgba(184, 216, 240, 0.24);
+    background: rgba(6, 14, 30, 0.72);
+    cursor: pointer;
+}
+.m3d-layer-row[hidden] { display: none; }
+.m3d-layer-name { flex: 0 0 auto; min-width: 58px; font-weight: 600; }
+.m3d-layer-row input[type="range"] {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    accent-color: rgba(200, 169, 110, 0.95);
+    cursor: pointer;
+}
+
+/* ── a message that stays on screen (the LiDAR archive's errors) ───────────
+ * Top-left: the search bar owns the top centre, the help button the top right,
+ * and the bar + 2D/3D switch the bottom. */
+#map3d-notice {
+    position: absolute;
+    top: 30px;
+    left: 12px;
+    z-index: 5;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    max-width: min(420px, calc(100% - 24px));
+    padding: 8px 10px 8px 12px;
+    border-radius: 8px;
+    border: 1px solid rgba(240, 160, 150, 0.55);
+    background: rgba(74, 18, 18, 0.94);
+    color: #fff;
+    font-family: 'Outfit', sans-serif;
+    font-size: 0.74rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+#map3d-notice[hidden] { display: none; }
+#map3d-notice .m3d-notice-close {
+    flex: 0 0 auto;
+    background: none;
+    border: 0;
+    color: inherit;
+    font: inherit;
+    font-size: 1rem;
+    line-height: 1;
+    padding: 0 2px;
+    cursor: pointer;
+}
 
 /* MapLibre's own controls inside the surface */
 /* Everything MapLibre adds is at bottom-left: the compact source-credit
@@ -391,6 +464,31 @@ body.is-3d #map3d-bar { display: flex; }
     font-size: 0.62rem;
 }
 #map3d-surface .maplibregl-ctrl-attrib a { color: rgba(200, 169, 110, 0.95); }
+/* The LiDAR archive's attribution names every producer it was built from, so
+ * the expanded source credits scroll instead of running off the screen. */
+/* Expanded, the credits of every source are listed here; the LiDAR archive
+ * alone names 151 datasets, so the panel is bounded and scrolls. On a wide
+ * window it stops left of the 3D bar (bottom centre); the width is in vw
+ * because the control's own container is shrink-to-fit, so a percentage
+ * would not resolve against the map. */
+#map3d-surface .maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-inner {
+    display: block;
+    /* 50vw − 104 = the bar's left edge; − 46 = this control's own padding
+     * and margin; − 14 = air between them. */
+    max-width: min(440px, calc(50vw - 164px));
+    max-height: 46vh;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+@media (max-width: 720px) {
+    /* A phone: the panel takes the width, and stops above the bar. */
+    #map3d-surface .maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-inner {
+        max-width: calc(100vw - 64px);
+        max-height: min(46vh, calc(100vh - 360px));
+    }
+}
+#map3d-surface .maplibregl-ctrl-attrib .dl-lidar-credits { display: block; line-height: 1.35; }
 #map3d-surface .maplibregl-ctrl-attrib-button {
     background-color: rgba(245, 240, 235, 0.92);
     border-radius: 50%;
@@ -952,3 +1050,26 @@ body.is-3d .lidar-gray-backing-option {
     cursor: pointer;
 }
 .lidar-gray-backing-option input { margin: 0; accent-color: #4fc3f7; }
+
+/* ── the always-visible credit line ─────────────────────────────────────────
+ * One line at the top of the view: which sources the deck is showing. It is
+ * a summary when a source's credits are long (the LiDAR archive lists 151
+ * datasets — the full list is in MapLibre's ⓘ control), so it never grows
+ * into a wall of text over the map. */
+#map3d-sources {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 1;
+    padding: 3px 10px;
+    font-size: 0.66rem;
+    line-height: 1.35;
+    color: rgba(245, 240, 235, 0.9);
+    background: rgba(6, 14, 30, 0.62);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: none;
+}
+#map3d-sources:empty { display: none; }

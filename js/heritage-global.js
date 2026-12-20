@@ -167,8 +167,16 @@
         if (ready) return ready;
         ready = loadSDK().then(function (gl) {
             if (!protocolRegistered) {
-                var protocol = new root.pmtiles.Protocol();
-                gl.addProtocol('pmtiles', protocol.tile);
+                /* One `pmtiles` registration for the whole page: the 3D view's
+                 * LiDAR archive (js/lidar-source.js) registers the library's
+                 * Protocol first when it is loaded, and this map then reads
+                 * its own archives through that same instance. */
+                var shared = root.DetectLabLidar && typeof root.DetectLabLidar.register === 'function' &&
+                    root.DetectLabLidar.register(gl);
+                if (!shared) {
+                    var protocol = new root.pmtiles.Protocol();
+                    gl.addProtocol('pmtiles', protocol.tile);
+                }
                 protocolRegistered = true;
             }
             container = doc.createElement('div');

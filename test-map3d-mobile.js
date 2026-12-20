@@ -290,9 +290,9 @@ assert(shellVersion >= 196,
  * Mapterhorn DEM becoming the default, and the viewer by the MapLibre 6.22
  * upgrade with the live lighting layers. */
 const TAGS = {
-    'js/layer-registry.js': '20261219-default-basemaps',
-    'js/map3d-terrain.js': '20261220-terrain-gl',
-    'css/map3d-terrain.css': '20261218-terrain-viewer-only',
+    'js/layer-registry.js': '20261220-lidar-globe',
+    'js/map3d-terrain.js': '20261220-lidar-globe',
+    'css/map3d-terrain.css': '20261220-lidar-globe',
     // Re-tagged whenever the catalogue changes: take the live one.
     'js/danish-layers.config.js': (indexHtml.match(/src="js\/danish-layers\.config\.js\?v=([^"]+)"/) || [])[1],
     'js/danish-layers.js': '20261218-terrain-viewer-only'

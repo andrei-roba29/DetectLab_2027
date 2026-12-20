@@ -1141,6 +1141,19 @@
 //   js/map3d-terrain.js, js/visualization-modes.js (v11), js/terrain-sheet.js
 //   (v8), js/translations.js and css/country-dock.css, css/map3d-terrain.css
 //   changed. Installed PWAs must refetch them.
+// v479: the 3D view's elevation model is a LiDAR PMTiles archive on Supabase
+//   Storage, read by the browser with byte-range requests (js/lidar-source.js
+//   is new; the signed URL comes from SUPABASE_PMTILES_URL through
+//   tools/build-lidar-source.mjs → js/lidar-source.generated.js, which is
+//   git-ignored and deliberately NOT precached). The Earth is drawn as a
+//   sphere (MapLibre's globe projection, flat at z12+), every basemap and
+//   layer is draped on it, a native hillshade of the archive sits over the
+//   basemap and under the labels, and the 3D bar gains the globe toggle and
+//   two opacity sliders of its own (LiDAR relief, basemap — 0 % is white).
+//   js/lidar-source.js, js/map3d-terrain.js, css/map3d-terrain.css,
+//   js/layer-registry.js, js/heritage-global.js and js/map3d-live-lighting.js
+//   (v4) changed; data/lidar-attribution.json is new. Installed PWAs must
+//   refetch them.
 // v478: Lighting Effects come back over a sparse DEM pyramid. A DEM tile the
 //   provider does not serve (Mapterhorn past its overview, a hole in the
 //   pyramid) now schedules the frame in which the live layers ask for the
@@ -1179,7 +1192,7 @@
 //   while the gesture runs. js/zoom-fluid.js is new; js/tile-perf.js,
 //   js/map-app.js (zoomSnap: 0), js/leaflet-hash.js and
 //   js/tools-elevation.js changed. Installed PWAs must refetch them.
-const CACHE_NAME = 'detectlab-v478-lighting-fallback';
+const CACHE_NAME = 'detectlab-v479-lidar-globe';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1254,6 +1267,16 @@ const PROTECTED_SITES_CACHE_KEY = 'protected-sites';
 //   archeo-report-pdf.js and translations.js.
 // ── Static assets to pre-cache on install ──
 const PRECACHE_URLS = [
+  // v479: the LiDAR archive, the globe and this view's own opacity controls
+  // (see the CACHE_NAME note). js/lidar-source.generated.js is NOT here: it
+  // carries the signed URL and does not exist without the environment variable.
+  'js/lidar-source.js?v=20261220-lidar-source',
+  'js/map3d-terrain.js?v=20261220-lidar-globe',
+  'css/map3d-terrain.css?v=20261220-lidar-globe',
+  'js/layer-registry.js?v=20261220-lidar-globe',
+  'js/heritage-global.js?v=20261220-lidar-globe',
+  'js/map3d-live-lighting.js?v=4',
+  'data/lidar-attribution.json',
   // v477: the terrain layers drawn by MapLibre (see the CACHE_NAME note).
   'js/terrain-gl.js?v=2',
   'js/terrain-tiles.js?v=10',

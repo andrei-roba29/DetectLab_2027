@@ -90,6 +90,18 @@
     var refreshJob = null;
     var refreshStatusTimer = null;
 
+    /* ── the LiDAR archive's own layer (js/lidar-source.js) ─────────────────
+     * ONE source, from ONE configuration (the archive header decides the zoom
+     * range and the bounds): the terrain drapes the deck on it and the
+     * hillshade layer that sits above the basemap and below the labels reads
+     * the very same tiles — so every tile is fetched once, not twice. The
+     * white underbase is what a 0 % basemap leaves on the sphere. */
+    var LIDAR_TERRAIN_SOURCE = 'm3d-lidar-dem';
+    var LIDAR_SHADE_LAYER = 'm3d-lidar-hillshade';
+    var UNDERBASE_LAYER = 'm3d-underbase';
+    var BASEMAP_VEIL_LAYER = 'm3d-basemap-veil';
+    var LIDAR_DEFAULT_ALPHA = 0.6;
+
     var state = {
         open: false,
         engine: 'maplibre',
@@ -165,7 +177,18 @@
         lastError: '',                   /* exact message, for the user to quote */
         probe: null,                     /* memoised webglProbe() result         */
         dem: null,                       /* the DEM provider this session uses   */
-        deckMoves: 0                     /* moveLayer calls of the last sync     */
+        deckMoves: 0,                    /* moveLayer calls of the last sync     */
+        /* ── globe + LiDAR layer ────────────────────────────────────────────
+         * The Earth is drawn as a sphere (MapLibre's `globe` projection) and
+         * the LiDAR archive's hillshade is laid over the basemap. Both are
+         * this view's own state: the 2D map is never told about either. */
+        globe: true,                     /* false = flat Mercator                */
+        lidarOn: true,                   /* the LiDAR hillshade layer            */
+        lidarAlpha: LIDAR_DEFAULT_ALPHA, /* its opacity (alpha of the colours)   */
+        basemapAlpha: 1,                 /* the basemap's opacity, 3D only       */
+        lidar: null,                     /* { ready, error, missingTiles }       */
+        lidarPaintKey: null,             /* what the hillshade layer was last set to */
+        lidarNotice: null                /* the LiDAR message already shown      */
     };
 
     function isMobile() {
@@ -387,7 +410,16 @@
             terrainOff: 'Modelul de elevație nu s-a putut încărca',
             mirrored: 'oglindite din harta 2D',
             base: 'hartă de bază',
-            attribution: 'Surse'
+            attribution: 'Surse',
+            globe: 'Globă',
+            globeTitle: 'Comută între glob și harta plată',
+            lidar: 'LiDAR',
+            lidarTitle: 'Opacitatea reliefului LiDAR (deasupra hărții de bază)',
+            baseOpacity: 'Bază',
+            baseOpacityTitle: 'Opacitatea hărții de bază (0 % = alb)',
+            lidarFailed: 'Arhiva LiDAR nu a putut fi citită',
+            lidarCredits: 'Relief LiDAR — {n} seturi de date (lista completă: butonul info)',
+            dismiss: 'Închide'
         },
         en: {
             button: '3D',
@@ -430,7 +462,16 @@
             terrainOff: 'The elevation model could not be loaded',
             mirrored: 'mirrored from the 2D map',
             base: 'base map',
-            attribution: 'Sources'
+            attribution: 'Sources',
+            globe: 'Globe',
+            globeTitle: 'Switch between the globe and a flat map',
+            lidar: 'LiDAR',
+            lidarTitle: 'LiDAR hillshade opacity (above the basemap)',
+            baseOpacity: 'Basemap',
+            baseOpacityTitle: 'Basemap opacity (0 % = white)',
+            lidarFailed: 'The LiDAR archive could not be read',
+            lidarCredits: 'LiDAR elevation — {n} datasets (full list: info button)',
+            dismiss: 'Dismiss'
         }
     };
     function t(key) { var l = lang(); return (COPY[l] && COPY[l][key]) || COPY.en[key] || key; }
@@ -1764,7 +1805,19 @@
             }
         });
         var terrain = terrainSource();
-        if (terrain.attribution && !seen[terrain.attribution]) list.push(terrain.attribution);
+        var terrainCredit = String(terrain.attribution || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+        if (terrainCredit && !seen[terrainCredit]) {
+            seen[terrainCredit] = true;
+            /* The LiDAR archive's credits name every dataset it was built
+             * from (151 of them): they are in MapLibre's own control — the ⓘ
+             * button, where they scroll — and this always-visible line says
+             * how many there are and where the list is. Never 18 KB of text
+             * across the map. */
+            var lidar = root.DetectLabLidar;
+            var entries = state.lidar && state.lidar.ready && lidar && typeof lidar.status === 'function'
+                ? (lidar.status().attributionEntries || 0) : 0;
+            list.push(entries ? t('lidarCredits').replace('{n}', String(entries)) : terrainCredit);
+        }
         var basemaps = root.DetectLabBasemaps;
         var liberty = basemaps && basemapKey() === 'osm' ? basemaps.source('osm') : null;
         if (liberty && liberty.attribution && !seen[liberty.attribution]) list.push(liberty.attribution);
@@ -1790,6 +1843,50 @@
     function hideVeil() {
         if (!surface) return;
         surface.classList.remove('is-busy', 'is-error');
+    }
+
+    /* ── a message that has to stay on screen ───────────────────────────────
+     * The veil explains why the view could not open and then goes away. An
+     * archive that cannot be read is different: the view opens (flat) and the
+     * reason stays, in the user's words, until it is dismissed. */
+    var notice = null;
+
+    function ensureNotice() {
+        if (notice || !surface) return notice;
+        notice = document.createElement('div');
+        notice.id = 'map3d-notice';
+        notice.setAttribute('role', 'alert');
+        notice.hidden = true;
+        notice.innerHTML = '<span class="m3d-notice-text"></span>' +
+            '<button type="button" class="m3d-notice-close">×</button>';
+        notice.querySelector('.m3d-notice-close').addEventListener('click', function () { hideNotice(); });
+        surface.appendChild(notice);
+        return notice;
+    }
+
+    function showNotice(text) {
+        var el = ensureNotice();
+        if (!el) return;
+        el.querySelector('.m3d-notice-text').textContent = String(text || '');
+        el.querySelector('.m3d-notice-close').setAttribute('aria-label', t('dismiss'));
+        el.hidden = false;
+    }
+
+    function hideNotice() {
+        if (notice) notice.hidden = true;
+    }
+
+    /** A LiDAR archive failure, reported once per distinct message. */
+    function reportLidarError(message) {
+        var text = String(message || '');
+        if (!text) return;
+        pushError('LiDAR archive: ' + text);
+        /* Said once per message: the first sync, a style reload and a failing
+         * tile all reach this, and the console must not fill up with it. */
+        if (state.lidarNotice === text) return;
+        state.lidarNotice = text;
+        console.error('[Map3D] LiDAR archive: ' + text);
+        showNotice(t('lidarFailed') + ': ' + text);
     }
 
     /* ── the switch's anchor: Leaflet's bottom-left control column ───────────
@@ -2041,14 +2138,29 @@
             '<button type="button" class="m3d-reset">' + t('reset') + '</button>',
             '<button type="button" class="m3d-north">↑ N</button>',
             '<button type="button" class="m3d-flat">2D ⤓</button>',
+            /* The projection, not the camera: the Earth as a sphere or flat. */
+            '<button type="button" class="m3d-globe" aria-pressed="true">' + t('globe') + '</button>',
+            '</div>',
+            /* Two opacity controls of this view alone: the LiDAR archive's
+             * hillshade over the basemap, and the basemap over the white
+             * underbase. The 2D map's own sliders are never touched. */
+            '<div class="m3d-layers">',
+            '<label class="m3d-layer-row m3d-shade-row" hidden>',
+            '<span class="m3d-layer-name">' + t('lidar') + '</span>',
+            '<input type="range" class="m3d-shade-alpha" min="0" max="100" step="1" value="60">',
+            '</label>',
+            '<label class="m3d-layer-row m3d-base-row">',
+            '<span class="m3d-layer-name">' + t('baseOpacity') + '</span>',
+            '<input type="range" class="m3d-base-alpha" min="0" max="100" step="1" value="100">',
+            '</label>',
             '</div>'
         ].join('');
         host.appendChild(bar);
         watchAnalysisControl(bar);
 
         /* Camera movement is gesture-only on the desktop website: there are no
-         * pitch / bearing / exaggeration inputs to wire here. The three
-         * remaining action buttons are one-tap shortcuts, not sliders. */
+         * pitch / bearing / exaggeration inputs to wire here. The remaining
+         * action buttons are one-tap shortcuts, not sliders. */
         bar.querySelector('.m3d-reset').addEventListener('click', function () { resetView(true); });
         bar.querySelector('.m3d-north').addEventListener('click', function () {
             if (map) map.setBearing(0);
@@ -2056,6 +2168,14 @@
         bar.querySelector('.m3d-flat').addEventListener('click', function () {
             if (map) map.easeTo({ pitch: 0, bearing: 0, duration: 400 });
         });
+        bar.querySelector('.m3d-globe').addEventListener('click', function () { setGlobe(!state.globe); });
+        bar.querySelector('.m3d-shade-alpha').addEventListener('input', function (event) {
+            setLidarOpacity(Number(event.target.value) / 100);
+        });
+        bar.querySelector('.m3d-base-alpha').addEventListener('input', function (event) {
+            setBasemapOpacity(Number(event.target.value) / 100);
+        });
+        refreshBarCopy();
         bar.querySelector('.m3d-collapse').addEventListener('click', function () {
             bar.classList.toggle('collapsed');
             var collapsed = bar.classList.contains('collapsed');
@@ -2081,6 +2201,29 @@
         bar.querySelector('.m3d-head span').textContent = t('title');
         var reset = bar.querySelector('.m3d-reset');
         if (reset) { reset.textContent = t('reset'); reset.title = t('resetTitle'); }
+        var globe = bar.querySelector('.m3d-globe');
+        if (globe) {
+            globe.textContent = t('globe');
+            globe.title = t('globeTitle');
+            globe.setAttribute('aria-pressed', state.globe ? 'true' : 'false');
+        }
+        var shadeRow = bar.querySelector('.m3d-shade-row');
+        if (shadeRow) {
+            /* Nothing to fade without the archive — or with one that could
+             * not be read: the row stays hidden. */
+            var lidar = root.DetectLabLidar;
+            var configured = !!(lidar && typeof lidar.isConfigured === 'function' && lidar.isConfigured());
+            shadeRow.hidden = !(configured && !(state.lidar && state.lidar.error));
+            shadeRow.title = t('lidarTitle');
+            var shade = bar.querySelector('.m3d-shade-alpha');
+            if (shade) shade.value = String(Math.round(state.lidarAlpha * 100));
+        }
+        var baseRow = bar.querySelector('.m3d-base-row');
+        if (baseRow) {
+            baseRow.title = t('baseOpacityTitle');
+            var base = bar.querySelector('.m3d-base-alpha');
+            if (base) base.value = String(Math.round(state.basemapAlpha * 100));
+        }
         refreshFocusRow();
         refreshToggle();
     }
@@ -2272,18 +2415,71 @@
      * fallback when that one cannot be reached (resolveTerrain, on open). */
     function terrainSource() { return state.dem || REGISTRY.terrainSource(); }
 
+    /** The DEM descriptor of a LiDAR archive that could not be read: no tiles,
+     *  so no terrain — and the reason, which the view shows. */
+    function unavailableLidar(message) {
+        return {
+            id: LIDAR_TERRAIN_SOURCE,
+            provider: 'lidar-pmtiles',
+            label: 'LiDAR PMTiles',
+            tiles: [],
+            encoding: 'terrarium',
+            tileSize: 512,
+            minzoom: 0,
+            maxzoom: 0,
+            attribution: '',
+            requiresKey: null,
+            missingKey: false,
+            unavailable: true,
+            error: message
+        };
+    }
+
     /**
      * Which DEM provider to open with.
      *
-     * Mapterhorn (the default) is a SPARSE pyramid: tiles it does not have
-     * answer 404, which is normal — MapLibre stands in with the parent tile.
-     * A host that cannot be reached at all is different: every request fails,
-     * the DEM never loads and the map stays flat for good. One probe of the
-     * provider's z0 tile tells the two apart before the style is built; a
-     * network failure (or a 5xx / 401 / 403) switches the session to
-     * config.terrain.fallback. The probe runs while the SDK downloads.
+     * With a LiDAR archive configured (js/lidar-source.js) that archive IS
+     * the elevation model: its header is read here, and nothing else is
+     * probed.
+     *
+     * Otherwise: Mapterhorn (the default) is a SPARSE pyramid: tiles it does
+     * not have answer 404, which is normal — MapLibre stands in with the
+     * parent tile. A host that cannot be reached at all is different: every
+     * request fails, the DEM never loads and the map stays flat for good.
+     * One probe of the provider's z0 tile tells the two apart before the
+     * style is built; a network failure (or a 5xx / 401 / 403) switches the
+     * session to config.terrain.fallback. The probe runs while the SDK
+     * downloads.
      */
     function resolveTerrain() {
+        var lidar = root.DetectLabLidar;
+        if (lidar && typeof lidar.isConfigured === 'function' && lidar.isConfigured()) {
+            /* The LiDAR archive IS this view's elevation model, and Mapterhorn
+             * is never the fallback for it: a storage backend that cannot serve
+             * byte ranges, an expired token or a missing file is reported as it
+             * is, and the view opens flat. The header is read while the rest of
+             * the view is being built — the zoom range and the bounds come from
+             * it, nothing is assumed. */
+            state.lidar = { ready: false, error: null, missingTiles: 0 };
+            return loadMapLibre().then(function (maplibre) {
+                if (!lidar.register(maplibre || root.maplibregl)) {
+                    throw new Error('The pmtiles library (js/vendor/pmtiles.js) is not loaded.');
+                }
+                return Promise.all([lidar.header(), lidar.attribution()]);
+            }).then(function () {
+                state.lidar.ready = true;
+                state.dem = lidar.terrainSource();
+                return state.dem;
+            }, function (error) {
+                var message = String((error && error.message) || error);
+                state.lidar.error = message;
+                state.dem = unavailableLidar(message);
+                /* On screen as soon as it is known, while the map is still
+                 * being built — the view opens flat, and says why. */
+                reportLidarError(message);
+                return state.dem;
+            });
+        }
         var ts = REGISTRY.terrainSource();
         state.dem = ts;
         var cfg = REGISTRY.config().terrain || {};
@@ -2348,17 +2544,71 @@
      *        GPU memory to open 3D at all. The DEM stays — the relief is the
      *        reason 3D exists.
      */
+    /**
+     * The paint of the LiDAR hillshade (MapLibre's native `hillshade` layer).
+     *
+     * The opacity is the alpha of the shadow and highlight colours — a
+     * hillshade layer has no opacity of its own — so the slider below it is an
+     * independent control: 0 % draws nothing, 100 % is the full relief.
+     */
+    function lidarHillshadePaint(alpha) {
+        var a = Number(alpha);
+        if (!isFinite(a)) a = 0;
+        a = Math.max(0, Math.min(1, a));
+        return {
+            'hillshade-method': 'combined',
+            'hillshade-illumination-direction': 315,
+            'hillshade-illumination-altitude': 45,
+            'hillshade-exaggeration': 1,
+            'hillshade-shadow-color': 'rgba(0,0,0,' + a + ')',
+            'hillshade-highlight-color': 'rgba(255,255,255,' + a + ')'
+        };
+    }
+
     function buildStyle(maplibre, safeMode) {
         var ts = terrainSource();
         var cfg = REGISTRY.config();
+        var lidar = root.DetectLabLidar;
+        var lidarReady = !!(lidar && typeof lidar.sourceSpec === 'function' && state.lidar && state.lidar.ready);
         var style = {
             version: 8,
             sources: {},
-            layers: [{ id: 'm3d-background', type: 'background', paint: { 'background-color': '#0a1526' } }]
+            /* The Earth as a sphere (MapLibre ≥ 5.5). applyProjection() puts
+             * it back after every style reload and follows the toggle. */
+            projection: { type: state.globe ? 'globe' : 'mercator' },
+            layers: [
+                { id: 'm3d-background', type: 'background', paint: { 'background-color': '#0a1526' } },
+                /* Solid white under the basemap layers: at 0 % basemap opacity
+                 * the sphere is white. The space around the globe is the sky's,
+                 * and stays dark. */
+                { id: UNDERBASE_LAYER, type: 'background', paint: { 'background-color': '#ffffff' } },
+                /* White over the basemap, under the LiDAR relief: this view's
+                 * own basemap opacity (applyBasemapAlpha). */
+                { id: BASEMAP_VEIL_LAYER, type: 'background', paint: { 'background-color': '#ffffff', 'background-opacity': 0 } }
+            ]
         };
 
-        /* DEM — the terrain's own raster-dem source. */
-        if (ts.tiles.length && !ts.missingKey) {
+        if (lidarReady) {
+            /* One source, one shared PMTiles instance: the terrain drapes the
+             * deck on it and the hillshade layer reads the same tiles (two
+             * sources would download every DEM tile twice). Zoom range and
+             * bounds are the header's; on a phone the zoom is capped like any
+             * other terrain source. */
+            var spec = lidar.sourceSpec();
+            style.sources[LIDAR_TERRAIN_SOURCE] = Object.assign({}, spec, {
+                maxzoom: isMobile() ? Math.min(spec.maxzoom, cfg.perf.mobileMaxTerrainZoom) : spec.maxzoom
+            });
+            style.terrain = { source: LIDAR_TERRAIN_SOURCE, exaggeration: state.exaggeration };
+            style.layers.push({
+                id: LIDAR_SHADE_LAYER,
+                type: 'hillshade',
+                source: LIDAR_TERRAIN_SOURCE,
+                layout: { visibility: state.lidarOn && state.lidarAlpha > 0 ? 'visible' : 'none' },
+                paint: lidarHillshadePaint(state.lidarAlpha)
+            });
+            state.lidarPaintKey = null;
+        } else if (ts.tiles.length && !ts.missingKey) {
+            /* DEM — the terrain's own raster-dem source. */
             style.sources[ts.id] = {
                 type: 'raster-dem',
                 tiles: ts.tiles,
@@ -2375,6 +2625,37 @@
             style.sky = Object.assign({}, cfg.sky.paint || {});
         }
         return style;
+    }
+
+    /** The projection the view wants, re-asserted after every style change. */
+    function applyProjection() {
+        if (!map || typeof map.setProjection !== 'function') return false;
+        var wanted = state.globe ? 'globe' : 'mercator';
+        var current = typeof map.getProjection === 'function' ? map.getProjection() : null;
+        if (current && current.type === wanted) return true;
+        try {
+            map.setProjection({ type: wanted });
+            return true;
+        } catch (e) {
+            pushError('projection: ' + String((e && e.message) || e));
+            return false;
+        }
+    }
+
+    /** The LiDAR hillshade layer's paint, written only when it changed. */
+    function applyLidarPaint() {
+        if (!map || !map.getLayer(LIDAR_SHADE_LAYER)) return;
+        var visible = state.lidarOn && state.lidarAlpha > 0;
+        var key = String(state.lidarAlpha) + '|' + (visible ? '1' : '0');
+        if (key === state.lidarPaintKey) return;
+        try {
+            map.setLayoutProperty(LIDAR_SHADE_LAYER, 'visibility', visible ? 'visible' : 'none');
+            var paint = lidarHillshadePaint(state.lidarAlpha);
+            Object.keys(paint).forEach(function (name) {
+                map.setPaintProperty(LIDAR_SHADE_LAYER, name, paint[name]);
+            });
+            state.lidarPaintKey = key;
+        } catch (e) { /* the style is reloading: the next pass writes it again */ }
     }
 
     /** The basemap key the 2D map is showing — null when the 2D stack is
@@ -2397,6 +2678,58 @@
         });
         bases.sort(function (a, b) { return a.z - b.z; });
         return bases[0] || null;
+    }
+
+    /**
+     * The basemap's own opacity in this view — a control of the 3D view
+     * alone. The 2D side keeps its own (the Raster Basemap fold: the pane's
+     * opacity, re-applied by js/visualization-modes.js), and nothing here
+     * ever writes over it.
+     *
+     * A raster basemap is faded by a white veil laid over it, with opacity
+     * (1 − this view's value): every layer's own paint stays what the 2D side
+     * left there, and 0 % shows the white underbase with the LiDAR relief on
+     * it. The OpenStreetMap basemap is a vector style: it fades through its
+     * own paint properties instead (libertyOpacity), so its labels fade with
+     * it, and the veil stays clear.
+     */
+    function applyBasemapAlpha() {
+        if (!map || !map.getLayer(BASEMAP_VEIL_LAYER)) return;
+        var alpha = Number(state.basemapAlpha);
+        if (!isFinite(alpha)) alpha = 1;
+        alpha = Math.max(0, Math.min(1, alpha));
+        var veil = liberty3d.on ? 0 : 1 - alpha;
+        try {
+            if (map.getPaintProperty(BASEMAP_VEIL_LAYER, 'background-opacity') !== veil) {
+                map.setPaintProperty(BASEMAP_VEIL_LAYER, 'background-opacity', veil);
+            }
+        } catch (e) { /* the style is reloading: the next pass writes it again */ }
+    }
+
+    function setBasemapOpacity(value) {
+        var v = Number(value);
+        if (!isFinite(v)) return state.basemapAlpha;
+        state.basemapAlpha = Math.max(0, Math.min(1, v));
+        applyBasemapAlpha();
+        /* The OpenStreetMap basemap is a vector style: its layers fade through
+         * their own paint properties. */
+        applyLibertyOpacity(libertyOpacity());
+        return state.basemapAlpha;
+    }
+
+    function setLidarOpacity(value) {
+        var v = Number(value);
+        if (!isFinite(v)) return state.lidarAlpha;
+        state.lidarAlpha = Math.max(0, Math.min(1, v));
+        applyLidarPaint();
+        return state.lidarAlpha;
+    }
+
+    function setGlobe(on) {
+        state.globe = !!on;
+        applyProjection();
+        refreshBarCopy();
+        return state.globe;
     }
 
     function ensureBaseFallback() {
@@ -4156,15 +4489,17 @@
         liberty3d.paint = {};
     }
 
-    /** The basemap opacity the Raster Basemap fold put on the 2D pane. */
+    /** The basemap opacity the Raster Basemap fold put on the 2D pane, times
+     *  this view's own basemap opacity. */
     function libertyOpacity() {
+        var value = 1;
         try {
             var lmap = leafletMap();
             var pane = lmap && typeof lmap.getPane === 'function' ? lmap.getPane('pane_satellite') : null;
-            var value = pane && pane.style ? parseFloat(pane.style.opacity) : NaN;
-            if (!isNaN(value)) return Math.max(0, Math.min(1, value));
+            var paneValue = pane && pane.style ? parseFloat(pane.style.opacity) : NaN;
+            if (!isNaN(paneValue)) value = Math.max(0, Math.min(1, paneValue));
         } catch (e) { /* the 2D map is not there: fully opaque */ }
-        return 1;
+        return Math.max(0, Math.min(1, value * state.basemapAlpha));
     }
 
     /** A style opacity × the basemap opacity (the style's own values stay). */
@@ -4238,8 +4573,18 @@
         if (!map || typeof map.getStyle !== 'function' || !map.getStyle()) return;
         var order = typeof map.getLayersOrder === 'function' ? map.getLayersOrder() : [];
         var before;
+        var labelsBefore;
+        var shadeAt = order.indexOf(LIDAR_SHADE_LAYER);
         for (var i = 0; i < order.length; i += 1) {
-            if (order[i] !== 'm3d-background' && String(order[i]).indexOf(LIBERTY_PREFIX) !== 0) { before = order[i]; break; }
+            /* Above the background AND the white underbase: Liberty is a
+             * basemap, and a basemap that sat under the white layer would
+             * never be seen. */
+            if (order[i] === 'm3d-background' || order[i] === UNDERBASE_LAYER ||
+                String(order[i]).indexOf(LIBERTY_PREFIX) === 0) continue;
+            if (!before) before = order[i];
+            /* Its labels go over the LiDAR hillshade (and stay under every
+             * overlay): the first layer that is not Liberty's, after it. */
+            if (shadeAt >= 0 && i > shadeAt) { labelsBefore = order[i]; break; }
         }
         /* Glyphs: the 3D style has none, and every Liberty label needs them. */
         if (typeof style.glyphs === 'string' && typeof map.setGlyphs === 'function' && typeof map.getGlyphs === 'function') {
@@ -4273,7 +4618,7 @@
             if (map.getLayer(lid)) return;
             var spec = libertyLayerSpec(layer, spriteId);
             try {
-                map.addLayer(spec, before);
+                map.addLayer(spec, spec.type === 'symbol' && shadeAt >= 0 ? labelsBefore : before);
                 liberty3d.layers.push(lid);
                 var own = {};
                 Object.keys(LIBERTY_OPACITY).forEach(function (type) {
@@ -4288,6 +4633,8 @@
         liberty3d.failures = 0;
         liberty3d.alpha = null;
         applyLibertyOpacity(libertyOpacity());
+        /* Liberty fades itself, so the veil over the basemap is not needed. */
+        applyBasemapAlpha();
     }
 
     function removeLiberty3D() {
@@ -4312,6 +4659,8 @@
         liberty3d.sprite = null;
         liberty3d.alpha = null;
         liberty3d.paint = {};
+        /* A raster basemap is back in charge: the veil is its opacity again. */
+        applyBasemapAlpha();
     }
 
     /** Called on every sync: installs Liberty when it is the basemap, removes
@@ -4447,6 +4796,12 @@
     function computeDeckOrder(entries, present) {
         var order = [];
         if (present['m3d-background']) order.push('m3d-background');
+        /* White, under every basemap layer: what a 0 % basemap leaves on the
+         * sphere. */
+        if (present[UNDERBASE_LAYER]) order.push(UNDERBASE_LAYER);
+        /* The LiDAR hillshade sits above the basemap (the 2D basemap panes are
+         * below z 500) and under every overlay and every label. */
+        var shadeAt = order.length;
         entries.slice().sort(function (a, b) {
             var za = a.z == null ? 1000 : a.z;
             var zb = b.z == null ? 1000 : b.z;
@@ -4456,7 +4811,12 @@
             (entry.layerIds || [entry.id]).forEach(function (id) {
                 if (present[id]) order.push(id);
             });
+            if ((entry.z == null ? 1000 : entry.z) < 500) shadeAt = order.length;
         });
+        /* Over the basemap, in this order: the white veil (this view's basemap
+         * opacity), then the LiDAR hillshade. */
+        if (present[BASEMAP_VEIL_LAYER]) { order.splice(shadeAt, 0, BASEMAP_VEIL_LAYER); shadeAt += 1; }
+        if (present[LIDAR_SHADE_LAYER]) order.splice(shadeAt, 0, LIDAR_SHADE_LAYER);
         var seen = {};
         return order.filter(function (id) {
             if (seen[id]) return false;
@@ -4572,10 +4932,18 @@
         if (!map) return;
         refreshFocusOutline();
         var present = { 'm3d-background': !!map.getLayer('m3d-background') };
+        present[UNDERBASE_LAYER] = !!map.getLayer(UNDERBASE_LAYER);
+        present[BASEMAP_VEIL_LAYER] = !!map.getLayer(BASEMAP_VEIL_LAYER);
+        present[LIDAR_SHADE_LAYER] = !!map.getLayer(LIDAR_SHADE_LAYER);
         var entries = p.entries.slice().sort(function (a, b) {
             if (a.z !== b.z) return a.z - b.z;
             return a.seq - b.seq;
         });
+        /* The registry's boot fallback (no 2D basemap yet) is a basemap too:
+         * it takes the basemap slot, under the veil. */
+        if (map.getLayer('base.imagery')) {
+            entries.unshift({ id: 'base.imagery', layerIds: ['base.imagery'], z: 398, seq: -1 });
+        }
         entries.forEach(function (entry) {
             (entry.layerIds || [entry.id]).forEach(function (id) {
                 if (map.getLayer(id)) present[id] = true;
@@ -4611,9 +4979,33 @@
             order.splice.apply(order, [slot, 0].concat(terrain));
         }
 
+        /* Liberty (the "OpenStreetMap" basemap) around the LiDAR hillshade:
+         * its fills and lines under the relief, its labels over it — both
+         * above the veil and under every overlay. Without the hillshade the
+         * style keeps its own interleaved order, as before. */
+        if (liberty3d.on && present[LIDAR_SHADE_LAYER]) {
+            var shadeIndex = order.indexOf(LIDAR_SHADE_LAYER);
+            if (shadeIndex >= 0) {
+                var solids = [];
+                var symbols = [];
+                liberty3d.layers.forEach(function (id) {
+                    var spec = map.getLayer(id);
+                    if (!spec) return;
+                    (spec.type === 'symbol' ? symbols : solids).push(id);
+                });
+                order.splice.apply(order, [shadeIndex, 0].concat(solids));
+                order.splice.apply(order, [shadeIndex + solids.length + 1, 0].concat(symbols));
+            }
+        }
+
         state.deckMoves = restack(order);
         state.deckOrder = order;
         if (root.DetectLabVisualization) root.DetectLabVisualization.style3D(map, entries, p.cfg);
+        /* After the 2D side has had its say about the basemap's opacity: this
+         * view's own factor goes on top of it, and the LiDAR layer takes the
+         * opacity its slider says. */
+        applyBasemapAlpha();
+        applyLidarPaint();
         /* The focus outline is not a deck entry, so the re-stack above
          * leaves it wherever the layers it was once added over have since
          * been moved to — in practice underneath the opaque background,
@@ -4853,6 +5245,11 @@
             }
             if (!state.open || generation !== openGeneration) return false;
             registerProtocols(maplibre);
+            /* The `pmtiles` protocol, once for the whole page (Global Heritage
+             * reuses this registration when it is already there). */
+            if (root.DetectLabLidar && typeof root.DetectLabLidar.register === 'function') {
+                root.DetectLabLidar.register(maplibre);
+            }
             var cfg = REGISTRY.config();
             var cam = focusCamera(cameraFrom2D());
             var profile = deviceProfile();
@@ -4968,11 +5365,18 @@
                 if (terrainSource().missingKey) {
                     console.warn('[Map3D] Terrain provider needs an API key — running without terrain.');
                 }
+                refreshBarCopy();
+                /* An archive that could not be read: the view is open and flat,
+                 * and the reason stays on screen. */
+                if (state.lidar && state.lidar.error) reportLidarError(state.lidar.error);
                 runSync('initial');
                 startPanelWatcher();
                 announce3dReady();
             }
             map.on('styledata', function () { if (!state.firstSyncDone) { state.firstSyncDone = true; firstSync(); } });
+            /* The projection is part of the style: put it back after every
+             * style reload, whatever reloaded it. */
+            map.on('styledata', function () { applyProjection(); });
             map.on('load', firstSync);
             map.on('idle', function () { if (generation === openGeneration) hideVeil(); });
             map.on('idle', settleCameraElevation);
@@ -4984,7 +5388,18 @@
                 if (event.sourceId && event.isSourceLoaded) state.loadedSources[event.sourceId] = true;
             });
             map.on('error', function (event) {
-                var message = String((event && event.error && event.error.message) || (event && event.error) || '');
+                var error = event && event.error;
+                var message = String((error && error.message) || error || '');
+                if (error && error.lidarTile) {
+                    /* A tile the archive does not have is not a failure: the
+                     * parent tile stands in, and the count is kept. */
+                    if (error.lidarMissingTile) {
+                        if (state.lidar) state.lidar.missingTiles = (state.lidar.missingTiles || 0) + 1;
+                        return;
+                    }
+                    reportLidarError(message);
+                    return;
+                }
                 if (/terrain|dem/i.test(message)) {
                     console.warn('[Map3D] Terrain source error: ' + message);
                 }
@@ -5102,6 +5517,10 @@
         state.safeMode = false;
         state.contextLost = false;
         state.dem = null;
+        state.lidar = null;
+        state.lidarPaintKey = null;
+        state.lidarNotice = null;
+        hideNotice();
         stopPanelWatcher();
         state.healthTimers.forEach(function (timer) { root.clearTimeout(timer); });
         state.healthTimers = [];
@@ -5383,13 +5802,20 @@
         /* The layers decode Terrarium / Mapbox Terrain-RGB images; a LERC or
          * protocol-backed DEM has no image tiles for them to read. */
         if (ts.encoding !== 'terrarium' && ts.encoding !== 'mapbox') return null;
-        return {
+        var dem = {
             template: ts.tiles[0],
             encoding: ts.encoding,
             tileSize: ts.tileSize || 256,
             minzoom: ts.minzoom || 0,
             maxzoom: ts.maxzoom
         };
+        /* The LiDAR archive: its tiles come from the one shared PMTiles
+         * instance, through a loader instead of an HTTP template. */
+        var lidar = root.DetectLabLidar;
+        if (ts.provider === 'lidar-pmtiles' && lidar && typeof lidar.decodeTile === 'function') {
+            dem.load = lidar.decodeTile;
+        }
+        return dem;
     }
 
     /**
@@ -5479,6 +5905,29 @@
                 misses: state.renderCache.misses
             },
             terrain: terrainSource(),
+            /* The projection (globe ⇄ flat) and the LiDAR archive's own layer:
+             * what was read from the header, what is drawn, what failed. */
+            globe: {
+                on: state.globe,
+                projection: map && typeof map.getProjection === 'function' ? ((map.getProjection() || {}).type || null) : null
+            },
+            basemapAlpha: state.basemapAlpha,
+            lidarArchive: (function () {
+                var lidar = root.DetectLabLidar;
+                var info = lidar && typeof lidar.status === 'function' ? lidar.status() : { configured: false };
+                return {
+                    configured: !!info.configured,
+                    ready: !!(state.lidar && state.lidar.ready),
+                    error: (state.lidar && state.lidar.error) || info.error || null,
+                    header: info.header || null,
+                    on: state.lidarOn,
+                    opacity: state.lidarAlpha,
+                    layer: !!(map && map.getLayer(LIDAR_SHADE_LAYER)),
+                    terrain: !!(map && map.getTerrain && map.getTerrain()),
+                    missingTiles: (state.lidar && state.lidar.missingTiles) || 0,
+                    attributionEntries: info.attributionEntries || 0
+                };
+            })(),
             engine: state.engine,
             proxyHosts: Object.keys(state.proxyHosts),
             directHosts: Object.keys(state.directHosts),
@@ -5633,6 +6082,14 @@
         refreshTiles: refreshTiles,
         setExaggeration: setExaggeration,
         getExaggeration: function () { return state.exaggeration; },
+        /* The globe ⇄ flat toggle, the LiDAR hillshade's opacity and the
+         * basemap's own opacity. All three are this view's alone. */
+        setGlobe: setGlobe,
+        getGlobe: function () { return state.globe; },
+        setLidarOpacity: setLidarOpacity,
+        getLidarOpacity: function () { return state.lidarAlpha; },
+        setBasemapOpacity: setBasemapOpacity,
+        getBasemapOpacity: function () { return state.basemapAlpha; },
         setPitch: function (v) { if (map) map.setPitch(Number(v) || 0); },
         /* Public bearing is the 2D (Leaflet) convention, like status().camera. */
         setBearing: function (v) { if (map) map.setBearing(bearingFlip(v)); },
@@ -5647,6 +6104,11 @@
         loadMapLibre: loadMapLibre,
         /* kept for the automated tests: build the style / options without a GPU */
         _buildStyle: function () { return buildStyle(root.maplibregl || {}); },
+        _resolveTerrain: function () { return resolveTerrain(); },
+        _lidarPaint: lidarHillshadePaint,
+        _applyProjection: applyProjection,
+        _applyBasemapAlpha: applyBasemapAlpha,
+        _reportLidarError: reportLidarError,
         _mapOptions: function (safeMode) {
             return buildMapOptions(cameraFrom2D(), deviceProfile(), !!safeMode);
         },

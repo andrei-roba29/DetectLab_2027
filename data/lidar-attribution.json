@@ -1,0 +1,1210 @@
+[
+  {
+    "source": "aalv",
+    "name": "Digital terrain model",
+    "license": "Creative Commons Attribution 4.0",
+    "producer": "Latvijas Ģeotelpiskās informācijas aģentūra",
+    "resolution": 20.0,
+    "access_year": 2025
+  },
+  {
+    "source": "aatw",
+    "name": "2024 edition of the 20-meter grid digital terrain model Taiwan",
+    "license": "Open Government Data License, version 1.0",
+    "producer": "Department of Land Administration, MOI",
+    "resolution": 20,
+    "access_year": 2026
+  },
+  {
+    "source": "at1",
+    "name": "Digitales Geländehöhenmodell (ALS-DGM) - Höhenraster",
+    "license": "CC-BY-4.0",
+    "producer": "BEV - Bundesamt für Eich- und Vermessungswesen",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "at10",
+    "name": "Digital Elevation Modell (DEM) Austria",
+    "license": "CC-BY-4.0: Land Kärnten - data.gv.at",
+    "producer": "geoland.at, Land Kärnten.",
+    "resolution": 10.0,
+    "access_year": 2025
+  },
+  {
+    "source": "atburgenland",
+    "name": "Digitales Geländemodell 5 Meter - Burgenland",
+    "license": "Creative Commons Namensnennung 4.0 International (CC BY 4.0)",
+    "producer": "burgenland.at. Land Burgenland",
+    "resolution": 5.0,
+    "access_year": 2025
+  },
+  {
+    "source": "atkaernten",
+    "name": "Digitales Gelände- und Oberflächenmodell Kärnten",
+    "license": "CC-BY-4.0: Land Kärnten - data.gv.at",
+    "producer": "ktn.gv.at. Land Kärnten",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "atoberoesterreich",
+    "name": "Digitales Geländemodell (DGM) Land Oberösterreich",
+    "license": "Creative Commons Namensnennung 4.0 International (CC BY 4.0)",
+    "producer": "land-oberoesterreich.gv.at. Land Oberösterreich",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "atsalzburg",
+    "name": "Digitales Geländemodell 1 m (DGM) Land Salzburg",
+    "license": "Creative Commons Namensnennung 4.0 International (CC BY 4.0)",
+    "producer": "salzburg.gv.at. Land Salzburg",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "au5a",
+    "name": "Digital Elevation Model (DEM) of Australia derived from LiDAR 5 Metre Grid",
+    "license": "CC BY 4.0",
+    "producer": "Geoscience Australia",
+    "resolution": 5.0,
+    "access_year": 2026
+  },
+  {
+    "source": "au5b",
+    "name": "Digital Elevation Model (DEM) of Australia derived from LiDAR 5 Metre Grid",
+    "license": "CC BY 4.0",
+    "producer": "Geoscience Australia",
+    "resolution": 5.0,
+    "access_year": 2026
+  },
+  {
+    "source": "au5c",
+    "name": "Digital Elevation Model (DEM) of Australia derived from LiDAR 5 Metre Grid",
+    "license": "CC BY 4.0",
+    "producer": "Geoscience Australia",
+    "resolution": 5.0,
+    "access_year": 2026
+  },
+  {
+    "source": "au5d",
+    "name": "Digital Elevation Model (DEM) of Australia derived from LiDAR 5 Metre Grid",
+    "license": "CC BY 4.0",
+    "producer": "Geoscience Australia",
+    "resolution": 5.0,
+    "access_year": 2026
+  },
+  {
+    "source": "au5e",
+    "name": "Digital Elevation Model (DEM) of Australia derived from LiDAR 5 Metre Grid",
+    "license": "CC BY 4.0",
+    "producer": "Geoscience Australia",
+    "resolution": 5.0,
+    "access_year": 2026
+  },
+  {
+    "source": "au5f",
+    "name": "Digital Elevation Model (DEM) of Australia derived from LiDAR 5 Metre Grid",
+    "license": "CC BY 4.0",
+    "producer": "Geoscience Australia",
+    "resolution": 5.0,
+    "access_year": 2026
+  },
+  {
+    "source": "au5g",
+    "name": "Digital Elevation Model (DEM) of Australia derived from LiDAR 5 Metre Grid",
+    "license": "CC BY 4.0",
+    "producer": "Geoscience Australia",
+    "resolution": 5.0,
+    "access_year": 2026
+  },
+  {
+    "source": "au5h",
+    "name": "Digital Elevation Model (DEM) of Australia derived from LiDAR 5 Metre Grid",
+    "license": "CC BY 4.0",
+    "producer": "Geoscience Australia",
+    "resolution": 5.0,
+    "access_year": 2026
+  },
+  {
+    "source": "au5i",
+    "name": "Digital Elevation Model (DEM) of Australia derived from LiDAR 5 Metre Grid",
+    "license": "CC BY 4.0",
+    "producer": "Geoscience Australia",
+    "resolution": 5.0,
+    "access_year": 2026
+  },
+  {
+    "source": "autas",
+    "name": "Tasmanian 2 metre Digital Elevation Model",
+    "license": "CC BY 3.0",
+    "producer": "The LIST ©State of Tasmania. Downloaded via Source Coop.",
+    "resolution": 2.0,
+    "access_year": 2026
+  },
+  {
+    "source": "beflanders",
+    "name": "Digitaal Hoogtemodel Vlaanderen II, DTM, raster, 1 m",
+    "license": "Model license for free reuse",
+    "producer": "agentschap Digitaal Vlaanderen",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "bewallonie",
+    "name": "Relief de la Wallonie - Modèle Numérique de Terrain (MNT) 2021-2022",
+    "license": "CC-BY 4.0",
+    "producer": "Service public de Wallonie (SPW)",
+    "resolution": 0.5,
+    "access_year": 2025
+  },
+  {
+    "source": "cahrdem2",
+    "name": "Canada DTM 2018-2024",
+    "license": "Open Government Licence - Canada",
+    "producer": "Natural Resources Canada",
+    "resolution": 2,
+    "access_year": 2026
+  },
+  {
+    "source": "chzh",
+    "name": "DTM Kanton Zürich",
+    "license": "CC0",
+    "producer": "Kanton Zürich, Amt für Raumentwicklung, Abteilung Geoinformation",
+    "resolution": 0.25,
+    "access_year": 2026
+  },
+  {
+    "source": "cy",
+    "name": "Cyprus DTM 2019",
+    "license": "CC BY 4.0",
+    "producer": "Τμήμα Κτηματολογίου και Χωρομετρίας",
+    "resolution": 1,
+    "access_year": 2025
+  },
+  {
+    "source": "cz",
+    "name": "Digital Terrain Model of the Czech Republic, 4th generation (DMR 4G), INSPIRE theme Elevation (EL) - GRID 5 m",
+    "license": "CC-BY 4.0",
+    "producer": "cuzk.gov.cz. Land Survey Office",
+    "resolution": 5.0,
+    "access_year": 2025
+  },
+  {
+    "source": "debayern",
+    "name": "Digitales Geländemodell 1m (DGM1)",
+    "license": "CC BY 4.0",
+    "producer": "Bayerische Vermessungsverwaltung",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "deberlin",
+    "name": "Digitale Geländemodelle - ATKIS DGM",
+    "license": "Datenlizenz Deutschland - Zero - Version 2.0",
+    "producer": "Senatsverwaltung für Stadtentwicklung, Bauen und Wohnen Berlin",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "debrandenburg",
+    "name": "Digitales Geländemodell 1m Brandenburg",
+    "license": "Datenlizenz Deutschland - Namensnennung - Version 2.0",
+    "producer": "GeoBasis-DE / LGB",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "debremen",
+    "name": "ATKIS - DGM1 Land Bremen",
+    "license": "CC-BY-4.0",
+    "producer": "Landesamt GeoInformation Bremen",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "debw",
+    "name": "DGM 1 Baden-Württemberg",
+    "license": "Datenlizenz Deutschland - Namensnennung - Version 2.0",
+    "producer": "LGL, www.lgl-bw.de, dl-de/by-2-0",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "debw025",
+    "name": "Baden-Württemberg DGM ALS_3",
+    "license": "Datenlizenz Deutschland - Namensnennung - Version 2.0",
+    "producer": "LGL, www.lgl-bw.de, dl-de/by-2-0",
+    "resolution": 0.25,
+    "access_year": 2026
+  },
+  {
+    "source": "dehamburg",
+    "name": "Digitales Höhenmodell Hamburg DGM 1",
+    "license": "Datenlizenz Deutschland - Namensnennung - Version 2.0",
+    "producer": "Freie und Hansestadt Hamburg, Landesbetrieb Geoinformation und Vermessung (LGV)",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "dehessen",
+    "name": "ATKIS-DGM 1",
+    "license": "Datenlizenz Deutschland - Zero - Version 2.0",
+    "producer": "Hessisches Ministerium für Umwelt, Klimaschutz, Landwirtschaft und Verbraucherschutz",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "demv",
+    "name": "Digitales Geländemodell 1m (DGM1) Mecklenburg-Vorpommern",
+    "license": "CC BY 4.0",
+    "producer": "© GeoBasis-DE/M-V 2025",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "deniedersachsen",
+    "name": "Digitales Geländemodell 1m (DGM1)",
+    "license": "CC BY 4.0",
+    "producer": "Landesamtes für Geoinformation und Landesvermessung Niedersachsen (LGLN)",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "denrw",
+    "name": "Digitales Geländemodell - Rasterweite 1 m",
+    "license": "Datenlizenz Deutschland - Zero - Version 2.0",
+    "producer": "Ministerium des Innern des Landes Nordrhein-Westfalen",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "derlp",
+    "name": "Digitales Geländemodell Gitterweite 1 m",
+    "license": "DL-DE->BY-2.0",
+    "producer": "©GeoBasis-DE / LVermGeoRP 2025",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "desaarland",
+    "name": "DGM 1 Saarland",
+    "license": "Datenlizenz Deutschland – Namensnennung – Version 2.0",
+    "producer": "GeoBasis DE/LVGL-SL 2025",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "desachsen",
+    "name": "Digitales Geländemodell (DGM1)",
+    "license": "Datenlizenz Deutschland - Namensnennung - Version 2.0",
+    "producer": "GeoSN, dl-de/by-2-0",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "desachsenanhalt",
+    "name": "DGM - Digitales Geländemodell",
+    "license": "Datenlizenz Deutschland - Namensnennung - Version 2.0",
+    "producer": "Landesamt für Vermessung und Geoinformation Sachsen-Anhalt (LVermGeo)",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "desh",
+    "name": "DGM 1 Schleswig-Holstein",
+    "license": "CC BY 4.0",
+    "producer": "© GeoBasis-DE/LVermGeo SH/CC BY 4.0",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "dethueringen",
+    "name": "DGM 1 Thüringen",
+    "license": "Datenlizenz Deutschland - Namensnennung - Version 2.0",
+    "producer": "© GDI-Th",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "dk",
+    "name": "Danmarks Højdemodel - Terræn",
+    "license": "CC BY 4.0",
+    "producer": "Klimadatastyrelsen Danmark",
+    "resolution": 0.4,
+    "access_year": 2025
+  },
+  {
+    "source": "dkfaroe",
+    "name": "DTM hæddarmodell",
+    "license": "Open Government Data",
+    "producer": "The Faroese Environment Agency, Umhvørvisstovan",
+    "resolution": 10.0,
+    "access_year": 2025
+  },
+  {
+    "source": "dkgreenland",
+    "name": "Elevation model Greenland",
+    "license": "CC BY 4.0",
+    "producer": "Klimadatastyrelsen Danmark",
+    "resolution": 2.0,
+    "access_year": 2025
+  },
+  {
+    "source": "ee",
+    "name": "Elevation Data Estonia 1m",
+    "license": "Republic of Estonia Land and Spatial Development Board opendata licence 2025",
+    "producer": "Elevation data 2021-2024, Republic of Estonia Land and Spatial Development Board",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "es2a",
+    "name": "Modelo Digital del Terreno - MDT02",
+    "license": "CC BY 4.0",
+    "producer": "MDT02-cob2 2015-2021 CC-BY 4.0 scne.es",
+    "resolution": 2.0,
+    "access_year": 2025
+  },
+  {
+    "source": "es2b",
+    "name": "Modelo Digital del Terreno - MDT02",
+    "license": "CC BY 4.0",
+    "producer": "MDT02-cob2 2015-2021 CC-BY 4.0 scne.es",
+    "resolution": 2.0,
+    "access_year": 2025
+  },
+  {
+    "source": "es2c",
+    "name": "Modelo Digital del Terreno - MDT02",
+    "license": "CC BY 4.0",
+    "producer": "MDT02-cob2 2015-2021 CC-BY 4.0 scne.es",
+    "resolution": 2.0,
+    "access_year": 2025
+  },
+  {
+    "source": "es5a",
+    "name": "Digital Terrain Model 1st Coverage with 5 m grid spacing",
+    "license": "CC BY 4.0",
+    "producer": "CC-BY 4.0 scne.es 2025",
+    "resolution": 5.0,
+    "access_year": 2025
+  },
+  {
+    "source": "es5b",
+    "name": "Digital Terrain Model 1st Coverage with 5 m grid spacing",
+    "license": "CC BY 4.0",
+    "producer": "CC-BY 4.0 scne.es 2025",
+    "resolution": 5.0,
+    "access_year": 2025
+  },
+  {
+    "source": "es5c",
+    "name": "Digital Terrain Model 1st Coverage with 5 m grid spacing",
+    "license": "CC BY 4.0",
+    "producer": "CC-BY 4.0 scne.es 2025",
+    "resolution": 5.0,
+    "access_year": 2025
+  },
+  {
+    "source": "es5d",
+    "name": "Digital Terrain Model 1st Coverage with 5 m grid spacing",
+    "license": "CC BY 4.0",
+    "producer": "CC-BY 4.0 scne.es 2025",
+    "resolution": 5.0,
+    "access_year": 2025
+  },
+  {
+    "source": "esmdt50a",
+    "name": "Modelo Digital del Terreno - MDT50",
+    "license": "CC BY 4.0",
+    "producer": "CC-BY 4.0 scne.es 2022-2025",
+    "resolution": 0.5,
+    "access_year": 2026
+  },
+  {
+    "source": "esmdt50b",
+    "name": "Modelo Digital del Terreno - MDT50",
+    "license": "CC BY 4.0",
+    "producer": "CC-BY 4.0 scne.es 2022-2025",
+    "resolution": 0.5,
+    "access_year": 2026
+  },
+  {
+    "source": "esmdt50c",
+    "name": "Modelo Digital del Terreno - MDT50",
+    "license": "CC BY 4.0",
+    "producer": "CC-BY 4.0 scne.es 2022-2025",
+    "resolution": 0.5,
+    "access_year": 2026
+  },
+  {
+    "source": "esmdt50d",
+    "name": "Modelo Digital del Terreno - MDT50",
+    "license": "CC BY 4.0",
+    "producer": "CC-BY 4.0 scne.es 2022-2025",
+    "resolution": 0.5,
+    "access_year": 2026
+  },
+  {
+    "source": "fi",
+    "name": "Elevation model 2 m",
+    "license": "Attribution 4.0 International (CC BY 4.0)",
+    "producer": "National Land Survey of Finland 2025. Downloaded via GeoCubes.",
+    "resolution": 2.0,
+    "access_year": 2025
+  },
+  {
+    "source": "frhd2154a",
+    "name": "MNT LiDAR HD",
+    "license": "Licence Ouverte / Open Licence version 2.0",
+    "producer": "Institut national de l'information géographique et forestière IGN",
+    "resolution": 0.5,
+    "access_year": 2026
+  },
+  {
+    "source": "frhd2154b",
+    "name": "MNT LiDAR HD",
+    "license": "Licence Ouverte / Open Licence version 2.0",
+    "producer": "Institut national de l'information géographique et forestière IGN",
+    "resolution": 0.5,
+    "access_year": 2026
+  },
+  {
+    "source": "frhd2154c",
+    "name": "MNT LiDAR HD",
+    "license": "Licence Ouverte / Open Licence version 2.0",
+    "producer": "Institut national de l'information géographique et forestière IGN",
+    "resolution": 0.5,
+    "access_year": 2026
+  },
+  {
+    "source": "frhd2154d",
+    "name": "MNT LiDAR HD",
+    "license": "Licence Ouverte / Open Licence version 2.0",
+    "producer": "Institut national de l'information géographique et forestière IGN",
+    "resolution": 0.5,
+    "access_year": 2026
+  },
+  {
+    "source": "frhd2154e",
+    "name": "MNT LiDAR HD",
+    "license": "Licence Ouverte / Open Licence version 2.0",
+    "producer": "Institut national de l'information géographique et forestière IGN",
+    "resolution": 0.5,
+    "access_year": 2026
+  },
+  {
+    "source": "frhd2975",
+    "name": "MNT LiDAR HD",
+    "license": "Licence Ouverte / Open Licence version 2.0",
+    "producer": "Institut national de l'information géographique et forestière IGN",
+    "resolution": 0.5,
+    "access_year": 2026
+  },
+  {
+    "source": "frhd5490",
+    "name": "MNT LiDAR HD",
+    "license": "Licence Ouverte / Open Licence version 2.0",
+    "producer": "Institut national de l'information géographique et forestière IGN",
+    "resolution": 0.5,
+    "access_year": 2026
+  },
+  {
+    "source": "frrgealti1caribbean",
+    "name": "RGE ALTI® 1m Guadeloupe, Martinique",
+    "license": "Licence Ouverte / Open Licence version 2.0",
+    "producer": "Institut national de l'information géographique et forestière IGN",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "frrgealti1corse",
+    "name": "RGE ALTI® 1m Corsica",
+    "license": "Licence Ouverte / Open Licence version 2.0",
+    "producer": "Institut national de l'information géographique et forestière IGN",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "frrgealti1guiana",
+    "name": "RGE ALTI® 1m French Guiana",
+    "license": "Licence Ouverte / Open Licence version 2.0",
+    "producer": "Institut national de l'information géographique et forestière IGN",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "frrgealti1mayotte",
+    "name": "RGE ALTI® 1m Mayotte",
+    "license": "Licence Ouverte / Open Licence version 2.0",
+    "producer": "Institut national de l'information géographique et forestière IGN",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "frrgealti1metro",
+    "name": "RGE ALTI® 1m Metropolitan France",
+    "license": "Licence Ouverte / Open Licence version 2.0",
+    "producer": "Institut national de l'information géographique et forestière IGN",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "frrgealti1reunion",
+    "name": "RGE ALTI® 1m Reunion",
+    "license": "Licence Ouverte / Open Licence version 2.0",
+    "producer": "Institut national de l'information géographique et forestière IGN",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "frrgealti1stpm",
+    "name": "RGE ALTI® 1m Saint Pierre and Miquelon",
+    "license": "Licence Ouverte / Open Licence version 2.0",
+    "producer": "Institut national de l'information géographique et forestière IGN",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "frrgealti5caribbean",
+    "name": "RGE ALTI® 5m Guadeloupe, Martinique",
+    "license": "Licence Ouverte / Open Licence version 2.0",
+    "producer": "Institut national de l'information géographique et forestière IGN",
+    "resolution": 5.0,
+    "access_year": 2025
+  },
+  {
+    "source": "frrgealti5corse",
+    "name": "RGE ALTI® 5m Corsica",
+    "license": "Licence Ouverte / Open Licence version 2.0",
+    "producer": "Institut national de l'information géographique et forestière IGN",
+    "resolution": 5.0,
+    "access_year": 2025
+  },
+  {
+    "source": "frrgealti5guiana",
+    "name": "RGE ALTI® 5m French Guiana",
+    "license": "Licence Ouverte / Open Licence version 2.0",
+    "producer": "Institut national de l'information géographique et forestière IGN",
+    "resolution": 5.0,
+    "access_year": 2025
+  },
+  {
+    "source": "frrgealti5mayotte",
+    "name": "RGE ALTI® 5m Mayotte",
+    "license": "Licence Ouverte / Open Licence version 2.0",
+    "producer": "Institut national de l'information géographique et forestière IGN",
+    "resolution": 5.0,
+    "access_year": 2025
+  },
+  {
+    "source": "frrgealti5metro",
+    "name": "RGE ALTI® 5m Metropolitan France",
+    "license": "Licence Ouverte / Open Licence version 2.0",
+    "producer": "Institut national de l'information géographique et forestière IGN",
+    "resolution": 5.0,
+    "access_year": 2025
+  },
+  {
+    "source": "frrgealti5reunion",
+    "name": "RGE ALTI® 5m Reunion",
+    "license": "Licence Ouverte / Open Licence version 2.0",
+    "producer": "Institut national de l'information géographique et forestière IGN",
+    "resolution": 5.0,
+    "access_year": 2025
+  },
+  {
+    "source": "frrgealti5stpm",
+    "name": "RGE ALTI® 5m Saint Pierre and Miquelon",
+    "license": "Licence Ouverte / Open Licence version 2.0",
+    "producer": "Institut national de l'information géographique et forestière IGN",
+    "resolution": 5.0,
+    "access_year": 2025
+  },
+  {
+    "source": "glo30",
+    "name": "COPERNICUS GLO-30",
+    "license": "COPERNICUS full, free and open license",
+    "producer": "DLR e.V. 2010-2014, Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA. All rights reserved. Accessed via OpenTopography and AWS Open Data.",
+    "resolution": 30.0,
+    "access_year": 2025
+  },
+  {
+    "source": "is",
+    "name": "ÍslandsDEM útgáfa 1.0",
+    "license": "CC BY 4.0",
+    "producer": "Natural Science Institute of Iceland",
+    "resolution": 10.0,
+    "access_year": 2025
+  },
+  {
+    "source": "isr10",
+    "name": "10 meter Digital Elevation Model (DEM) of Israel",
+    "license": "ASTER GDEM Public Domain",
+    "producer": "ASTER GDEM courtesy of METI and NASA processed by 4cast LTD using VTbuilder",
+    "resolution": 10.0,
+    "access_year": 2026
+  },
+  {
+    "source": "itaosta",
+    "name": "Modello Digitale del Terreno (DTM)",
+    "license": "CC BY 4.0",
+    "producer": "Dati estratti dal Modello Digitale del Terreno (DTM) della Regione Autonoma Valle d'Aosta",
+    "resolution": 2.0,
+    "access_year": 2025
+  },
+  {
+    "source": "itbozen",
+    "name": "Digitales Geländemodell (DGM 2,5m)",
+    "license": "Creative Commons CCZero",
+    "producer": "Amt für Landesplanung und Kartografie, Autonome Provinz Bozen",
+    "resolution": 2.5,
+    "access_year": 2025
+  },
+  {
+    "source": "itlombardia",
+    "name": "DTM 5X5 - Modello digitale del terreno (ed. 2015)",
+    "license": "CC BY 4.0",
+    "producer": "Regione Lombardia",
+    "resolution": 5.0,
+    "access_year": 2026
+  },
+  {
+    "source": "itpiemonte",
+    "name": "RIPRESA AEREA ICE 2009-2011 - DTM 5",
+    "license": "CC BY 4.0",
+    "producer": "Regione Piemonte - A1613B - Sistema informativo territoriale e ambientale",
+    "resolution": 5.0,
+    "access_year": 2026
+  },
+  {
+    "source": "itsardegnacostiera",
+    "name": "DTM e DSM passo 1 m fascia costiera 2008",
+    "license": "CC-BY 4.0",
+    "producer": "Regione Autonoma della Sardegna",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "itsardegnaurban",
+    "name": "DTM e DSM passo 1 metro dei centri urbani interni della Sardegna volo 2013",
+    "license": "CC-BY 4.0",
+    "producer": "Regione Autonoma della Sardegna",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "itsicily",
+    "name": "Modello digitale del terreno (MDT) 2m - Volo ATA 2012 2013",
+    "license": "CC-BY 4.0",
+    "producer": "Regione Siciliana - Assessorato del Territorio e dell'Ambiente - Area 2 Interdipartimentale - Nodo Regionale S.I.T.R",
+    "resolution": 2.0,
+    "access_year": 2025
+  },
+  {
+    "source": "ittrentino",
+    "name": "LiDAR PAT 2014 integrato con voli 2018 ed il LiDAR 2011 di Campolongo",
+    "license": "CC BY 2.5",
+    "producer": "Provincia Autonoma di Trento - Ufficio Sistemi Informativi - Servizio autorizzazioni e valutazioni ambientali",
+    "resolution": 5.0,
+    "access_year": 2026
+  },
+  {
+    "source": "jpdem10a",
+    "name": "基盤地図情報（数値標高モデル）",
+    "license": "国土地理院コンテンツ利用規約／測量法に基づく国土地理院長承認（使用）R 8JHs 131",
+    "producer": "国土交通省国土地理院",
+    "resolution": 10.0,
+    "access_year": 2026
+  },
+  {
+    "source": "jpdem10b",
+    "name": "基盤地図情報（数値標高モデル）",
+    "license": "国土地理院コンテンツ利用規約／測量法に基づく国土地理院長承認（使用）R 8JHs 131",
+    "producer": "国土交通省国土地理院",
+    "resolution": 10.0,
+    "access_year": 2026
+  },
+  {
+    "source": "jpdem1a",
+    "name": "基盤地図情報（数値標高モデル）",
+    "license": "国土地理院コンテンツ利用規約／測量法に基づく国土地理院長承認（使用）R 8JHs 131",
+    "producer": "国土交通省国土地理院",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "jpdem5a",
+    "name": "基盤地図情報（数値標高モデル）",
+    "license": "国土地理院コンテンツ利用規約／測量法に基づく国土地理院長承認（使用）R 8JHs 131",
+    "producer": "国土交通省国土地理院",
+    "resolution": 5.0,
+    "access_year": 2026
+  },
+  {
+    "source": "jpdem5b",
+    "name": "基盤地図情報（数値標高モデル）",
+    "license": "国土地理院コンテンツ利用規約／測量法に基づく国土地理院長承認（使用）R 8JHs 131",
+    "producer": "国土交通省国土地理院",
+    "resolution": 5.0,
+    "access_year": 2026
+  },
+  {
+    "source": "jpdem5c",
+    "name": "基盤地図情報（数値標高モデル）",
+    "license": "国土地理院コンテンツ利用規約／測量法に基づく国土地理院長承認（使用）R 8JHs 131",
+    "producer": "国土交通省国土地理院",
+    "resolution": 5.0,
+    "access_year": 2026
+  },
+  {
+    "source": "lu",
+    "name": "LiDAR 2019 - Modèle numérique de terrain (MNT)",
+    "license": "CC0",
+    "producer": "Administration du cadastre et de la topographie Luxembourg",
+    "resolution": 0.5,
+    "access_year": 2025
+  },
+  {
+    "source": "nlahn5lowresfilled",
+    "name": "Actueel Hoogtebestand Nederland, AHN5 5m",
+    "license": "CC BY 4.0",
+    "producer": "AHN.nl",
+    "resolution": 5.0,
+    "access_year": 2025
+  },
+  {
+    "source": "nlcaribischa",
+    "name": "Actueel Hoogtebestand Nederland, Saba, 0.5 m",
+    "license": "CC BY 4.0",
+    "producer": "AHN.nl",
+    "resolution": 0.5,
+    "access_year": 2026
+  },
+  {
+    "source": "nlcaribischb",
+    "name": "Actueel Hoogtebestand Nederland, St. Eustatius, 0.5 m",
+    "license": "CC BY 4.0",
+    "producer": "AHN.nl",
+    "resolution": 0.5,
+    "access_year": 2026
+  },
+  {
+    "source": "nlcaribischc",
+    "name": "Actueel Hoogtebestand Nederland, Bonaire, 0.5 m",
+    "license": "CC BY 4.0",
+    "producer": "AHN.nl",
+    "resolution": 0.5,
+    "access_year": 2026
+  },
+  {
+    "source": "no",
+    "name": "Terrengmodellar (DTM)",
+    "license": "CC BY 4.0",
+    "producer": "Kartverket",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "nosvalbard",
+    "name": "Terrengmodell Svalbard (S0 Terrengmodell)",
+    "license": "CC BY 4.0",
+    "producer": "Norwegian Polar Institute",
+    "resolution": 20.0,
+    "access_year": 2025
+  },
+  {
+    "source": "nz",
+    "name": "New Zealand LiDAR 1m DEM",
+    "license": "CC BY 4.0",
+    "producer": "Toitū Te Whenua Land Information New Zealand",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "pl1",
+    "name": "Numeryczny Model Terenu 1 m",
+    "license": "Open Government Data (Art. 40a. geod. i kartogr.)",
+    "producer": "Head Office of Geodesy and Cartography (GUGiK), National Geodetic and Cartographic Resource (PZGiK), Poland",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "pl5",
+    "name": "Numeryczny Model Terenu 5 m",
+    "license": "Open Government Data (Art. 40a. geod. i kartogr.)",
+    "producer": "Head Office of Geodesy and Cartography (GUGiK), National Geodetic and Cartographic Resource (PZGiK), Poland",
+    "resolution": 5.0,
+    "access_year": 2025
+  },
+  {
+    "source": "pt",
+    "name": "Digital Elevation Models of mainland Portugal",
+    "license": "CC BY 4.0",
+    "producer": "Direção-Geral do Território",
+    "resolution": 0.5,
+    "access_year": 2025
+  },
+  {
+    "source": "ptmadeira",
+    "name": "Modelo Digital do Terreno (MDT) da Ilha da Madeira",
+    "license": "CC BY 4.0",
+    "producer": "Instituto Geográfico Portugês",
+    "resolution": 10.0,
+    "access_year": 2025
+  },
+  {
+    "source": "ro",
+    "name": "LAKI II MNT 0.5m",
+    "license": "Romanian Open Government License v1.0 (OGL-ROU-1.0)",
+    "producer": "www.geoportal.gov.ro",
+    "resolution": 0.5,
+    "access_year": 2025
+  },
+  {
+    "source": "rw",
+    "name": "Rwanda 10m Digital Elevation Model",
+    "license": "Creative Commons Namensnennung 4.0 International (CC BY 4.0)",
+    "producer": "the National Land Authority (NLA), Water and Sanitation Corporation (WASAC) Ltd., Rwanda through UNDP, EMD, and windPRO",
+    "resolution": 10.0,
+    "access_year": 2026
+  },
+  {
+    "source": "se",
+    "name": "Markhöjdmodell Nedladdning",
+    "license": "CC0",
+    "producer": "Lantmäteriet",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "si",
+    "name": "DMR - digitalni model reliefa",
+    "license": "Creative Commons Attribution 4.0",
+    "producer": "Slovenian Environment Agency (ARSO)",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "sk",
+    "name": "DMR v 5.0",
+    "license": "CC BY Creative Commons Attribution („uvedenie autora“) 4.0",
+    "producer": "ÚGKK SR",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "swissalti3d",
+    "name": "swissALTI3D",
+    "license": "Open Government Data",
+    "producer": "Federal Office of Topography swisstopo",
+    "resolution": 0.5,
+    "access_year": 2026
+  },
+  {
+    "source": "tinitaly",
+    "name": "TINITALY, a digital elevation model of Italy with a 10 meters cell size (Version 1.1)",
+    "license": "Creative Commons Namensnennung 4.0 International (CC BY 4.0)",
+    "producer": "Istituto Nazionale di Geofisica e Vulcanologia (INGV)",
+    "resolution": 10.0,
+    "access_year": 2025
+  },
+  {
+    "source": "ukengland",
+    "name": "LIDAR Composite Digital Terrain Model (DTM) - 1m",
+    "license": "Open Government Licence",
+    "producer": "© Environment Agency",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "ukscotland",
+    "name": "LiDAR for Scotland Phase 1 - DTM",
+    "license": "Open Government Licence",
+    "producer": "Scottish Government",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "ukwales",
+    "name": "Wales DTM 1m",
+    "license": "Open Government License",
+    "producer": "Welsh Government and NRW",
+    "resolution": 1.0,
+    "access_year": 2025
+  },
+  {
+    "source": "us1aa",
+    "name": "1 meter Digital Elevation Models (DEMs) - USGS National Map 3DEP Downloadable Data Collection",
+    "license": "Public Domain (U.S. Government Work)",
+    "producer": "U.S. Geological Survey",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "us1ba",
+    "name": "1 meter Digital Elevation Models (DEMs) - USGS National Map 3DEP Downloadable Data Collection",
+    "license": "Public Domain (U.S. Government Work)",
+    "producer": "U.S. Geological Survey",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "us1ca",
+    "name": "1 meter Digital Elevation Models (DEMs) - USGS National Map 3DEP Downloadable Data Collection",
+    "license": "Public Domain (U.S. Government Work)",
+    "producer": "U.S. Geological Survey",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "us1cb",
+    "name": "1 meter Digital Elevation Models (DEMs) - USGS National Map 3DEP Downloadable Data Collection",
+    "license": "Public Domain (U.S. Government Work)",
+    "producer": "U.S. Geological Survey",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "us1cc",
+    "name": "1 meter Digital Elevation Models (DEMs) - USGS National Map 3DEP Downloadable Data Collection",
+    "license": "Public Domain (U.S. Government Work)",
+    "producer": "U.S. Geological Survey",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "us1da",
+    "name": "1 meter Digital Elevation Models (DEMs) - USGS National Map 3DEP Downloadable Data Collection",
+    "license": "Public Domain (U.S. Government Work)",
+    "producer": "U.S. Geological Survey",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "us1db",
+    "name": "1 meter Digital Elevation Models (DEMs) - USGS National Map 3DEP Downloadable Data Collection",
+    "license": "Public Domain (U.S. Government Work)",
+    "producer": "U.S. Geological Survey",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "us1dc",
+    "name": "1 meter Digital Elevation Models (DEMs) - USGS National Map 3DEP Downloadable Data Collection",
+    "license": "Public Domain (U.S. Government Work)",
+    "producer": "U.S. Geological Survey",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "us1ea",
+    "name": "1 meter Digital Elevation Models (DEMs) - USGS National Map 3DEP Downloadable Data Collection",
+    "license": "Public Domain (U.S. Government Work)",
+    "producer": "U.S. Geological Survey",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "us1eb",
+    "name": "1 meter Digital Elevation Models (DEMs) - USGS National Map 3DEP Downloadable Data Collection",
+    "license": "Public Domain (U.S. Government Work)",
+    "producer": "U.S. Geological Survey",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "us1ec",
+    "name": "1 meter Digital Elevation Models (DEMs) - USGS National Map 3DEP Downloadable Data Collection",
+    "license": "Public Domain (U.S. Government Work)",
+    "producer": "U.S. Geological Survey",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "us1fa",
+    "name": "1 meter Digital Elevation Models (DEMs) - USGS National Map 3DEP Downloadable Data Collection",
+    "license": "Public Domain (U.S. Government Work)",
+    "producer": "U.S. Geological Survey",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "us1fb",
+    "name": "1 meter Digital Elevation Models (DEMs) - USGS National Map 3DEP Downloadable Data Collection",
+    "license": "Public Domain (U.S. Government Work)",
+    "producer": "U.S. Geological Survey",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "us1fc",
+    "name": "1 meter Digital Elevation Models (DEMs) - USGS National Map 3DEP Downloadable Data Collection",
+    "license": "Public Domain (U.S. Government Work)",
+    "producer": "U.S. Geological Survey",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "us1ga",
+    "name": "1 meter Digital Elevation Models (DEMs) - USGS National Map 3DEP Downloadable Data Collection",
+    "license": "Public Domain (U.S. Government Work)",
+    "producer": "U.S. Geological Survey",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "us1gb",
+    "name": "1 meter Digital Elevation Models (DEMs) - USGS National Map 3DEP Downloadable Data Collection",
+    "license": "Public Domain (U.S. Government Work)",
+    "producer": "U.S. Geological Survey",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "us1gc",
+    "name": "1 meter Digital Elevation Models (DEMs) - USGS National Map 3DEP Downloadable Data Collection",
+    "license": "Public Domain (U.S. Government Work)",
+    "producer": "U.S. Geological Survey",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "us1ha",
+    "name": "1 meter Digital Elevation Models (DEMs) - USGS National Map 3DEP Downloadable Data Collection",
+    "license": "Public Domain (U.S. Government Work)",
+    "producer": "U.S. Geological Survey",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "us1hb",
+    "name": "1 meter Digital Elevation Models (DEMs) - USGS National Map 3DEP Downloadable Data Collection",
+    "license": "Public Domain (U.S. Government Work)",
+    "producer": "U.S. Geological Survey",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "us1hc",
+    "name": "1 meter Digital Elevation Models (DEMs) - USGS National Map 3DEP Downloadable Data Collection",
+    "license": "Public Domain (U.S. Government Work)",
+    "producer": "U.S. Geological Survey",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "us1ia",
+    "name": "1 meter Digital Elevation Models (DEMs) - USGS National Map 3DEP Downloadable Data Collection",
+    "license": "Public Domain (U.S. Government Work)",
+    "producer": "U.S. Geological Survey",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "us1ib",
+    "name": "1 meter Digital Elevation Models (DEMs) - USGS National Map 3DEP Downloadable Data Collection",
+    "license": "Public Domain (U.S. Government Work)",
+    "producer": "U.S. Geological Survey",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "us1ic",
+    "name": "1 meter Digital Elevation Models (DEMs) - USGS National Map 3DEP Downloadable Data Collection",
+    "license": "Public Domain (U.S. Government Work)",
+    "producer": "U.S. Geological Survey",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "us1ja",
+    "name": "1 meter Digital Elevation Models (DEMs) - USGS National Map 3DEP Downloadable Data Collection",
+    "license": "Public Domain (U.S. Government Work)",
+    "producer": "U.S. Geological Survey",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "us1jb",
+    "name": "1 meter Digital Elevation Models (DEMs) - USGS National Map 3DEP Downloadable Data Collection",
+    "license": "Public Domain (U.S. Government Work)",
+    "producer": "U.S. Geological Survey",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "us1jc",
+    "name": "1 meter Digital Elevation Models (DEMs) - USGS National Map 3DEP Downloadable Data Collection",
+    "license": "Public Domain (U.S. Government Work)",
+    "producer": "U.S. Geological Survey",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "us1ka",
+    "name": "1 meter Digital Elevation Models (DEMs) - USGS National Map 3DEP Downloadable Data Collection",
+    "license": "Public Domain (U.S. Government Work)",
+    "producer": "U.S. Geological Survey",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "us1kb",
+    "name": "1 meter Digital Elevation Models (DEMs) - USGS National Map 3DEP Downloadable Data Collection",
+    "license": "Public Domain (U.S. Government Work)",
+    "producer": "U.S. Geological Survey",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "us1kc",
+    "name": "1 meter Digital Elevation Models (DEMs) - USGS National Map 3DEP Downloadable Data Collection",
+    "license": "Public Domain (U.S. Government Work)",
+    "producer": "U.S. Geological Survey",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "us1la",
+    "name": "1 meter Digital Elevation Models (DEMs) - USGS National Map 3DEP Downloadable Data Collection",
+    "license": "Public Domain (U.S. Government Work)",
+    "producer": "U.S. Geological Survey",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "us1lb",
+    "name": "1 meter Digital Elevation Models (DEMs) - USGS National Map 3DEP Downloadable Data Collection",
+    "license": "Public Domain (U.S. Government Work)",
+    "producer": "U.S. Geological Survey",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "us1lc",
+    "name": "1 meter Digital Elevation Models (DEMs) - USGS National Map 3DEP Downloadable Data Collection",
+    "license": "Public Domain (U.S. Government Work)",
+    "producer": "U.S. Geological Survey",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "us1ma",
+    "name": "1 meter Digital Elevation Models (DEMs) - USGS National Map 3DEP Downloadable Data Collection",
+    "license": "Public Domain (U.S. Government Work)",
+    "producer": "U.S. Geological Survey",
+    "resolution": 1.0,
+    "access_year": 2026
+  },
+  {
+    "source": "usgs3dep13",
+    "name": "1/3rd arc-second Digital Elevation Models (DEMs) - USGS National Map 3DEP Downloadable Data Collection",
+    "license": "Public Domain (U.S. Government Work)",
+    "producer": "U.S. Geological Survey",
+    "resolution": 10.0,
+    "access_year": 2025
+  }
+]
