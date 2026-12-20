@@ -17,10 +17,10 @@ const read = (file) => fs.readFileSync(path.join(__dirname, file), 'utf8');
 
 const html = read('index.html');
 const sw = read('sw.js');
-for (const asset of ['js/terrain-gl.js?v=1', 'js/terrain-tiles.js?v=10', 'js/visualization-modes.js?v=13', 'js/map3d-terrain.js?v=20261220-terrain-gl']) {
+for (const asset of ['js/terrain-gl.js?v=2', 'js/terrain-tiles.js?v=10', 'js/visualization-modes.js?v=14', 'js/map3d-terrain.js?v=20261220-terrain-gl']) {
     assert(html.includes(asset) && sw.includes(asset), asset + ' is tagged in index.html and precached');
 }
-assert(sw.includes("CACHE_NAME = 'detectlab-v477-terrain-gl'"), 'the service worker cache is bumped');
+assert(sw.includes("CACHE_NAME = 'detectlab-v478-lighting-fallback'"), 'the service worker cache is bumped');
 
 /* js/terrain-tiles.js needs a window; nothing here touches the DOM. */
 global.window = global;

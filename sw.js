@@ -1141,6 +1141,16 @@
 //   js/map3d-terrain.js, js/visualization-modes.js (v11), js/terrain-sheet.js
 //   (v8), js/translations.js and css/country-dock.css, css/map3d-terrain.css
 //   changed. Installed PWAs must refetch them.
+// v478: Lighting Effects come back over a sparse DEM pyramid. A DEM tile the
+//   provider does not serve (Mapterhorn past its overview, a hole in the
+//   pyramid) now schedules the frame in which the live layers ask for the
+//   nearest ancestor that does exist — a map that was idle when the answer
+//   came used to render none, so the light stayed invisible until the user
+//   happened to move the map. And over a source the live layers cannot read
+//   (LERC, protocol-backed, custom) the row is the Leaflet overlays again
+//   instead of nothing. js/map3d-live-lighting.js (v3), js/terrain-gl.js (v2)
+//   and js/visualization-modes.js (v14) changed. Installed PWAs must refetch
+//   them.
 // v477: the terrain layers are drawn by MapLibre itself, as Iconem's
 //   terrain-viewer draws them (js/terrain-gl.js is new): a native hillshade
 //   and colour relief over a raster-dem source, raster layers over the tiles
@@ -1169,7 +1179,7 @@
 //   while the gesture runs. js/zoom-fluid.js is new; js/tile-perf.js,
 //   js/map-app.js (zoomSnap: 0), js/leaflet-hash.js and
 //   js/tools-elevation.js changed. Installed PWAs must refetch them.
-const CACHE_NAME = 'detectlab-v477-terrain-gl';
+const CACHE_NAME = 'detectlab-v478-lighting-fallback';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1245,9 +1255,9 @@ const PROTECTED_SITES_CACHE_KEY = 'protected-sites';
 // ── Static assets to pre-cache on install ──
 const PRECACHE_URLS = [
   // v477: the terrain layers drawn by MapLibre (see the CACHE_NAME note).
-  'js/terrain-gl.js?v=1',
+  'js/terrain-gl.js?v=2',
   'js/terrain-tiles.js?v=10',
-  'js/visualization-modes.js?v=13',
+  'js/visualization-modes.js?v=14',
   'js/map3d-terrain.js?v=20261220-terrain-gl',
   // v476: the default basemaps of the terrain viewer (see the CACHE_NAME note).
   'js/basemap-ge-historical.js?v=20261219-default-basemaps',
@@ -2491,7 +2501,7 @@ const PRECACHE_URLS = [
   // offset covers). See HISTORICAL_MAP_SHIFT.md §5.
   'js/hist-shift.js?v=20261106-hist-shift-3d',
   'js/map3d-mirror.js?v=20261106-hist-shift-3d',
-  'js/map3d-live-lighting.js?v=2',
+  'js/map3d-live-lighting.js?v=3',
   'js/map3d-terrain.js?v=20261215-live-lighting',
   // v473: no stray hillshade on an empty 3D map (see the CACHE_NAME note).
   'js/visualization-modes.js?v=10',

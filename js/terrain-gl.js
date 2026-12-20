@@ -38,6 +38,33 @@
         const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(String(hex));
         return m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : [0, 0, 0];
     };
+    /** The DEM the live lighting layers can take (js/map3d-live-lighting.js):
+     *  plain XYZ tiles in Terrarium or Mapbox Terrain-RGB. Null for anything
+     *  else — LERC, a protocol, a loader, a local file: no live form there. */
+    function liveDem(sourceId) {
+        let source = null;
+        try {
+            source = T && T.sources()[sourceId];
+        } catch {
+            source = null;
+        }
+        const encoding = (source && source.encoding) || 'terrarium';
+        return source &&
+            source.tiles &&
+            source.tiles.length &&
+            !source.missingKey &&
+            !source.protocol &&
+            !source.load &&
+            (encoding === 'terrarium' || encoding === 'mapbox')
+            ? {
+                  template: source.tiles[0],
+                  encoding,
+                  tileSize: source.tileSize || 256,
+                  minzoom: source.minzoom || 0,
+                  maxzoom: source.maxzoom
+              }
+            : null;
+    }
 
     // ── paint: the viewer's rules, over DetectLab's settings ────────────────
     /** computeHillshadePaint (lib/layer-paints.ts). `shade` is DetectLab's
@@ -385,24 +412,7 @@
                 return true;
             }
             if (!api || typeof api.create !== 'function') return false;
-            let source = null;
-            try {
-                source = T.sources()[sourceId];
-            } catch {
-                source = null;
-            }
-            const encoding = (source && source.encoding) || 'terrarium';
-            const dem =
-                source && source.tiles && source.tiles.length && !source.missingKey && !source.protocol && !source.load &&
-                (encoding === 'terrarium' || encoding === 'mapbox')
-                    ? {
-                          template: source.tiles[0],
-                          encoding,
-                          tileSize: source.tileSize || 256,
-                          minzoom: source.minzoom || 0,
-                          maxzoom: source.maxzoom
-                      }
-                    : null;
+            const dem = liveDem(sourceId);
             if (!dem) {
                 if (live) live.hide();
                 return false;
@@ -413,13 +423,18 @@
                 live = null;
             }
             if (!live) {
-                live = api.create(maplibre, map, {
-                    dem,
-                    imagesBase: 'images/terrain/',
-                    maxTextures: o.maxTextures || 32,
-                    maxTiles: o.maxTiles || 24,
-                    farField: o.farField !== false
-                });
+                try {
+                    live = api.create(maplibre, map, {
+                        dem,
+                        imagesBase: 'images/terrain/',
+                        maxTextures: o.maxTextures || 32,
+                        maxTiles: o.maxTiles || 24,
+                        farField: o.farField !== false
+                    });
+                } catch {
+                    live = null;
+                }
+                if (!live) return false;
                 liveKey = key;
             }
             const ok = live.apply(snapshot);
@@ -481,6 +496,7 @@
 
     // ── the 2D host: a MapLibre map glued to the Leaflet map ────────────────
     const hosts = new WeakMap(); // Leaflet map → Promise<stack|null>
+    const hostStacks = new WeakMap(); // Leaflet map → stack, once it exists
     let enabled = false;
     function createHost(lmap, maplibre) {
         const parent = lmap.getPane('mapPane') || lmap.getContainer();
@@ -620,6 +636,7 @@
             const maplibre = await viewer.loadMapLibre();
             if (!registerProtocols(maplibre)) return null;
             const stack = createHost(lmap, maplibre);
+            hostStacks.set(lmap, stack);
             enabled = true;
             if (typeof root.dispatchEvent === 'function' && typeof root.CustomEvent === 'function')
                 root.dispatchEvent(new root.CustomEvent('dl-terrain-gl-ready'));
@@ -627,6 +644,26 @@
         })().catch(() => null);
         hosts.set(lmap, promise);
         return promise;
+    }
+    /** Can the Lighting Effects row be drawn as live GL layers on this map's
+     *  host? The live layers (js/map3d-live-lighting.js) take plain XYZ
+     *  Terrarium / Terrain-RGB tiles and need WebGL2 and MapLibre's tile mesh;
+     *  anything else — a LERC source, a protocol, a local file, no live
+     *  lighting script — and the row keeps the Leaflet overlays that drew it
+     *  before, which read every kind of source. */
+    function canLight(settings, lmap) {
+        if (!liveDem(settings && settings.shade && settings.shade.source)) return false;
+        const api = root.DetectLabLiveLighting;
+        const maplibre = root.maplibregl;
+        if (!api || typeof api.create !== 'function') return false;
+        if (!maplibre || typeof maplibre.createTileMesh !== 'function') return false;
+        const stack = lmap && hostStacks.get(lmap);
+        if (!stack || !stack.map) return false;
+        try {
+            return !!stack.map.getCanvas().getContext('webgl2');
+        } catch {
+            return false;
+        }
     }
     const viewerMap = () => {
         const viewer = root.DetectLabMap3D;
@@ -647,6 +684,11 @@
      *  falls back to the Leaflet overlay. */
     function layer(lmap, mode, settings, active, name, files, pass) {
         if (!T || !ORDER.includes(mode) || !isEnabled()) return null;
+        /* Lighting Effects have a live form only over a DEM the live layers
+         * can take (canLight). Over any other source the row keeps the
+         * Leaflet overlays that drew it before: they read every kind of
+         * source. */
+        if (mode === 'lighting' && !canLight(settings, lmap)) return null;
         const keys = Array.isArray(active) ? active.slice() : [];
         const listeners = {};
         let attached = false,
@@ -753,7 +795,7 @@
     }
 
     const api = {
-        VERSION: '2026-12-20-terrain-gl-v1',
+        VERSION: '2026-12-20-terrain-gl-v2',
         ORDER,
         hillshadePaint,
         colorReliefPaint,
@@ -763,6 +805,7 @@
         registerProtocols,
         enable,
         isEnabled,
+        canLight,
         layer,
         /** The stack on a MapLibre map (the 3D deck reads its layer ids). */
         stackFor,
