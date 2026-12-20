@@ -1141,6 +1141,14 @@
 //   js/map3d-terrain.js, js/visualization-modes.js (v11), js/terrain-sheet.js
 //   (v8), js/translations.js and css/country-dock.css, css/map3d-terrain.css
 //   changed. Installed PWAs must refetch them.
+// v477: the terrain layers are drawn by MapLibre itself, as Iconem's
+//   terrain-viewer draws them (js/terrain-gl.js is new): a native hillshade
+//   and colour relief over a raster-dem source, raster layers over the tiles
+//   the kernels draw, live GL layers for matcap / phong / shadows — on a
+//   hidden host glued to the 2D map and on the 3D map, instead of CPU canvas
+//   tiles in Leaflet panes mirrored into the deck. js/terrain-tiles.js (v10),
+//   js/visualization-modes.js (v13) and js/map3d-terrain.js changed.
+//   Installed PWAs must refetch them.
 // v476: the Sources sheet's Default Basemaps are the terrain viewer's own:
 //   Historical Imagery (Esri Wayback, NASA HLS, Google Earth Historical —
 //   each with its date), Google Hybrid, Bing Aerial, ESRI World Imagery,
@@ -1161,7 +1169,7 @@
 //   while the gesture runs. js/zoom-fluid.js is new; js/tile-perf.js,
 //   js/map-app.js (zoomSnap: 0), js/leaflet-hash.js and
 //   js/tools-elevation.js changed. Installed PWAs must refetch them.
-const CACHE_NAME = 'detectlab-v476-default-basemaps';
+const CACHE_NAME = 'detectlab-v477-terrain-gl';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1236,6 +1244,11 @@ const PROTECTED_SITES_CACHE_KEY = 'protected-sites';
 //   archeo-report-pdf.js and translations.js.
 // ── Static assets to pre-cache on install ──
 const PRECACHE_URLS = [
+  // v477: the terrain layers drawn by MapLibre (see the CACHE_NAME note).
+  'js/terrain-gl.js?v=1',
+  'js/terrain-tiles.js?v=10',
+  'js/visualization-modes.js?v=13',
+  'js/map3d-terrain.js?v=20261220-terrain-gl',
   // v476: the default basemaps of the terrain viewer (see the CACHE_NAME note).
   'js/basemap-ge-historical.js?v=20261219-default-basemaps',
   'js/basemap-sources.js?v=20261219-default-basemaps',

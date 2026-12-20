@@ -139,6 +139,8 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
         // camera on every frame (js/map3d-live-lighting.js). Nothing is rebuilt,
         // so nothing in the deck is re-stacked. This is the 2D path only.
         if (threeD()) return;
+        // The live GL layers of js/terrain-gl.js read the camera on every frame.
+        if (rows.lighting.layer?._dlGl) return;
         const { phong, matcap } = options.settings;
         if (!rows.lighting.box.checked || !((phong.enabled && phong.camera) || (matcap.enabled && matcap.camera)))
             return;
@@ -212,6 +214,8 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
             shadow: s.shadow
         };
     }
+    const glLayer = (map, mode, settings, keys, name, files, pass) =>
+        window.DLTerrainGL?.layer?.(map, mode, settings, keys, name, files, pass) || null;
     function apply(key, rebuild = false, map = window._dlMap, automatic = false) {
         const row = rows[key];
         if (!map) return;
@@ -240,14 +244,9 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
                 else {
                     try {
                         const snapshot = options.resolveRamps(JSON.parse(JSON.stringify(settings)));
-                        const layer = window.createTerrainOverlay(
-                            map,
-                            'materials',
-                            snapshot,
-                            ['buildings'],
-                            row.name,
-                            files[key]
-                        );
+                        const layer =
+                            glLayer(map, 'buildings', snapshot, ['buildings'], row.name, files[key]) ||
+                            window.createTerrainOverlay(map, 'materials', snapshot, ['buildings'], row.name, files[key]);
                         layer.on('tileerror', () => {
                             if (row.layer === layer) report(key, true);
                         });
@@ -311,7 +310,14 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
         try {
             const snapshot = litSettings(map);
             const created = [];
-            const create = (mode, keys, pass) =>
+            /* MapLibre is there (js/terrain-gl.js): the row's layers are the
+             * viewer's own — a native hillshade / colour relief, raster layers
+             * over the tiles the kernels draw, live GL layers for the light —
+             * on the 2D host or on the 3D map. Without it, the Leaflet
+             * overlays below draw the same modes. */
+            const gl = window.DLTerrainGL?.isEnabled?.() ? window.DLTerrainGL : null;
+            const create = (mode, keys, pass, raw) =>
+                (gl && gl.layer(map, mode, raw || snapshot, keys, row.name, files[key], pass)) ||
                 window.createTerrainOverlay(map, mode, snapshot, keys, row.name, files[key], pass);
             if (key === 'analysis' || key === 'relief') {
                 // Apply master opacity to each effect, not a flattened bitmap.
@@ -320,6 +326,11 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
                     const slot = effect === 'slope' || effect === 'lrm' ? key : effect;
                     created.push(create(slot, [effect]));
                 }
+            } else if (key === 'lighting' && gl) {
+                // The live layers take the settings as they are: the shaders
+                // read the camera themselves, nothing is baked into a tile.
+                created.push(create('lighting', active.filter((id) => id !== 'buildings'), undefined, settings));
+                if (active.includes('buildings')) created.push(create('buildings', ['buildings']));
             } else if (key === 'lighting') {
                 if (active.includes('matcap')) created.push(create('matcap', ['matcap']));
                 if (active.includes('phong')) {
@@ -629,6 +640,8 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
         options.update();
         if (map && map !== observed) {
             observed = map;
+            // The 2D host: MapLibre, glued to this map, for the terrain layers.
+            window.DLTerrainGL?.enable?.(map);
             map.on('rotate', followCamera);
             map.on('layeradd layerremove', (event) => {
                 if (['pane_satellite', 'pane_sat_hist'].includes(event.layer.options?.pane)) queueMicrotask(sync);
@@ -638,6 +651,23 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
         }
         syncSections();
     }
+    // MapLibre has loaded for the 2D host (js/terrain-gl.js): every row the
+    // Leaflet overlays were drawing is drawn again, by MapLibre.
+    window.addEventListener('dl-terrain-gl-ready', () => {
+        for (const [key, row] of Object.entries(rows))
+            if (row.box.checked && row.layer && !row.layer._dlGl) commit(key, true);
+    });
+    // 2D ⇄ 3D: the MapLibre layers move to the map that is showing.
+    function retarget() {
+        for (const row of Object.values(rows))
+            for (const layer of [row.layer, ...(row.extra || [])]) if (layer?._dlGl) layer.retarget();
+    }
+    window.addEventListener('detectlab:3d-closed', () => {
+        retarget();
+        // The live layers of 3D are the 3D map's own: the row's layers are the
+        // 2D host's again.
+        if (rows.lighting.box.checked) commit('lighting', true);
+    });
     // The deck is up: hand it the lighting state (the sheet's body-class
     // watcher runs before the 3D map exists, so the first pass had no map).
     // The viewer announces it on window (js/map3d-terrain.js announce(), like
@@ -645,6 +675,7 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
     // lighting then stayed off in 3D until something else changed it.
     window.addEventListener('detectlab:3d-ready', () => {
         if (rows.lighting.box.checked) commit('lighting', true);
+        retarget();
     });
     // Reapply after a deck refresh, including desktop registry basemaps.
     function style3D(map, entries, config) {
