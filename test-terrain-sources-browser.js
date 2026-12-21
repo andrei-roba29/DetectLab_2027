@@ -15,7 +15,7 @@ const root = __dirname;
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 for (const asset of ['js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=3',
     'js/terrain-kernels.js?v=5', 'js/vendor/tz-lookup.js?v=1', 'js/terrain-ramps-library.js?v=1', 'js/terrain-ramps.js?v=1',
-    'js/terrain-options.js?v=8', 'js/terrain-tiles.js?v=10', 'js/terrain-gl.js?v=2', 'js/visualization-modes.js?v=14', 'js/terrain-sheet.js?v=8', 'css/terrain-sheet.css?v=7']) {
+    'js/terrain-options.js?v=9', 'js/terrain-tiles.js?v=10', 'js/terrain-gl.js?v=2', 'js/visualization-modes.js?v=15', 'js/terrain-sheet.js?v=9', 'css/terrain-sheet.css?v=8']) {
     assert(read('index.html').includes(asset) && read('sw.js').includes(asset), 'missing asset ' + asset);
 }
 assert(Number((read('sw.js').match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1]) >= 471, 'the service worker cache name');
@@ -207,7 +207,7 @@ const server = http.createServer((request, response) => {
                 <div id="layerPanel"><div class="transp-layer-row" data-category="free">
                     <input type="checkbox" id="uatToggle"><input type="checkbox" id="edgeToggle"><input type="checkbox" id="histToggle"><input type="checkbox" id="lidarToggle"></div>
                     <div class="transp-layer-row" data-category="premium"><input type="checkbox" id="premiumToggle"></div></div>
-                <aside id="terrainSheet"></aside></div>
+                <aside id="terrainSheet"></aside><div id="vizPanel"></div></div>
             ${scripts.map((name) => `<script src="/js/${name}.js"></script>`).join('\n').replace('<script src="/js/terrain-options.js"></script>', '<script>' + STUBS + '</script>\n<script src="/js/terrain-options.js"></script>')
             .replace('<script src="/js/visualization-modes.js"></script>', '<script>' + OVERLAY_STUB + '</script>\n<script src="/js/visualization-modes.js"></script>')}`, 'text/html');
     }
@@ -272,7 +272,7 @@ const server = http.createServer((request, response) => {
         section('Terrain');
         // A mode that is off has no overlay to rebuild: switch Hillshade on first, as a visitor would.
         await ev(() => { const box = document.querySelector('.vm-mode[data-mode=shade] input'); if (!box.checked) box.click(); });
-        check(await ev(() => __overlays.length === 1 && __overlays[0].mode === 'shade' && DetectLabVisualization.isHillshadeOn() && localStorage.getItem('dl.viz.shade') === '1' && !document.querySelector('.vm-opt[data-mode=shade]').hidden), 'switching Hillshade on draws its overlay, remembers the choice and shows its section in Options');
+        check(await ev(() => __overlays.length === 1 && __overlays[0].mode === 'shade' && DetectLabVisualization.isHillshadeOn() && localStorage.getItem('dl.viz.shade') === '1' && !document.querySelector('.vm-mode[data-mode=shade] .vm-body').hidden), 'switching Hillshade on draws its overlay, remembers the choice and shows its settings in the card');
         await ev(() => __t.click('.ts-src-row input[type=radio]', 'Esri World Elevation - LERC'));
         check(await ev(() => document.querySelector('#vm-shade [data-param=source]').value === 'esri' && __overlays.at(-1).source === 'esri'), 'picking a terrain source drives the Visualization fold and rebuilds its overlays');
         await ev(() => { const row = __t.text('.ts-src-row', 'Esri World Elevation - LERC', __t.fold(0).parentElement); row.querySelector('.ts-src-iconbtn').click(); });

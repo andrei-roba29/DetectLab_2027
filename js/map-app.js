@@ -8859,7 +8859,7 @@
 
             // Close panel when clicking outside
             document.addEventListener('click', function (e) {
-                if (!transpPanelOpen) return;
+                if (!transpPanelOpen || e.target.isConnected === false) return;
                 var panel = document.getElementById('transpPanel');
                 var tab = document.getElementById('transpTab');
                 if (!panel.contains(e.target) && !tab.contains(e.target)) {

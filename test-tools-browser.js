@@ -33,7 +33,7 @@ const check = (ok, what, detail) => {
 const html = read('index.html');
 const sw = read('sw.js');
 const css = read('css/tools.css');
-for (const asset of ['js/tools.js?v=1', 'css/tools.css?v=1', 'js/terrain-sheet.js?v=8']) {
+for (const asset of ['js/tools.js?v=1', 'css/tools.css?v=1', 'js/terrain-sheet.js?v=9']) {
     check(html.includes(asset) && sw.includes(asset), 'index.html and sw.js carry ' + asset);
 }
 for (const name of TOOL_FILES) {
@@ -246,7 +246,7 @@ const server = http.createServer((request, response) => {
             #map2d,#map3d{position:absolute;left:0;top:0;width:720px;height:600px}#map3d{z-index:2}#map3d[hidden]{display:none}
             #terrainSheet{left:auto;right:12px;margin:0}</style>
             <body class="is-pwa"><div class="map-frame"><div id="map2d"></div><div id="map3d" hidden></div>
-            <button id="transpTab"></button><aside id="terrainSheet"></aside></div>
+            <button id="transpTab"></button><aside id="terrainSheet"></aside><div id="vizPanel"></div></div>
             <div id="satPeriodTicks" hidden><span>2012</span><span>2018</span><span>2021</span><span>2025</span></div>
             ${SCRIPTS.map((name) => (name === 'map3d-mirror' ? '<script>' + STUBS + '</script>' : '') + `<script src="/js/${name}.js"></script>`).join('\n')}`, 'text/html');
     }

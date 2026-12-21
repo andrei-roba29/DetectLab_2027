@@ -26,7 +26,7 @@ async function main() {
     const html = read('index.html');
     const sw = read('sw.js');
     /* Installed PWAs keep the old script until it is re-tagged in both. */
-    for (const asset of ['js/visualization-modes.js?v=14', 'js/country-dock.js?v=20261218-terrain-viewer-only']) {
+    for (const asset of ['js/visualization-modes.js?v=15', 'js/country-dock.js?v=20261218-terrain-viewer-only']) {
         assert(html.includes(asset) && sw.includes(asset), asset + ' is tagged in index.html and precached');
     }
     /* The legacy hillshades and the switcher are gone from the sources. */
@@ -49,7 +49,7 @@ async function main() {
      * repository's own files are served. */
     const harness = `<!doctype html><meta charset="utf-8"><style>${read('css/leaflet.css')}\n${read('css/styles.css')}\n${read('css/terrain-sheet.css')}
         body {margin:0} .map-frame {height:100vh}</style><body class="is-pwa">
-        <div class="map-frame"><button id="transpTab"></button>${html.match(/<aside id="terrainSheet"[^>]*><\/aside>/)[0]}</div>`;
+        <div class="map-frame"><div id="vizPanel" style="position:fixed;top:0;right:0;width:272px;max-height:60vh;overflow:auto;z-index:20000"></div><button id="transpTab"></button>${html.match(/<aside id="terrainSheet"[^>]*><\/aside>/)[0]}</div>`;
     const server = http.createServer((request, response) => {
         const url = decodeURIComponent(request.url.split('?')[0]);
         if (url === '/__harness') {
@@ -149,7 +149,7 @@ async function main() {
         const stored = (page, key) => page.evaluate((k) => localStorage.getItem(k), key);
         const setRow = async (page, mode, on) => {
             const isOn = await page.$eval(`.vm-mode[data-mode=${mode}] .vm-line input[type=checkbox]`, (el) => el.checked);
-            if (isOn !== on) await page.click(`.vm-mode[data-mode=${mode}] .vm-line input[type=checkbox]`);
+            if (isOn !== on) await page.click(`.vm-mode[data-mode=${mode}] .apm-toggle-switch`);
         };
         const deckSync = (page) => page.evaluate(() => { DetectLabVisualization.sync(); window.__style(); });
 

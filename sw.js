@@ -1192,7 +1192,10 @@
 //   while the gesture runs. js/zoom-fluid.js is new; js/tile-perf.js,
 //   js/map-app.js (zoomSnap: 0), js/leaflet-hash.js and
 //   js/tools-elevation.js changed. Installed PWAs must refetch them.
-const CACHE_NAME = 'detectlab-v479-lidar-globe';
+// v480: the visualization modes moved from the bottom sheet to the layers
+//   window, in place of the Satellite, OSM Places and UAT rows. Installed PWAs
+//   must refetch the files listed under v480 below.
+const CACHE_NAME = 'detectlab-v480-viz-panel';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1277,6 +1280,13 @@ const PRECACHE_URLS = [
   'js/heritage-global.js?v=20261220-lidar-globe',
   'js/map3d-live-lighting.js?v=4',
   'data/lidar-attribution.json',
+  // v480: visualization modes in the layers window (see the CACHE_NAME note).
+  'js/visualization-modes.js?v=15',
+  'js/terrain-options.js?v=9',
+  'js/terrain-sheet.js?v=9',
+  'css/terrain-sheet.css?v=8',
+  'js/map-app.js?v=20261221-viz-panel',
+  'js/wms-health.js?v=20261221-viz-panel',
   // v477: the terrain layers drawn by MapLibre (see the CACHE_NAME note).
   'js/terrain-gl.js?v=2',
   'js/terrain-tiles.js?v=10',

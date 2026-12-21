@@ -13,7 +13,7 @@
  * The layout, the light pad and the sun position follow Iconem's terrain-viewer
  * (MIT, see js/vendor/terrain-viewer-LICENSE.txt); the solar formulas are the
  * usual spherical-astronomy identities (Cooper's declination). */
-window.buildTerrainOptions = function (rows, panels, refresh, openLayers) {
+window.buildTerrainOptions = function (rows, panels, refresh) {
     'use strict';
     const ramps = window.DLTerrainRamps;
     const settings = {},
@@ -2105,14 +2105,6 @@ window.buildTerrainOptions = function (rows, panels, refresh, openLayers) {
         }
     );
     folder('base', 'Local XYZ · z/x/y.png, .jpg, .webp');
-    {
-        const library = node(parent, 'button', 'Layers & overlays|Straturi și suprapuneri', 'vm-library');
-        library.type = 'button';
-        library.onclick = (event) => {
-            event.stopPropagation();
-            openLayers.click();
-        };
-    }
 
     // ── Elevation Color (Hypso) ─────────────────────────────────────────────
     section('hypsometry');

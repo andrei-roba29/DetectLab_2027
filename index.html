@@ -868,7 +868,7 @@
         }
 
     </style>
-    <link rel="stylesheet" href="css/terrain-sheet.css?v=7">
+    <link rel="stylesheet" href="css/terrain-sheet.css?v=8">
     <link rel="stylesheet" href="css/tools.css?v=1">
     <script>
         // Standalone (installed PWA) layout. `?pwa=1` forces the same layout in a
@@ -1740,6 +1740,14 @@
 
                     <div class="transp-divider active" data-category="free"></div>
 
+                    <!-- Visualization modes (js/visualization-modes.js fills this). -->
+                    <div id="vizPanel" class="viz-panel active" data-category="free"></div>
+
+                    <!-- The Satellite, OSM Places and UAT rows are no longer shown: the
+                         Raster Basemap mode replaces them. Their controls stay, hidden,
+                         because saved state, the Sources search, the on-map mirror and
+                         the animation tool drive the layers through them. -->
+                    <div id="retiredLayerRows" hidden>
                     <!-- Satellite basemap slider -->
                     <div class="transp-layer-row active" data-category="free">
                         <div class="transp-layer-label">
@@ -1832,6 +1840,8 @@
                     </div>
 
                     <div class="transp-divider active" data-category="free"></div>
+
+                    </div>
 
                     <!-- Romanian Heritage: switch-only parent, independently controlled sources. -->
                     <div class="transp-layer-row active ro-heritage-group" data-category="free" id="romanianHeritageRow">
@@ -5275,7 +5285,7 @@
          historical maps): probes one GetMap tile per layer, marks the row
          unavailable and explains 200-with-error-body failures instead of
          silently showing empty tiles. See js/wms-health.js. -->
-    <script src="js/wms-health.js?v=20261101-supabase-provider"></script>
+    <script src="js/wms-health.js?v=20261221-viz-panel"></script>
     <!-- Global tile performance governor: gesture-safe defaults for every tile
          layer of the app (LIDAR, CORONA 60's, historical maps, APM…), one tile
          update per layer per gesture and a page-wide budget on live tiles.
@@ -5401,7 +5411,7 @@
          its dates. Must load before map-app.js. -->
     <script src="js/basemap-ge-historical.js?v=20261219-default-basemaps"></script>
     <script src="js/basemap-sources.js?v=20261219-default-basemaps"></script>
-    <script src="js/map-app.js?v=20261219-default-basemaps"></script>
+    <script src="js/map-app.js?v=20261221-viz-panel"></script>
     <script src="js/romania-heritage.js?v=20261213-legacy-hover"></script>
     <link rel="stylesheet" href="css/romania-heritage.css?v=20261102-ro-heritage">
     <link rel="stylesheet" href="css/rvt-panel.css?v=20261101-robust-train">
@@ -5464,7 +5474,7 @@
     <script src="js/vendor/tz-lookup.js?v=1"></script>
     <script src="js/terrain-ramps-library.js?v=1"></script>
     <script src="js/terrain-ramps.js?v=1"></script>
-    <script src="js/terrain-options.js?v=8"></script>
+    <script src="js/terrain-options.js?v=9"></script>
     <!-- The terrain layers of Iconem's terrain-viewer, drawn by MapLibre itself:
          a native hillshade and colour relief over a raster-dem source, raster
          layers over the tiles the kernels draw, live GL layers for the light —
@@ -5477,7 +5487,7 @@
          the engine has no DOM in it; the section loads before the sheet. -->
     <script src="js/terrain-sources-library.js?v=1"></script>
     <script src="js/terrain-sources.js?v=1"></script>
-    <script src="js/visualization-modes.js?v=14"></script>
+    <script src="js/visualization-modes.js?v=15"></script>
     <script src="js/terrain-export.js?v=3"></script>
     <script src="js/terrain-export-ui.js?v=2"></script>
     <script src="js/terrain-sources-ui.js?v=3"></script>
@@ -5485,7 +5495,7 @@
          The folds of the sheet; their own files (js/tools-*.js) are fetched
          when one of them is first opened. Must load before the sheet. -->
     <script src="js/tools.js?v=1"></script>
-    <script src="js/terrain-sheet.js?v=8"></script>
+    <script src="js/terrain-sheet.js?v=9"></script>
     <!-- LiDAR in the 3D view (js/lidar-3d-focus.js): a national LiDAR pyramid
          cannot be draped the way a historical sheet is, so pressing 3D with a
          LiDAR layer switched on asks first — HOW MUCH (the chosen layers in
