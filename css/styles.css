@@ -5462,21 +5462,6 @@
             border-color: rgba(242, 170, 121, 0.22);
         }
 
-        /* ── SATELLITE „ISTORIC” PAIR ──
-           Selecting the Satellite layer (either its opacity slider or the
-           „Istoric” period slider) shows BOTH vertical mirrors at the same
-           time: the opacity one keeps its usual anchor, the period one sits
-           immediately to its left. Only four discrete stops
-           (2012 / 2018 / 2021 / 2025), so the value chip stays permanently
-           visible.
-
-           Two classes (0,2,0) keep this offset in control of any single-class
-           rule; the mobile block below re-states the narrower geometry with
-           the same specificity. */
-        .vertical-opacity-control.vertical-period-control {
-            right: calc(38px + 38px + 12px + env(safe-area-inset-right, 0px));
-        }
-
         .vertical-opacity-control.vertical-opacity-secondary {
             right: calc(38px + 38px + 12px + env(safe-area-inset-right, 0px));
         }
@@ -5484,69 +5469,6 @@
         /* ── O SINGURĂ OGLINDĂ = CEA MAI DIN DREAPTA POZIȚIE ── */
         .vertical-opacity-control.mirror-sole {
             right: calc(38px + env(safe-area-inset-right, 0px));
-        }
-
-        .vertical-opacity-control[data-kind="satperiod"] .vertical-opacity-value {
-            font-size: 0.54rem;
-            letter-spacing: 0.01em;
-        }
-
-        /* Four stop dots on the vertical period track: 2012 at the bottom of
-           the travel, then 2018 and 2021, with 2025 at the top. */
-        .vertical-period-control .vertical-opacity-slider-wrap::after {
-            content: '';
-            position: absolute;
-            left: 50%;
-            top: 50%;
-            width: 5px;
-            height: 141px;
-            transform: translate(-50%, -50%);
-            background-image:
-                radial-gradient(circle at 50% 50%, rgba(255,228,206,0.85) 1.3px, transparent 1.9px),
-                radial-gradient(circle at 50% 50%, rgba(255,228,206,0.85) 1.3px, transparent 1.9px),
-                radial-gradient(circle at 50% 50%, rgba(255,228,206,0.85) 1.3px, transparent 1.9px),
-                radial-gradient(circle at 50% 50%, rgba(255,228,206,0.85) 1.3px, transparent 1.9px);
-            background-size: 5px 5px;
-            background-position: 50% 0, 50% 33.333%, 50% 66.667%, 50% 100%;
-            background-repeat: no-repeat;
-            pointer-events: none;
-            z-index: 1;
-        }
-
-        /* Panel „Istoric” slider: same pastel-orange look as every .transp-slider,
-           plus four stop markers aligned with the 2012 / 2018 / 2021 / 2025 ticks.
-           The 6px inset matches half the 12px thumb width. */
-        input.transp-slider.sat-period-slider {
-            background:
-                radial-gradient(circle at 6px 50%, rgba(255,228,206,0.9) 1.5px, transparent 2.1px),
-                radial-gradient(circle at calc(6px + (100% - 12px) / 3) 50%, rgba(255,228,206,0.9) 1.5px, transparent 2.1px),
-                radial-gradient(circle at calc(6px + (100% - 12px) * 2 / 3) 50%, rgba(255,228,206,0.9) 1.5px, transparent 2.1px),
-                radial-gradient(circle at calc(100% - 6px) 50%, rgba(255,228,206,0.9) 1.5px, transparent 2.1px),
-                linear-gradient(
-                    90deg,
-                    var(--slider-fill) 0%,
-                    var(--slider-fill) var(--slider-pct, 0%),
-                    var(--slider-track-bg) var(--slider-pct, 0%),
-                    var(--slider-track-bg) 100%
-                );
-        }
-
-        .sat-period-ticks {
-            display: flex;
-            justify-content: space-between;
-            margin-top: 4px;
-            color: rgba(245,240,235,0.48);
-            font: 500 0.6rem/1 'Outfit', sans-serif;
-            letter-spacing: 0.02em;
-        }
-
-        .sat-period-ticks span {
-            transition: color 0.15s ease;
-        }
-
-        .sat-period-ticks span.active {
-            color: var(--slider-value-color);
-            font-weight: 700;
         }
 
         /* Cursor/focus/selection feedback makes both top-level cards and the
@@ -5646,11 +5568,8 @@
             }
 
             /* Phones / installed PWA: the mirror is 36px wide here, so the
-               Satellite pair and secondary mirror re-derive their left anchor
-               from THIS width instead of keeping the desktop 38px. */
-            .vertical-opacity-control.vertical-period-control {
-                right: calc(34px + 36px + 12px + env(safe-area-inset-right, 0px));
-            }
+               secondary mirror re-derives its left anchor from THIS width
+               instead of keeping the desktop 38px. */
 
             .vertical-opacity-control.vertical-opacity-secondary {
                 right: calc(34px + 36px + 12px + env(safe-area-inset-right, 0px));
@@ -5664,9 +5583,6 @@
                 width: 120px;
             }
 
-            .vertical-period-control .vertical-opacity-slider-wrap::after {
-                height: 121px;
-            }
 
             .vertical-opacity-layer {
                 font-size: 0.52rem;
@@ -5698,9 +5614,6 @@
                 width: 96px;
             }
 
-            .vertical-period-control .vertical-opacity-slider-wrap::after {
-                height: 97px;
-            }
         }
 
         @media (max-height: 360px) {
@@ -5712,9 +5625,6 @@
                 width: 74px;
             }
 
-            .vertical-period-control .vertical-opacity-slider-wrap::after {
-                height: 75px;
-            }
 
             .vertical-opacity-layer {
                 font-size: 0.44rem;

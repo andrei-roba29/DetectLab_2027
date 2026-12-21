@@ -62,7 +62,11 @@ window.initVisualizationModes = function (host) {
         heading: ['Visualization Modes', 'Moduri de vizualizare'],
         settings: ['Settings', 'Setări'],
         opacity: ['Opacity', 'Opacitate'],
-        imagery: ['Imagery year', 'Anul imaginii'],
+        historical: ['Historical images', 'Imagini istorice'],
+        historicalAbout: [
+            'Years with an image at the map centre, on a bar under the map',
+            'Anii cu imagine în centrul hărții, pe o bară sub hartă'
+        ],
         buildings: ['Choose a GeoJSON building file.', 'Selectează un fișier GeoJSON cu clădiri.'],
         local: [
             'Choose a local XYZ folder first (z/x/y.png).',
@@ -238,10 +242,11 @@ window.initVisualizationModes = function (host) {
                 rememberShade(row.box.checked);
             }
         } else if (key === 'base') {
-            for (const name of ['pane_satellite', 'pane_sat_hist']) {
-                const pane = map.getPane(name);
-                if (pane) pane.style.opacity = baseOpacity();
-            }
+            /* The base map's own pane only. The pane of the „Historical images”
+             * bar (js/historical-imagery.js) shows a picture the user picked
+             * and stays opaque whatever the base map's opacity or source is. */
+            const pane = map.getPane('pane_satellite');
+            if (pane) pane.style.opacity = baseOpacity();
         } else if (key === 'background') {
             backgroundChanged = true;
             return;
@@ -484,21 +489,14 @@ window.initVisualizationModes = function (host) {
         }
         updateRow(row);
     }
-    /* The satellite imagery years (the old Satellite row's slider). The inputs
-     * are moved, not copied: js/map-app.js, the on-map mirror and the animation
-     * tool keep finding them by id. */
-    const ticks = document.getElementById('satPeriodTicks');
-    let period = null;
-    if (ticks) {
-        const slider = document.getElementById('satPeriodSlider');
-        const value = document.getElementById('satPeriodLabel');
-        period = document.createElement('div');
-        period.className = 'vm-period';
-        const head = document.createElement('div');
-        head.append(document.createElement('span'), value);
-        period.append(head, slider, ticks);
-        rows.base.body.insertBefore(period, sections.base);
-    }
+    /* "Historical images": the switch that turns the year bar under the map
+     * on (js/historical-imagery-ui.js wires it to js/historical-imagery.js
+     * and keeps it in step with the engine). The card only builds it. */
+    const historical = document.createElement('div');
+    historical.className = 'vm-line vm-hist';
+    historical.innerHTML = `<label class="vm-text" for="vm-historical"><span class="vm-name"></span><small></small></label>
+        <label class="apm-toggle-switch"><input type="checkbox" id="vm-historical"><span class="apm-toggle-track"></span></label>`;
+    rows.base.body.insertBefore(historical, sections.base);
     const options = window.buildTerrainOptions(
         rows,
         panels,
@@ -538,7 +536,8 @@ window.initVisualizationModes = function (host) {
             sections[key].querySelector('summary span').textContent = t(strings.settings);
             paintAdv[key]?.();
         }
-        if (period) period.querySelector('span').textContent = t(strings.imagery);
+        historical.querySelector('.vm-name').textContent = t(strings.historical);
+        historical.querySelector('small').textContent = t(strings.historicalAbout);
         syncSections();
         report('', false);
     }
@@ -572,7 +571,7 @@ window.initVisualizationModes = function (host) {
             window.DLTerrainGL?.enable?.(map);
             map.on('rotate', followCamera);
             map.on('layeradd layerremove', (event) => {
-                if (['pane_satellite', 'pane_sat_hist'].includes(event.layer.options?.pane)) queueMicrotask(sync);
+                if (event.layer.options?.pane === 'pane_satellite') queueMicrotask(sync);
             });
             // A remembered "on" becomes a layer the first time the map exists.
             if (rows.shade.box.checked && !rows.shade.layer) commit('shade', true);
@@ -611,7 +610,9 @@ window.initVisualizationModes = function (host) {
         if (alpha !== 1 || rows.base.edited) {
             rows.base.edited = true;
             for (const entry of entries) {
-                if (['pane_satellite', 'pane_sat_hist'].includes(entry.item?.pane) || entry.def?.base) {
+                /* The base's own mirror only: the mirrored picture of the
+                 * „Historical images” bar stays opaque here as on the 2D map. */
+                if (entry.item?.pane === 'pane_satellite' || entry.def?.base) {
                     if (map.getLayer(entry.id)) map.setPaintProperty(entry.id, 'raster-opacity', alpha);
                 }
             }

@@ -53,7 +53,11 @@ assert(/panelScroller\.addEventListener\('scroll'/.test(voSrc),
     'panel scrolling must be timestamped so a scroll-stopping tap never selects');
 
 // No registration may reach selectSource() directly from a range gesture.
-assert.strictEqual((voSrc.match(/sliderTouch\(source, event\);/g) || []).length, 8,
+// Six call sites: the document-level pointerdown / focus guard, the click
+// guard of the opacity and of the distance card, and the two source-level
+// listeners every range gets. (The paired Satellite period range used to add
+// two more; the years are the „Historical images” bar now.)
+assert.strictEqual((voSrc.match(/sliderTouch\(source, event\);/g) || []).length, 6,
     'all range gestures (pointerdown / focus / range clicks) must use sliderTouch()');
 assert.strictEqual((voSrc.match(/if \(!deliberateTap\(event\)\) return;/g) || []).length, 2,
     'both card registrations (opacity + distance/radius) must gate the tap');

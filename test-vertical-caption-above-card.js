@@ -1,6 +1,6 @@
-// Regression test — the DISTANȚĂ / RAZĂ (analysis layers), ISTORIC
-// (Satellite) and PERIOADĂ (Battles) caption chip of the map-side vertical
-// slider floats ABOVE the card in every mode, the installed PWA included;
+// Regression test — the DISTANȚĂ / RAZĂ (analysis layers) and PERIOADĂ
+// (Battles) caption chip of the map-side vertical slider floats ABOVE the
+// card in every mode, the installed PWA included;
 // and the panel rows of the layers mirrored on the map never grow a
 // „PE HARTĂ / ON MAP” badge again.
 //
@@ -98,8 +98,7 @@ function mediaBlock(source, query) {
 
 const controls = {
     verticalOpacityControl: 'verticalOpacityCaption',
-    verticalOpacityControlSecondary: 'verticalOpacityCaptionSecondary',
-    verticalSatPeriodControl: 'verticalSatPeriodCaption'
+    verticalOpacityControlSecondary: 'verticalOpacityCaptionSecondary'
 };
 Object.keys(controls).forEach(controlId => {
     const info = inspectControl(controlId);
@@ -115,12 +114,14 @@ Object.keys(controls).forEach(controlId => {
 });
 
 // The two mirror slots ship an EMPTY chip (the JS writes DISTANȚĂ / RAZĂ /
-// PERIOADĂ per source; plain opacity layers keep it empty → hidden), while
-// the Satellite period card ships ISTORIC.
+// PERIOADĂ per source; plain opacity layers keep it empty → hidden). The
+// Satellite period card, with its ISTORIC chip, is gone: the years of the
+// imagery are the „Historical images” bar under the map (test-historical-images.js).
 const captionText = (id) => ((new RegExp('<span[^>]*id="' + id + '"[^>]*>([\\s\\S]*?)</span>')).exec(html) || [])[1];
 ok((captionText('verticalOpacityCaption') || '').trim() === '', 'primary mirror chip ships empty');
 ok((captionText('verticalOpacityCaptionSecondary') || '').trim() === '', 'secondary mirror chip ships empty');
-ok((captionText('verticalSatPeriodCaption') || '').trim() === 'ISTORIC', 'Satellite period chip ships ISTORIC');
+ok(!html.includes('verticalSatPeriodControl') && !html.includes('verticalSatPeriodCaption'),
+    'the Satellite period card is gone from index.html');
 
 /* ── 2. CSS: chip anchored to the card, floating above it ───────────────── */
 
@@ -167,9 +168,10 @@ ok(/\.vertical-opacity-caption[^{]*\{[^}]*display\s*:\s*block/.test(short),
 /* ── 3. JS: the module addresses the chips by id, never through the title ── */
 
 ok(/getElementById\(\s*'verticalOpacityCaption'\s*\)/.test(voSrc) &&
-   /getElementById\(\s*'verticalOpacityCaptionSecondary'\s*\)/.test(voSrc) &&
-   /getElementById\(\s*'verticalSatPeriodCaption'\s*\)/.test(voSrc),
-    'vertical-opacity-control.js resolves the three chips by id');
+   /getElementById\(\s*'verticalOpacityCaptionSecondary'\s*\)/.test(voSrc),
+    'vertical-opacity-control.js resolves the two chips by id');
+ok(!/verticalSatPeriod|satPeriodSlider|pairActive/.test(voSrc),
+    'vertical-opacity-control.js has no Satellite period mirror left');
 ok(!/querySelector\(\s*['"]\.vertical-opacity-caption/.test(voSrc),
     'the module must not look the chip up relative to the title wrapper');
 
@@ -208,5 +210,5 @@ const cacheVersion = Number((sw.match(/const CACHE_NAME = 'detectlab-v(\d+)-/) |
 ok(cacheVersion >= 130,
     'CACHE_NAME must be bumped to v130 or later so installed apps swap to the shell with the chip above the card (got v' + cacheVersion + ')');
 
-console.log('OK — ' + checks + ' checks: the DISTANȚĂ / RAZĂ / ISTORIC / PERIOADĂ chip is a direct child of the');
+console.log('OK — ' + checks + ' checks: the DISTANȚĂ / RAZĂ / PERIOADĂ chip is a direct child of the');
 console.log('    card and floats above it in the PWA too; no PE HARTĂ badge; shell re-versioned.');

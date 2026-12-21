@@ -3383,29 +3383,23 @@
             window.setArcgisBasemap(_arcgisCurrentBasemap);
 
             // ── SATELIT / ISTORIC — mozaicurile Copernicus VHR (EEA discomap) ──
-            // Stratul „Satelit” are patru perioade, comutate din sliderul „Istoric”:
-            //   2012 → GioLand/VeryHighResolution2012 (MapServer WMS, strat „Image”)
-            //   2018 → GioLand/VHR_2018_WM            (ImageServer WMS)
-            //   2021 → GioLand/VHR_2021_LAEA          (ImageServer WMS)
-            //   2025 → tile-urile Esri World Imagery de mai sus (stratul actual)
-            // Ortofotoplanul 2016 (geospatial:of_2017_2020, GeoServer „geospatial”)
-            // a fost scos din stratul de bază și înlocuit cu cele trei mozaicuri
-            // VHR (Very High Resolution, 2–2,5 m) ale Copernicus Land Monitoring
-            // Service, care acoperă integral România.
-            // O singură perioadă e pe hartă la un moment dat — celelalte sunt scoase
-            // din map, ca să nu descarce tile-uri nefolosite.
+            // Cele trei mozaicuri VHR (Very High Resolution, 2–2,5 m) ale Copernicus
+            // Land Monitoring Service — 2012, 2018 și 2021 — sunt definite în registrul
+            // comun (sat.vhr-2012 / sat.vhr-2018 / sat.vhr-2021) și NU se mai adaugă
+            // peste harta de bază. Sunt trei dintre sursele barei „Imagini istorice”
+            // (js/historical-imagery.js), care le afișează în locul hărții de bază
+            // atunci când utilizatorul alege anul; când bara e închisă, pe hartă nu
+            // există decât harta de bază.
             //
             // Proiecții: 2018 e nativ Web-Mercator (sufixul „_WM”), 2012 e publicat
             // tot în 3857, iar 2021 e nativ LAEA (EPSG:3035) și NU anunță 3857 în
             // GetCapabilities — dar ArcGIS Server reproiectează oricum server-side
             // orice cod EPSG cunoscut, deci cererile Leaflet în EPSG:3857 (SRS din
-            // WMS 1.1.1) sunt onorate de toate trei.
-            //
-            // maxNativeZoom: sursele au 2–2,5 m/pixel, adică ~z17 la latitudinea
-            // României; peste acest nivel serverul doar reeșantionează, așa că
-            // Leaflet face overzoom local (până la z20) în loc să mai ceară tile-uri.
+            // WMS 1.1.1) sunt onorate de toate trei. Fără crossOrigin: discomap nu
+            // garantează antetele CORS, iar un <img crossorigin> respins nu s-ar mai
+            // afișa deloc.
             map.createPane('pane_sat_hist');
-            map.getPane('pane_sat_hist').style.zIndex = 400; // aceeași nivelă ca satelitul
+            map.getPane('pane_sat_hist').style.zIndex = 400; // peste harta de bază (398)
 
             // Atribuirea cerută de licența Copernicus, aceeași pentru toate cele
             // trei mozaicuri (și pentru tab-ul info al stratului Satelit).
@@ -3413,111 +3407,22 @@
                 "&copy; European Union's Copernicus Land Monitoring Service information";
             window.COPERNICUS_LAND_ATTRIBUTION = COPERNICUS_LAND_ATTRIBUTION;
 
-            var SAT_HIST_LAST_NATIVE_Z = 17;
-
-            /* The three Copernicus mosaics are DEFINED in the shared registry
-             * (sat.vhr-2012 / sat.vhr-2018 / sat.vhr-2021): URL, LAYERS,
-             * FORMAT, TRANSPARENT and VERSION live there and are reused by the
-             * 3D view, which reaches them through the same-origin proxy because
-             * discomap does not guarantee CORS headers. */
-            function _satVhrWms(id) {
-                return L.tileLayer.wms(DL.url2d(id), DL.wms2dOptions(id, {
-                    pane: 'pane_sat_hist',
-                    minZoom: 1,
-                    maxZoom: 20,
-                    maxNativeZoom: SAT_HIST_LAST_NATIVE_Z,
-                    // Fără crossOrigin: discomap nu garantează antetele CORS, iar
-                    // un <img crossorigin> respins nu s-ar mai afișa deloc. Nimic
-                    // din aplicație nu eșantionează aceste tile-uri în canvas.
-                    transparent: false
-                }));
-            }
-
-            var SAT_HIST_PERIODS = {
-                '2012': _satVhrWms('sat.vhr-2012'),
-                '2018': _satVhrWms('sat.vhr-2018'),
-                '2021': _satVhrWms('sat.vhr-2021')
-            };
-            window._satHistPeriods = SAT_HIST_PERIODS;
-
-            // Index slider → perioadă. Ultima poziție (3) = „2025” (stratul Esri).
-            var SAT_PERIOD_ORDER = ['2012', '2018', '2021', 'prezent'];
-            var SAT_PERIOD_LAST_INDEX = SAT_PERIOD_ORDER.length - 1;
-            window._satPeriod = 'prezent';
-
-            window.setSatPeriod = function (val) {
-                var idx = Math.round(Number(val));
-                if (!isFinite(idx)) idx = SAT_PERIOD_LAST_INDEX;
-                idx = Math.max(0, Math.min(SAT_PERIOD_LAST_INDEX, idx));
-                var period = SAT_PERIOD_ORDER[idx];
-                window._satPeriod = period;
-
-                // Baza satelitară raster rămâne activă pentru toate perioadele;
-                // mozaicul istoric ales este un overlay, iar schimbarea anului nu
-                // dezactivează stratul de bază.
-                SAT_PERIOD_ORDER.slice(0, SAT_PERIOD_LAST_INDEX).forEach(function (p) {
-                    var layer = SAT_HIST_PERIODS[p];
-                    if (!layer) return;
-                    if (p === period) {
-                        if (!map.hasLayer(layer)) layer.addTo(map);
-                    } else if (map.hasLayer(layer)) {
-                        map.removeLayer(layer);
-                    }
-                });
-
-                // Opacitatea curentă din panou se aplică și mozaicurilor istorice.
-                var opSlider = document.getElementById('satOpacitySlider');
-                if (opSlider) {
-                    var histOpacity = Number(opSlider.value) / 100;
-                    Object.keys(SAT_HIST_PERIODS).forEach(function (p) {
-                        SAT_HIST_PERIODS[p].setOpacity(histOpacity);
-                    });
-                }
-
-                // Sincronizare UI: sliderul din panou + eticheta perioadei + tick-uri.
-                var slider = document.getElementById('satPeriodSlider');
-                if (slider && Number(slider.value) !== idx) slider.value = idx;
-                var ticks = document.querySelectorAll('#satPeriodTicks span');
-                var label = document.getElementById('satPeriodLabel');
-                if (label) {
-                    // „2025” vine tradus automat prin sistemul .t[data-key]
-                    // (ultimul tick); anii rămân la fel în ambele limbi.
-                    var presentTick = ticks.length ? ticks[ticks.length - 1] : null;
-                    label.textContent = (period === 'prezent')
-                        ? ((presentTick && presentTick.textContent.trim()) || '2025')
-                        : period;
-                }
-                for (var i = 0; i < ticks.length; i++) {
-                    ticks[i].classList.toggle('active', i === idx);
-                }
-            };
-
-            // Starea inițială: „2025” activ (Esri pe hartă, fără tile-uri WMS
-            // descărcate) + tick-ul și eticheta sincronizate.
-            window.setSatPeriod(SAT_PERIOD_LAST_INDEX);
-
-            // La schimbarea limbii, eticheta „2025” trebuie re-tradusă dacă
-            // perioada activă e chiar stratul actual.
-            document.addEventListener('detectlab:langchange', function () {
-                if (window._satPeriod !== 'prezent') return;
-                var label = document.getElementById('satPeriodLabel');
-                var ticks = document.querySelectorAll('#satPeriodTicks span');
-                var presentTick = ticks.length ? ticks[ticks.length - 1] : null;
-                if (label && presentTick) label.textContent = presentTick.textContent.trim() || '2025';
-            });
-
             // ── Tab-ul info al stratului Satelit ──
             // Atribuirile native Leaflet sunt ascunse prin CSS, deci sursele se
             // declară aici: imaginea actuală (Esri World Imagery) + cele trei
-            // mozaicuri istorice Copernicus VHR din sliderul „Istoric”.
+            // mozaicuri istorice Copernicus VHR din bara „Imagini istorice”.
             window.showSatelliteInfo = function () {
                 if (typeof window.showLayerInfo !== 'function') return;
                 var lang = (typeof window._currentLang === 'function') ? window._currentLang() : 'ro';
                 var description = (lang === 'en')
-                    ? 'The working map uses standard 2D Esri World Imagery. The „Historic” slider overlays ' +
-                      'Copernicus VHR mosaics — 2012 (2.5 m), 2018 and 2021 (2 m); 2025 shows current Esri imagery.'
-                    : 'Harta de lucru folosește imagini Esri World Imagery în 2D. Sliderul „Istoric” suprapune ' +
-                      'mozaicurile Copernicus VHR — 2012 (2,5 m), 2018 și 2021 (2 m); 2025 afișează imaginile Esri actuale.';
+                    ? 'The working map uses standard 2D Esri World Imagery. The „Historical images” switch lists ' +
+                      'the years with an image at the map centre on a bar under the map; picking one shows that ' +
+                      'image instead of the base. The Copernicus VHR mosaics — 2012 (2.5 m), 2018 and 2021 (2 m) — ' +
+                      'are among those sources.'
+                    : 'Harta de lucru folosește imagini Esri World Imagery în 2D. Comutatorul „Imagini istorice” ' +
+                      'afișează pe o bară sub hartă anii care au imagine în centrul hărții; alegerea unui an ' +
+                      'afișează imaginea acelui an în locul hărții de bază. Mozaicurile Copernicus VHR — 2012 ' +
+                      '(2,5 m), 2018 și 2021 (2 m) — se numără printre aceste surse.';
                 window.showLayerInfo(
                     (lang === 'en') ? 'Satellite' : 'Satelit',
                     '\u00a9 Esri, Maxar, Earthstar Geographics \u00b7 ' +
@@ -8880,15 +8785,6 @@
             window.setSatOpacity = function (val) {
                 var opacity = val / 100;
                 if (window._satLayer) window._satLayer.setOpacity(opacity);
-                // Opacitatea se aplică și mozaicurilor istorice Copernicus VHR
-                // (2012 / 2018 / 2021), indiferent care perioadă e activă din
-                // sliderul „Istoric”.
-                if (window._satHistPeriods) {
-                    Object.keys(window._satHistPeriods).forEach(function (p) {
-                        var layer = window._satHistPeriods[p];
-                        if (layer && typeof layer.setOpacity === 'function') layer.setOpacity(opacity);
-                    });
-                }
                 document.getElementById('satPct').textContent = val + '%';
             };
 

@@ -74,7 +74,7 @@ const order = [
     'js/globe-arcgis-gate.js?v=20261013-handoff-zoom',
     'js/globe-country-picker.js?v=20261219-default-basemaps',
     'js/country-dock.js?v=20261218-terrain-viewer-only',
-    'js/map-app.js?v=20261221-viz-panel',
+    'js/map-app.js?v=20261221-historical-images',
     'js/offline-maps.js?v=20261024-uk-historical-maps'
 ];
 order.forEach((asset) => assert(index.includes(asset), 'index.html loads ' + asset));

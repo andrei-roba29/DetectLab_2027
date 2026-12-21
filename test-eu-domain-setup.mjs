@@ -80,10 +80,13 @@ console.log('[Test] detectlab.eu dual-domain setup...');
   assert.match(source, /_vegfpCurrentTileBounds\(\)/, 'Tile layers use dynamic current tile bounds based on market');
   assert.match(source, /!_isEuropeMarket\(\) && !_vegfpTileInRomania/, 'Tile loader skips Romania mask when on .eu');
 
-  // Base Layer Satellite with Historical Years (Copernicus VHR 2012, 2018, 2021 + Esri):
-  assert.match(source, /var SAT_HIST_PERIODS\s*=\s*\{/, 'Satellite historical period mosaics are registered');
-  assert.match(source, /window\.setSatPeriod\s*=\s*function/, 'setSatPeriod is available for period switching');
-  assert.match(source, /SAT_PERIOD_ORDER\s*=\s*\[\s*'2012',\s*'2018',\s*'2021',\s*'prezent'\s*\]/, 'All historical base years (2012, 2018, 2021, 2025) are configured');
+  // The Copernicus VHR mosaics (2012, 2018, 2021) are no longer drawn over the
+  // base image by a period slider: they are sources of the „Historical images”
+  // bar (js/historical-imagery.js), which shows one image in place of the base.
+  assert.doesNotMatch(source, /SAT_HIST_PERIODS|setSatPeriod|SAT_PERIOD_ORDER/, 'map-app no longer overlays a period mosaic');
+  assert.match(source, /map\.createPane\('pane_sat_hist'\)/, 'the pane of the historical images still exists');
+  assert.match(read('js/historical-imagery.js'), /registryId: 'sat\.vhr-2012'[\s\S]*?registryId: 'sat\.vhr-2018'[\s\S]*?registryId: 'sat\.vhr-2021'/,
+    'the three mosaics are listed by the historical-images engine');
 
   // 1960s Satellite Imagery (CORONA) European scale on .eu:
   assert.match(source, /premiumMapCoverageBounds\.satellite60s/, 'Satellite 60s coverage bounds configured dynamically');

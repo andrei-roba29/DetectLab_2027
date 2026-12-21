@@ -3638,7 +3638,6 @@
             tileSize: 256, minZoom: 1, maxZoom: 20, maxNativeZoom: 17, opacity: 1,
             attribution: "&copy; European Union's Copernicus Land Monitoring Service information",
             cors: 'no', proxy: 'always',
-            ui: { select: 'satHistPeriod', slider: 'satHistOpacitySlider', pct: 'satHistOpacityPct', fn: 'setSatHistPeriod' },
             notes: 'EEA discomap ArcGIS WMSServer. The 2D code loads it without crossOrigin because ' +
                 'discomap does not guarantee CORS headers — 3D therefore uses the proxy.'
         },
@@ -3678,7 +3677,6 @@
             tileSize: 256, minZoom: 1, maxZoom: 20, maxNativeZoom: 17, opacity: 1,
             attribution: "&copy; European Union's Copernicus Land Monitoring Service information",
             cors: 'no', proxy: 'always',
-            ui: { select: 'satHistPeriod', slider: 'satHistOpacitySlider', pct: 'satHistOpacityPct', fn: 'setSatHistPeriod' },
             notes: 'EEA discomap — no guaranteed CORS, 3D uses the proxy.'
         },
         {
@@ -3717,7 +3715,6 @@
             tileSize: 256, minZoom: 1, maxZoom: 20, maxNativeZoom: 17, opacity: 1,
             attribution: "&copy; European Union's Copernicus Land Monitoring Service information",
             cors: 'no', proxy: 'always',
-            ui: { select: 'satHistPeriod', slider: 'satHistOpacitySlider', pct: 'satHistOpacityPct', fn: 'setSatHistPeriod' },
             notes: 'EEA discomap — source really is LAEA; the proxy asks for EPSG:3857 (WMS 1.1.1 SRS, ' +
                 'ArcGIS reprojects server-side). If the service ever refuses, override crs to EPSG:3035 ' +
                 'and the proxy will transform the tile bbox.'
@@ -5247,10 +5244,11 @@
         }
         var el = uiElement(def, 'toggle');
         if (el) return !!el.checked;
-        /* Layers without a switch of their own follow a select (satellite
-         * periods) or the parent group (Josephine's LayerGroup reference). */
-        /* Copernicus VHR periods share one slider, so they are identified by
-         * the live Leaflet layer the 2D app keeps in window._satHistPeriods. */
+        /* Layers without a switch of their own follow the parent group
+         * (Josephine's LayerGroup reference) or a runtime layer. */
+        /* The Copernicus VHR mosaics have no switch of their own: they are
+         * identified by the live Leaflet layer the „Historical images” bar
+         * keeps in window._satHistPeriods (js/historical-imagery.js). */
         if (def.id.indexOf('sat.vhr-') === 0) {
             var periods = root._satHistPeriods;
             var key = def.id.replace('sat.vhr-', '');
@@ -5259,7 +5257,7 @@
             if (livePeriod && liveMap && typeof liveMap.hasLayer === 'function') {
                 return liveMap.hasLayer(livePeriod);
             }
-            return String(root._satPeriod || '') === key;
+            return false;
         }
         /* Layers driven by a runtime Leaflet layer object (Josephine's
          * viewport-switched LayerGroup, CORONA deck, …) are asked of the live

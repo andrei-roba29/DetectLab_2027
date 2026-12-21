@@ -50,7 +50,6 @@
         vegfpSguOpacitySlider: 'SGU · Vegetation Fingerprint',
         vegfpSgdOpacitySlider: 'SGD · Vegetation Fingerprint',
         battlesPeriodSlider: 'Battles / Bătălii',
-        satPeriodSlider: 'Satellite',
         lidarScannerDistance: 'LIDAR Scanner',
         archeoPotDistance: 'Archeological Potential Sites',
         archReportDistance: 'Archeological Report'
@@ -174,61 +173,14 @@
         return !!distanceDef(sliderId);
     }
 
-    /* The Satellite layer owns TWO ranges: its opacity and the „Istoric”
-       period selector (2012 / 2018 / 2021 / 2025 — the three Copernicus VHR
-       mosaics plus the present-day imagery). Selecting either one shows both
-       vertical mirrors on the map at the same time — each permanently bound to
-       its own panel slider. */
-    var SATELLITE_PAIR_IDS = ['satOpacitySlider', 'satPeriodSlider'];
-    /* Only a last-resort fallback for when the panel ticks are not in the DOM
-       (unit tests / pre-render). The live ticks win, so the mirror follows
-       whatever stop list the panel actually ships. */
-    var SAT_PERIOD_LABELS_FALLBACK = ['2012', '2018', '2021', '2025'];
-
-    function isSatellitePairId(id) {
-        return SATELLITE_PAIR_IDS.indexOf(id) !== -1;
-    }
-
-    function satPeriodTickLabel(idx) {
-        var ticks = document.querySelectorAll('#satPeriodTicks span');
-        if (!ticks || !ticks[idx]) return '';
-        return String(ticks[idx].textContent || '').replace(/\s+/g, ' ').trim();
-    }
-
-    function satPeriodLastTickLabel() {
-        /* „2025” follows the translated last tick of the panel slider. */
-        var tick = document.querySelector('#satPeriodTicks span:last-child');
-        return tick ? String(tick.textContent || '').replace(/\s+/g, ' ').trim() : '';
-    }
-
-    function satPeriodLabel(value) {
-        var ticks = document.querySelectorAll('#satPeriodTicks span');
-        var lastIdx = (ticks && ticks.length ? ticks.length : SAT_PERIOD_LABELS_FALLBACK.length) - 1;
-        if (lastIdx < 0) lastIdx = 0;
-        var idx = Math.round(Number(value));
-        if (!isFinite(idx)) idx = lastIdx;
-        idx = Math.max(0, Math.min(lastIdx, idx));
-        if (idx === lastIdx) {
-            var present = satPeriodLastTickLabel();
-            if (present) return present;
-        }
-        return satPeriodTickLabel(idx) || SAT_PERIOD_LABELS_FALLBACK[idx] || String(value);
-    }
-
-    /* Two independent map-side mirror slots are available. The first slot is
-       also reused by the Satellite opacity + historic-period pair. Keeping the
-       first slot's legacy ids preserves the public/test integration surface. */
+    /* Two independent map-side mirror slots are available. Keeping the first
+       slot's legacy ids preserves the public/test integration surface. */
     var control;
     var verticalSlider;
     var valueOutput;
     var layerLabel;
     var captionEl;
     var closeButton;
-    var periodControl;
-    var periodSlider;
-    var periodOutput;
-    var periodCaptionEl;
-    var periodLayerLabel;
     var mirrorSlotPool = [];
     var mirrorSlots = [];
     var activeSlot = null;
@@ -354,8 +306,7 @@
        margine. Clasa „mirror-sole” mută oglinda rămasă singură pe ancora
        primului slot, deci cu un singur slider pe ecran el e mereu cel mai din
        dreapta; la a doua selecție clasa dispare și cele două revin la
-       pozițiile lor de pereche. Perechea Satellite (opacitate + ISTORIC) are
-       întotdeauna două controale vizibile, deci nu primește niciodată clasa. */
+       pozițiile lor de pereche. */
     function refreshSoleMirrorAnchor() {
         var visible = [];
         for (var i = 0; i < mirrorSlotPool.length; i++) {
@@ -718,9 +669,6 @@
             }
             return function (value) { return String(value); };
         }
-        if (source.id === 'satPeriodSlider') {
-            return satPeriodLabel;
-        }
         return percentageText;
     }
 
@@ -737,9 +685,6 @@
             }
             return 'PERIOD';
         }
-        if (source.id === 'satPeriodSlider') {
-            return (window._currentLang && window._currentLang() === 'en') ? 'HISTORIC' : 'ISTORIC';
-        }
         /* Plain opacity ranges carry NO caption: the word "OPACITY" used to sit
            above the map-side slider and only pushed the layer name down. The
            label stays empty (and is hidden by CSS), while the accessible name
@@ -750,7 +695,6 @@
     function sourceKind(source) {
         if (isDistanceId(source.id)) return 'distance';
         if (source.id === 'battlesPeriodSlider') return 'period';
-        if (source.id === 'satPeriodSlider') return 'satperiod';
         return 'opacity';
     }
 
@@ -821,7 +765,7 @@
        The opacity mirror's value chip is hidden by default and lights up only
        while the user is actually changing the opacity (drag / keyboard / the
        panel slider), fading away shortly after the last change. Distance and
-       ISTORIC mirrors keep their chips permanently visible (not percentages). */
+       period mirrors keep their chips permanently visible (not percentages). */
     var VALUE_TIP_HIDE_DELAY = 1100;
     var valueTipTimer = null;
 
@@ -917,7 +861,7 @@
 
     /* Pornește / oprește stratul căruia îi aparține sliderul oglindit, în
        numele oglinzii de pe ecran. Apelat cu on=true la APARIȚIA oglinzii pe
-       ecran (selectSource / showSatellitePair, după înregistrarea slotului) și
+       ecran (selectSource, după înregistrarea slotului) și
        cu on=false la ȘTERGEREA ei de pe ecran (clearSlot: butonul „×”,
        Escape, înlocuirea oglinzii).
 
@@ -1028,7 +972,6 @@
            sync without giving either one ownership of the other. */
         syncTimer = window.setInterval(function () {
             for (var i = 0; i < mirrorSlots.length; i++) syncFromSource(mirrorSlots[i]);
-            if (pairActive) syncPeriodFromSource();
         }, 250);
     }
 
@@ -1042,113 +985,10 @@
         }
     }
 
-    var pairActive = false;
-
-    function updatePeriodOutput() {
-        if (!periodSlider || !periodOutput) return;
-        syncSliderFill(periodSlider);
-        periodOutput.textContent = satPeriodLabel(periodSlider.value);
-        periodSlider.setAttribute('aria-valuetext', periodOutput.textContent);
-    }
-
-    function syncPeriodFromSource() {
-        var periodSource = document.getElementById('satPeriodSlider');
-        if (!periodSource || !periodSlider) return;
-        /* Follow the panel range's own geometry, so a stop list that grows or
-           shrinks (2012 / 2018 / 2021 / 2025 since the Copernicus VHR mosaics
-           replaced the single 2016 orthophoto) can never leave the mirror
-           pointing at a period the panel cannot reach. */
-        if (periodSource.max && periodSlider.max !== periodSource.max) periodSlider.max = periodSource.max;
-        if (periodSource.min && periodSlider.min !== periodSource.min) periodSlider.min = periodSource.min;
-        if (periodSource.step && periodSlider.step !== periodSource.step) periodSlider.step = periodSource.step;
-        if (String(periodSlider.value) !== String(periodSource.value)) {
-            periodSlider.value = periodSource.value;
-        }
-        syncSliderFill(periodSource);
-        syncSliderFill(periodSlider);
-        updatePeriodOutput();
-    }
-
-    function removeMirrorSlot(slot) {
-        if (!slot) return;
-        var index = mirrorSlots.indexOf(slot);
-        if (index !== -1) mirrorSlots.splice(index, 1);
-        var wasActive = activeSlot === slot;
-        clearSlot(slot);
-        if (wasActive) setActiveSlot(null);
-        refreshMirroredRows();
-    }
-
-    function clearAllMirrorSlots() {
-        var slots = mirrorSlots.slice();
-        mirrorSlots.length = 0;
-        for (var i = 0; i < slots.length; i++) clearSlot(slots[i]);
-        setActiveSlot(null);
-    }
-
-    function hideSatellitePair() {
-        pairActive = false;
-        if (periodControl) {
-            periodControl.classList.remove('visible', 'pair-shown');
-            periodControl.setAttribute('aria-hidden', 'true');
-        }
-        var satSource = document.getElementById('satOpacitySlider');
-        var satSlot = satSource ? slotForSource(satSource) : null;
-        if (satSlot) removeMirrorSlot(satSlot);
-        refreshMirroredRows();
-    }
-
-    /* Satellite is the deliberate two-slider exception: its first slot is
-       opacity and its second control is the historic period. It occupies both
-       available map-side positions, so selecting it replaces other mirrors. */
-    function showSatellitePair(closePanel) {
-        var opacitySource = document.getElementById('satOpacitySlider');
-        var periodSource = document.getElementById('satPeriodSlider');
-        var primarySlot = mirrorSlotPool[0];
-        if (!opacitySource || !periodSource || !periodControl || !periodSlider || !primarySlot) return false;
-
-        resetPeriodTip();
-        clearAllMirrorSlots();
-        pairActive = true;
-        configureSlot(primarySlot, opacitySource);
-        mirrorSlots.push(primarySlot);
-        setActiveSlot(primarySlot);
-        /* Oglinda de opacitate Satellite a ajuns pe ecran → stratul aferent
-           pornește automat (Satellite e strat de bază fără comutator, deci
-           apelul rămâne un no-op intenționat — vezi LAYER_TOGGLE_MAP). */
-        setLayerActiveForSource(opacitySource.id, true, true);
-
-        /* The current percentage peeks briefly when the mirror opens, then
-           fades — it only stays up while the value is actually changed. */
-        showValueTip();
-        hideValueTip();
-
-        var name = getLayerName(opacitySource, primarySlot.owner);
-        if (periodLayerLabel) {
-            periodLayerLabel.textContent = layerTitleText(name);
-            periodLayerLabel.title = name;
-        }
-        if (periodCaptionEl) periodCaptionEl.textContent = sourceCaption(periodSource);
-        syncPeriodFromSource();
-        periodControl.classList.add('visible', 'pair-shown');
-        periodControl.setAttribute('aria-hidden', 'false');
-
-        startProgrammaticSync();
-        if (closePanel) closeLayerPanel();
-        syncLayerActions();
-        syncDistanceDock();
-        refreshMirroredRows();
-        return true;
-    }
-
     function selectSource(source, closePanel) {
         if (!source || !source.parentElement) return;
 
-        /* The Satellite layer shows both of its vertical mirrors at once. */
-        if (isSatellitePairId(source.id) && showSatellitePair(closePanel)) return;
-
         resetPeriodTip();
-        if (pairActive) hideSatellitePair();
 
         var slot = slotForSource(source);
         if (!slot) {
@@ -1206,15 +1046,11 @@
         slot = slot || activeSlot;
         if (!slot) return;
         resetPeriodTip();
-        if (pairActive && slot.source && isSatellitePairId(slot.source.id)) {
-            hideSatellitePair();
-        } else {
-            var wasActive = activeSlot === slot;
-            removeMirrorSlot(slot);
-            if (wasActive && mirrorSlots.length) {
-                setActiveSlot(mirrorSlots[mirrorSlots.length - 1]);
-                syncFromSource(activeSlot);
-            }
+        var wasActive = activeSlot === slot;
+        removeMirrorSlot(slot);
+        if (wasActive && mirrorSlots.length) {
+            setActiveSlot(mirrorSlots[mirrorSlots.length - 1]);
+            syncFromSource(activeSlot);
         }
 
         if (!mirrorSlots.length) {
@@ -1229,13 +1065,25 @@
         refreshMirroredRows();
     }
 
+    function removeMirrorSlot(slot) {
+        if (!slot) return;
+        var index = mirrorSlots.indexOf(slot);
+        if (index !== -1) mirrorSlots.splice(index, 1);
+        var wasActive = activeSlot === slot;
+        clearSlot(slot);
+        if (wasActive) setActiveSlot(null);
+        refreshMirroredRows();
+    }
+
+    function clearAllMirrorSlots() {
+        var slots = mirrorSlots.slice();
+        mirrorSlots.length = 0;
+        for (var i = 0; i < slots.length; i++) clearSlot(slots[i]);
+        setActiveSlot(null);
+    }
+
     function closeAllControls() {
         resetPeriodTip();
-        pairActive = false;
-        if (periodControl) {
-            periodControl.classList.remove('visible', 'pair-shown');
-            periodControl.setAttribute('aria-hidden', 'true');
-        }
         clearAllMirrorSlots();
         if (syncTimer !== null) {
             window.clearInterval(syncTimer);
@@ -1396,13 +1244,6 @@
     function activateExistingMirror(source) {
         if (!source) return false;
         var slot = slotForSource(source);
-        if (!slot && pairActive && isSatellitePairId(source.id)) {
-            /* Perechea Satellite: cea de-a doua oglindă (ISTORIC) nu are slot
-               propriu, deci atingerea ei readuce în față oglinda de opacitate
-               a perechii — exact slotul pe care îl activează și selectSource. */
-            try { slot = slotForSource(document.getElementById('satOpacitySlider')); }
-            catch (e) { slot = null; }
-        }
         if (!slot) return false;
         setActiveSlot(slot);
         syncFromSource(slot);
@@ -1553,35 +1394,6 @@
         syncFromSource(slot);
     }
 
-    /* Registration for a range that shares its row with an already registered
-       range (the Satellite „Istoric” slider sits in the Satellite card next to
-       the opacity slider). It must not add a second row-level click handler —
-       only the source-level listeners that reveal and drive the mirror. */
-    function registerPairedSource(source) {
-        var owner = source.parentElement;
-        if (!owner) return;
-
-        owner.classList.add('opacity-layer-selectable');
-        if (!owner.getAttribute('tabindex')) {
-            owner.setAttribute('tabindex', '0');
-            owner.setAttribute('role', 'group');
-            owner.setAttribute('aria-label', 'Select ' + getLayerName(source, owner) + ' ' + sourceKind(source) + ' control');
-        }
-
-        source.addEventListener('pointerdown', function (event) {
-            sliderTouch(source, event);
-        });
-        source.addEventListener('focus', function (event) {
-            sliderTouch(source, event);
-        });
-        source.addEventListener('input', function () {
-            if (pairActive) syncPeriodFromSource();
-        });
-        source.addEventListener('change', function () {
-            if (pairActive) syncPeriodFromSource();
-        });
-    }
-
     function init() {
         control = document.getElementById('verticalOpacityControl');
         verticalSlider = document.getElementById('verticalOpacitySlider');
@@ -1596,11 +1408,6 @@
         var secondaryCaption = document.getElementById('verticalOpacityCaptionSecondary');
         var secondaryClose = document.getElementById('verticalOpacityCloseSecondary');
         var secondaryActions = document.getElementById('verticalOpacityActionsSecondary');
-        periodControl = document.getElementById('verticalSatPeriodControl');
-        periodSlider = document.getElementById('verticalSatPeriodSlider');
-        periodOutput = document.getElementById('verticalSatPeriodValue');
-        periodCaptionEl = document.getElementById('verticalSatPeriodCaption');
-        periodLayerLabel = document.getElementById('verticalSatPeriodLayer');
         if (!control || !verticalSlider || !valueOutput || !layerLabel || !closeButton) return;
 
         mirrorSlotPool = [{
@@ -1645,11 +1452,6 @@
             '#transpPanel input.transp-slider[type="range"]#battlesPeriodSlider'
         );
         for (var i = 0; i < sources.length; i++) registerSource(sources[i]);
-
-        /* The Satellite „Istoric” range shares its row with the opacity range,
-           so it gets the paired registration (no duplicate row handlers). */
-        var satPeriodSource = document.getElementById('satPeriodSlider');
-        if (satPeriodSource) registerPairedSource(satPeriodSource);
 
         /* Sliderele de distanță/rază ale straturilor de analiză: înregistrate
            explicit (vezi DISTANCE_SOURCES), cu dock de acțiune centrat jos. */
@@ -1763,25 +1565,6 @@
 
         for (var s = 0; s < mirrorSlotPool.length; s++) wireMirrorSlot(mirrorSlotPool[s]);
 
-        /* The paired Satellite period mirror drives the panel's „Istoric”
-           range, which owns the actual layer switching (setSatPeriod). */
-        if (periodSlider && periodControl) {
-            periodSlider.addEventListener('input', function () {
-                var periodSource = document.getElementById('satPeriodSlider');
-                if (!periodSource) return;
-                periodSource.value = periodSlider.value;
-                periodSource.dispatchEvent(new Event('input', { bubbles: true }));
-                updatePeriodOutput();
-            });
-            periodSlider.addEventListener('change', function () {
-                var periodSource = document.getElementById('satPeriodSlider');
-                if (!periodSource) return;
-                periodSource.value = periodSlider.value;
-                periodSource.dispatchEvent(new Event('change', { bubbles: true }));
-                updatePeriodOutput();
-            });
-        }
-
         if (typeof window.addEventListener === 'function') {
             window.addEventListener('resize', function () {
                 if (activeSlot && activeSlot.output.classList.contains('visible')) positionPeriodTip();
@@ -1810,7 +1593,7 @@
         });
 
         /* Bilingual mirrors: the layer name, the caption that mirrors still carry
-           (PERIOADĂ / ISTORIC) and the formatted value follow the live language.
+           (PERIOADĂ) and the formatted value follow the live language.
            Plain opacity mirrors have no caption any more. */
         document.addEventListener('detectlab:langchange', function () {
             for (var i = 0; i < mirrorSlots.length; i++) {
@@ -1821,19 +1604,6 @@
                 slot.label.title = name;
                 if (slot.caption) slot.caption.textContent = sourceCaption(slot.source);
                 syncFromSource(slot);
-            }
-            if (pairActive) {
-                var satName = activeSource && activeOwner
-                    ? getLayerName(activeSource, activeOwner) : 'Satellite';
-                if (periodLayerLabel) {
-                    periodLayerLabel.textContent = layerTitleText(satName);
-                    periodLayerLabel.title = satName;
-                }
-                var periodSource = document.getElementById('satPeriodSlider');
-                if (periodCaptionEl && periodSource) {
-                    periodCaptionEl.textContent = sourceCaption(periodSource);
-                }
-                updatePeriodOutput();
             }
             syncDistanceDock();
             refreshMirroredRows();
@@ -1862,11 +1632,7 @@
                 try { source = document.getElementById(sliderId); } catch (e) { source = null; }
                 if (!source) return;
                 var slot = slotForSource(source);
-                if (slot) { hideControl(slot); return; }
-                /* Perechea Satellite: oglinda de ISTORIC nu are slot propriu în
-                   mirrorSlots; „închiderea” pe id-ul ei înseamnă închiderea
-                   întregii perechi, exact ca butonul „×” al oglinzii ei. */
-                if (isSatellitePairId(sliderId) && pairActive) hideControl();
+                if (slot) hideControl(slot);
             },
             getActiveSliderId: function () {
                 return activeSource ? activeSource.id : null;
