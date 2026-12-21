@@ -1195,7 +1195,11 @@
 // v480: the visualization modes moved from the bottom sheet to the layers
 //   window, in place of the Satellite, OSM Places and UAT rows. Installed PWAs
 //   must refetch the files listed under v480 below.
-const CACHE_NAME = 'detectlab-v480-viz-panel';
+// v481: two-finger rotation is easier to engage without weakening pinch
+//   arbitration; tracked touch IDs and continuous angle deltas prevent a
+//   TouchList reorder from spinning the map (PR #32). Re-tags js/map-rotate.js
+//   and CACHE_NAME.
+const CACHE_NAME = 'detectlab-v481-map-rotation-stable';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1518,6 +1522,9 @@ const PRECACHE_URLS = [
   // v283: Google-Earth-style two-finger twist deadband + pinch arbitration
   // (a two-finger zoom can no longer turn the map).
   'js/map-rotate.js?v=20261026-touch-rotate-deadband',
+  // v481: lower deliberate-twist threshold; stabilize touch identity and
+  // unwrap per-frame angle deltas to prevent accidental 180° bearing jumps.
+  'js/map-rotate.js?v=20261121-touch-rotation-stable',
   'js/tutorial.js?v=20261102-video-speed',
   'js/layer-panel-rows.js?v=20261025-layer-glass',
   'js/layer-panel-rows.js?v=20261101-walachia-sheet',
