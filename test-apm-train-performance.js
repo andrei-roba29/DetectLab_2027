@@ -286,9 +286,11 @@ function redTileData(size, alpha = 255) {
         }
         // Later fixes re-tag the UI, worker and mask under the newer HEAT_TAG.
         const HEAT_TAG = '20261102-apm-continuous-heat';
-        // v421: the Danish TRAIN site source re-tags the UI.
-        const uiTag = 'js/apm-next/apm-ui.js?v=20261111-apm-denmark-train';
+        // v421: the Danish TRAIN site source re-tags the UI; v483 re-tags it again
+        // (every layer starts off at entry).
+        const uiTag = 'js/apm-next/apm-ui.js?v=20261221-layers-off';
         assert.ok(html.includes(uiTag) && sw.includes(uiTag), uiTag);
+        assert.ok(sw.includes('js/apm-next/apm-ui.js?v=20261111-apm-denmark-train'), 'the v421 UI tag stays precached');
         assert.ok(sw.includes('js/apm-next/apm-ui.js?v=20261102-apm-train-bounded-grid'), 'older UI tag stays precached for older shells');
         // Re-tagged for the Danish edition (v420); the heat tag stays precached.
         assert.ok(html.includes('js/archeo-potential.js?v=20261110-arch-dk'));

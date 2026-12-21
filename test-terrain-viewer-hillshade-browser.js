@@ -4,14 +4,16 @@
  * ───────────────────────────────────────────────────────────────────────────
  * “Only the terrain-viewer's base layers and hillshade are left.”
  *
- * THE RULE (v474)
+ * THE RULE (v474, entry changed 2026-12-21)
  *   The 3D deck builds no hillshade of its own, the registry has no
  *   base.hillshade, the country dock has no World-hillshade overlay and the
  *   map has no bottom-left basemap switcher. The only hillshade is the
  *   terrain sheet's Hillshade row, and it is OFF until it is ticked — or
- *   until a tint mode switches it on by itself. A tick / untick made in the
- *   row is remembered (localStorage 'dl.viz.shade'); an automatic switch is
- *   not. A flag left by the old dock checkbox is adopted once and deleted.
+ *   until a tint mode switches it on by itself. The row is no longer
+ *   remembered: every layer starts off when the site opens, so a tick lasts
+ *   for the visit, nothing is written to localStorage, and neither
+ *   'dl.viz.shade' nor the old dock's flag brings it back (both keys are
+ *   dropped at startup).
  *
  * Run:  PUPPETEER_MODULE_DIR=/path/to/node_modules node test-terrain-viewer-hillshade-browser.js
  */
@@ -26,7 +28,7 @@ async function main() {
     const html = read('index.html');
     const sw = read('sw.js');
     /* Installed PWAs keep the old script until it is re-tagged in both. */
-    for (const asset of ['js/visualization-modes.js?v=16', 'js/country-dock.js?v=20261218-terrain-viewer-only']) {
+    for (const asset of ['js/visualization-modes.js?v=20261221-layers-off', 'js/country-dock.js?v=20261218-terrain-viewer-only']) {
         assert(html.includes(asset) && sw.includes(asset), asset + ' is tagged in index.html and precached');
     }
     /* The legacy hillshades and the switcher are gone from the sources. */
@@ -173,13 +175,13 @@ async function main() {
         await setRow(page, 'shade', true);
         assert(await shadeRow(page), 'the row is ticked');
         assert.strictEqual(await shadeLayers(page), 1, 'the terrain-viewer shade overlay is on the 2D map (the mirror drapes it)');
-        assert.strictEqual(await stored(page, 'dl.viz.shade'), '1', 'the tick is remembered');
+        assert.strictEqual(await stored(page, 'dl.viz.shade'), null, 'a tick is not stored');
         await deckSync(page);
         assert.strictEqual(await page.evaluate(() => window.__deck.layoutCalls.length), 0,
             'the deck still gets no native hillshade beside it');
         await setRow(page, 'shade', false);
         assert.strictEqual(await shadeLayers(page), 0, 'unticking removes it');
-        assert.strictEqual(await stored(page, 'dl.viz.shade'), '0', 'and the untick is remembered');
+        assert.strictEqual(await stored(page, 'dl.viz.shade'), null, 'and neither is an untick');
         /* All layers off, basemap included: nothing is left on the map. */
         await setRow(page, 'base', false);
         await deckSync(page);
@@ -187,35 +189,37 @@ async function main() {
         assert.strictEqual(await shadeLayers(page), 0, 'an empty map carries no hillshade');
         await page.close();
 
-        /* ── 3. a reload keeps an explicit choice ─────────────────────────── */
+        /* ── 3. a reload starts off, whatever was stored ──────────────────── */
         page = await open({ stored: { 'dl.viz.shade': '0' } });
-        assert(!await shadeRow(page), 'an explicit “off” survives a reload');
+        assert(!await shadeRow(page), 'a stored “off” leaves it off');
         assert.strictEqual(await shadeLayers(page), 0);
+        assert.strictEqual(await stored(page, 'dl.viz.shade'), null, 'and the stale key is dropped');
         await page.close();
         page = await open({ stored: { 'dl.viz.shade': '1' } });
-        assert(await shadeRow(page), 'an explicit “on” survives a reload');
-        assert.strictEqual(await shadeLayers(page), 1, 'and becomes the overlay');
+        assert(!await shadeRow(page), 'a stored “on” does not survive a reload: every layer starts off');
+        assert.strictEqual(await shadeLayers(page), 0, 'and no overlay comes back with it');
+        assert.strictEqual(await stored(page, 'dl.viz.shade'), null, 'the stale key is dropped');
         await page.close();
 
-        /* ── 4. the old dock checkbox's flag is adopted once, then deleted ── */
+        /* ── 4. the old dock checkbox's flag is gone, not adopted ─────────── */
         page = await open({ stored: { detectlab_world_hillshade_v1: '1' } });
-        assert(await shadeRow(page), 'a choice made in the old checkbox is not lost');
-        assert.strictEqual(await shadeLayers(page), 1);
-        assert.strictEqual(await stored(page, 'dl.viz.shade'), '1', 'it is now the row\'s own memory');
+        assert(!await shadeRow(page), 'the legacy flag no longer switches the row on');
+        assert.strictEqual(await shadeLayers(page), 0);
+        assert.strictEqual(await stored(page, 'dl.viz.shade'), null, 'nothing is adopted into the row\'s key');
         assert.strictEqual(await stored(page, 'detectlab_world_hillshade_v1'), null, 'and the legacy flag is gone');
         await page.close();
         page = await open({ stored: { detectlab_world_hillshade_v1: '0' } });
         assert(!await shadeRow(page));
-        assert.strictEqual(await stored(page, 'dl.viz.shade'), '0');
+        assert.strictEqual(await stored(page, 'dl.viz.shade'), null);
         assert.strictEqual(await stored(page, 'detectlab_world_hillshade_v1'), null);
         await page.close();
         page = await open({ stored: { detectlab_world_hillshade_v1: '1', 'dl.viz.shade': '0' } });
-        assert(!await shadeRow(page), 'the row\'s own memory wins over the legacy flag');
-        assert.strictEqual(await stored(page, 'dl.viz.shade'), '0');
+        assert(!await shadeRow(page));
+        assert.strictEqual(await stored(page, 'dl.viz.shade'), null);
         assert.strictEqual(await stored(page, 'detectlab_world_hillshade_v1'), null);
         await page.close();
 
-        /* ── 5. a tint switches it on by itself, and that is not remembered ─ */
+        /* ── 5. a tint switches it on by itself, and that is not a decision ─ */
         page = await open();
         await setRow(page, 'hypsometry', true);
         assert(await shadeRow(page), 'Elevation Hypso needs relief, so the shade comes on');
@@ -230,14 +234,14 @@ async function main() {
         page = await open();
         await page.evaluate(() => DetectLabVisualization.toggleHillshade(true));
         assert(await shadeRow(page) && await shadeLayers(page) === 1, 'a preset can switch the hillshade on');
-        assert.strictEqual(await stored(page, 'dl.viz.shade'), '1');
+        assert.strictEqual(await stored(page, 'dl.viz.shade'), null);
         await page.evaluate(() => DetectLabVisualization.toggleHillshade(false));
         assert(!await shadeRow(page) && await shadeLayers(page) === 0, 'and off');
-        assert.strictEqual(await stored(page, 'dl.viz.shade'), '0');
+        assert.strictEqual(await stored(page, 'dl.viz.shade'), null);
         await page.close();
 
         assert.deepStrictEqual(errors, []);
-        console.log('PASS: the terrain sheet\'s Hillshade row is the only hillshade — off until ticked, remembered when ticked');
+        console.log('PASS: the terrain sheet\'s Hillshade row is the only hillshade — off until ticked, never restored from storage');
     } finally {
         await browser.close();
         server.close();

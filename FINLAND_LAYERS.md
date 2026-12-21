@@ -51,7 +51,7 @@ browser, see §8).
 | 5 | `syke-rakennussuojelu-kohde` | wms | ✅ **working** | SYKE `syke_rakennussuojelukohteet` / `Rakennussuojelukohteet`. GetMap in EPSG:3857 verified live (image data returned). Per-tile GetMap like the Albanian layers — plain `<img>`, no CORS involved. Click → GetFeatureInfo popup (JSON, direct→proxy). |
 | 6 | `syke-rakennussuojelu-alue` | wms | ✅ **working** | Same service, `Rakennussuojelualueet`. |
 | 7–18 | `syke-ps-*` (12) | wms | ✅ **working** | SYKE `inspire_ps` — all 12 published `PS.ProtectedSites*` layers exposed as sub-toggles grouped nature / Natura / built-heritage. GetCapabilities + a rendered EPSG:3857 tile verified live. Two of them (`…LaillaRakennusperinnonSuojelemisestaSuojeltuKohde` + `…Polygons`) are **the same register as #5/#6** (identical extents in both capabilities) → marked `status:'duplicate'`, default off. |
-| 19 | `mj-kiinteat-pisteet` | wfs | ✅ **working** | museoverkko `GetWFSFeatures?id=133&srs=EPSG:4326` — verified live, GeoJSON with KYPPI links. Default on. |
+| 19 | `mj-kiinteat-pisteet` | wfs | ✅ **working** | museoverkko `GetWFSFeatures?id=133&srs=EPSG:4326` — verified live, GeoJSON with KYPPI links. The group switch's default; off at entry like every layer. |
 | 20 | `mj-kiinteat-alakohteet` | wfs | ✅ **working** | id=134, verified live (sub-sites, richer attrs). |
 | 21 | `mj-kiinteat-alueet` | wfs | ✅ **working** | id=135, verified live (Helsinki defence-works polygons). |
 | 22 | `mj-mahdolliset-pisteet` | wfs | ✅ **working** | id=142, verified live. |

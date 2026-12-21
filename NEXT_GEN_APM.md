@@ -37,7 +37,7 @@ uses only the Romanian built-in dataset. Premium entitlement remains required.
 
 ## Using it
 
-1. In the layer list, open **Premium** and enable **APM Next-Gen**. The switch (stored as `localStorage.detectlab_apm_next`, default off) must be on, and the account must be premium. Otherwise the panel shows a gate message and Run is disabled.
+1. In the layer list, open **Premium** and enable **APM Next-Gen**. The switch starts off on every visit (it used to be stored as `localStorage.detectlab_apm_next`; that key is no longer read or written) and must be on, and the account must be premium. Otherwise the panel shows a gate message and Run is disabled.
 2. Click **Pick point on map**. The APM settings window disappears completely and stays hidden while you pan or zoom. Select a point on the map to set the search-area centre; only then do the settings return. A dashed circle shows the search radius. Attempts to reopen the settings during selection are ignored; an explicit close or switching APM off still cancels selection.
 3. Choose MANUAL or TRAIN. TRAIN loads only the Romania Supabase RPC and defaults to All periods. Outside Romania, upload CSV. Database errors offer an explicit CSV upload, never an automatic fallback. Period options show counts; fewer than 10 sites blocks TRAIN, fewer than 30 warns.
 4. Run. Results show area per class, the sources actually used (label, version, resolution), warnings in the chosen language, and (TRAIN) model diagnostics. **Export hotspot GeoJSON** writes only the highest-potential polygons with provenance, thresholds, rendering metadata and diagnostics.
@@ -279,7 +279,7 @@ The defaults are in one object, `DetectLabApmCore.robustTrainConfig` (`js/apm-ne
 
 See [implementation and deployment gates](ROMANIA_APM_TRAIN_IMPLEMENTATION.md) and [verification report](TRAIN_CORRECTION_REPORT.md). The manual SQL was applied to production with user approval as migration `20261101163027_apm_romania_train_correction`; frontend deployment still requires the PR/static-host release. Historical test numbers elsewhere in this document are not evidence for this correction.
 
-## Startup window behaviour (2026-11-01)
+## Startup window behaviour (2026-11-01, changed 2026-12-21)
 
 The stored `detectlab_apm_next` on/off preference no longer opens the
 configuration window on startup. On web and installed-PWA launches, an enabled
@@ -288,8 +288,13 @@ explicit user action. Switching the layer on deliberately still opens the
 panel, and minimizing it does not switch APM off. Standalone embeddings without
 the layer row continue to use their launcher.
 
-Regression: `node test-apm-startup.js` (saved on/off, drawer restore, explicit
-switches, repeated initialization, blocked storage, optional drawer/launcher
+Since 2026-12-21 the switch is not stored at all: every layer starts off when
+the site opens, so APM Next-Gen starts off too and nothing is put in the
+drawer at startup. A window that was open when the page was left is still
+minimized to the drawer, with an explicit restore action.
+
+Regression: `node test-apm-startup.js` (starts off whatever was saved, drawer
+restore, explicit switches, repeated initialization, blocked storage, optional drawer/launcher
 and matching versioned assets). The UI asset is
 `20261101-apm-start-minimized`; the shell cache is
 `detectlab-v366-apm-start-minimized`.

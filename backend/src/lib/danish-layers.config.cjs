@@ -52,7 +52,8 @@
  *   attribution         REQUIRED attribution text (CC BY 4.0 etc.) — rendered
  *                       in the map's attribution control while the layer is on
  *   opacity             initial opacity (0–1)
- *   defaultOn           switched on when the map starts
+ *   defaultOn           the layer the group switch (toggleGroup(true)) turns
+ *                       on — nothing is switched on when the map starts
  *   enabled             false → the row is not rendered at all (placeholders)
  *   auth                'token' | 'basic' | 'none'; proxy auth helper uses it
  *   requiresCredentials names of the environment variables the deployment needs
@@ -391,7 +392,7 @@
                 attribution: 'Kort25 / DTK25 © <a href="https://klimadatastyrelsen.dk/" target="_blank" ' +
                     'rel="noopener">Klimadatastyrelsen</a> (CC BY 4.0)',
                 opacity: 1,
-                defaultOn: true,          /* the one Danish base map that starts on */
+                defaultOn: true,          /* the group switch's layer — never on at entry */
                 enabled: true,
                 requiresCredentials: ['DATAFORSYNINGEN_TOKEN'],
                 auth: 'token',

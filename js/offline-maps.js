@@ -1439,12 +1439,12 @@
         }
     }
 
-    function restoreActive() {
-        var id = null;
-        try { id = localStorage.getItem('detectlab_active_offline_map'); } catch (e) {}
-        if (!id) return;
-        var record = state.maps.find(function (r) { return r.id === id; });
-        if (record) activateOfflineMap(record, true);
+    /* A saved area used to be put back over the basemap the moment the site
+     * opened, and the map was moved to it. Every layer now starts off
+     * (2026-12-21): the area stays in the library and the visitor opens it from
+     * there. The stored id is dropped so nothing stale is left behind. */
+    function forgetActiveAtEntry() {
+        try { localStorage.removeItem('detectlab_active_offline_map'); } catch (e) { /* private mode */ }
     }
 
     function updateLanguage() {
@@ -1475,7 +1475,7 @@
         createOfflinePane(); makeIconButton(); ensurePanel(); ensureExitButton(); updateExitButton();
         state.map.on('resize', function () { if (state.mode) updatePanel(); });
         state.dbReady = openDb();
-        state.dbReady.then(function () { return cleanupExpiredRecords(); }).then(function () { restoreActive(); });
+        state.dbReady.then(function () { return cleanupExpiredRecords(); }).then(function () { forgetActiveAtEntry(); });
         // Also enforce the ten-day TTL while the page remains open; a user should
         // not have to reload the PWA before an expired area disappears.
         window.setInterval(function () {
@@ -1487,8 +1487,10 @@
         window.closeOfflineMapsLibrary = closeLibrary;
         window.toggleOfflineLibraryVisibility = toggleSavedLibrary;
         window.toggleOfflineMaps = function () { setMode(!state.mode); };
+        /* The library never opens by itself at entry: its row starts off like
+         * every other layer row. */
         var savedToggle = document.getElementById('switchOfflineMaps');
-        if (savedToggle && savedToggle.checked) openLibrary();
+        if (savedToggle) savedToggle.checked = false;
         // Test/debug handle: the ✕ is driven by updateExitButton(), which reads
         // state.activeId — exposing it lets the node test activate a map without
         // touching the network.

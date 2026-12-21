@@ -6,38 +6,19 @@
 window.initVisualizationModes = function (host) {
     'use strict';
     const viewer = window.DetectLabMap3D;
-    // The Hillshade row's own memory: '1' the user turned it on, '0' off,
-    // absent when nobody has decided. The country dock used to keep this (as
-    // its "World hillshade" flag); that flag is read once, so a choice made
-    // there survives, and then dropped.
-    const SHADE_KEY = 'dl.viz.shade';
-    const LEGACY_SHADE_KEY = 'detectlab_world_hillshade_v1';
-    function storedShade() {
-        try {
-            return localStorage.getItem(SHADE_KEY);
-        } catch {
-            return null;
-        }
+    /* The Hillshade row used to remember its switch in localStorage
+     * ('dl.viz.shade', adopted once from the country dock's old
+     * "World hillshade" flag) and came back on with it. Every layer now starts
+     * off when the site opens (2026-12-21), so nothing is read or written
+     * here any more: the row starts off, and a tick is a decision for this
+     * visit only. The two stale keys are dropped once, so storage does not
+     * keep claiming the hillshade is on. */
+    try {
+        localStorage.removeItem('dl.viz.shade');
+        localStorage.removeItem('detectlab_world_hillshade_v1');
+    } catch {
+        /* private mode */
     }
-    function rememberShade(on) {
-        try {
-            localStorage.setItem(SHADE_KEY, on ? '1' : '0');
-        } catch {
-            /* private mode: this session only */
-        }
-    }
-    function adoptLegacyShade() {
-        try {
-            const legacy = localStorage.getItem(LEGACY_SHADE_KEY);
-            if ((legacy === '0' || legacy === '1') && localStorage.getItem(SHADE_KEY) == null)
-                localStorage.setItem(SHADE_KEY, legacy);
-            localStorage.removeItem(LEGACY_SHADE_KEY);
-        } catch {
-            /* private mode */
-        }
-    }
-    adoptLegacyShade();
-    const rememberedShade = storedShade();
     // key, English name, default opacity, Romanian name, description (en, ro).
     // The raster basemap comes first: it is what the old Satellite row was.
     const definitions = [
@@ -90,9 +71,9 @@ window.initVisualizationModes = function (host) {
     let observed,
         was3D = false,
         backgroundChanged = false,
-        // A remembered '0' or '1' is the user's own decision: from then on the
-        // row is never switched behind its back.
-        shadeChanged = rememberedShade !== null;
+        // Once the visitor has ticked or unticked the row themselves it is
+        // never switched behind their back again.
+        shadeChanged = false;
     function report(key, failed) {
         if (failed) errors.set(key, strings[failed] ? failed : 'error');
         else errors.delete(key);
@@ -234,12 +215,11 @@ window.initVisualizationModes = function (host) {
         }
         if (key === 'shade') {
             // The row is the only hillshade there is, so its own state is the
-            // decision: an explicit tick or untick is remembered and survives
-            // a reload. An automatic switch (a tint that needs relief) is not.
+            // decision: an explicit tick or untick holds for this visit. An
+            // automatic switch (a tint that needs relief) is not a decision.
             if (!automatic) {
                 shadeChanged = true;
                 automaticShade = false;
-                rememberShade(row.box.checked);
             }
         } else if (key === 'base') {
             /* The base map's own pane only. The pane of the „Historical images”
@@ -335,7 +315,6 @@ window.initVisualizationModes = function (host) {
             row.layer?.remove();
             row.layer = null;
             setMode(key, false);
-            if (key === 'shade') rememberShade(false);
             report(key, true);
         }
     }
@@ -452,9 +431,10 @@ window.initVisualizationModes = function (host) {
         const opt = find('.vm-opt');
         sections[key] = opt;
         panels[key] = find('.vm-options');
-        // Raster Basemap is on by default; Hillshade only when the user left
-        // it on (the layer itself is created by sync() once the map exists).
-        row.box.checked = key === 'base' || (key === 'shade' && rememberedShade === '1');
+        // Raster Basemap is on by default — it is the base map, not a layer.
+        // Every other row, Hillshade included, starts off when the site opens
+        // (the layer itself is created by sync() once the map exists).
+        row.box.checked = key === 'base';
         row.box.onchange = () => {
             setMode(key, row.box.checked);
             commit(key);

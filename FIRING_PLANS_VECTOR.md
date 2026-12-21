@@ -30,8 +30,10 @@ Two more controls come with it, but only while the box is ticked:
 - The vector is drawn as **an orange outline (#ff7a00), 3 px, with NO fill**, so
   the basemap stays fully readable underneath while the traced boundaries are
   very visible. Stray points become 4 px rings, still unfilled.
-- The choice is remembered (`localStorage` key
-  `detectlab.firingPlansVectorOn`) and restored on the next visit.
+- The choice is **not** remembered: since 2026-12-21 every layer starts off
+  when the site opens, so the box starts unticked and lasts for the visit
+  (the old `localStorage` key `detectlab.firingPlansVectorOn` is no longer
+  read or written).
 
 ## Implementation
 

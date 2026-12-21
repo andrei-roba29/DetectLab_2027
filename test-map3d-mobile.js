@@ -295,7 +295,7 @@ const TAGS = {
     'css/map3d-terrain.css': '20261220-lidar-globe',
     // Re-tagged whenever the catalogue changes: take the live one.
     'js/danish-layers.config.js': (indexHtml.match(/src="js\/danish-layers\.config\.js\?v=([^"]+)"/) || [])[1],
-    'js/danish-layers.js': '20261218-terrain-viewer-only'
+    'js/danish-layers.js': '20261221-layers-off'
 };
 ['js/map3d-terrain.js', 'js/layer-registry.js', 'css/map3d-terrain.css',
     'js/danish-layers.config.js'].forEach(function (asset) {

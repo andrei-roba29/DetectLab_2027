@@ -13,9 +13,9 @@ const zlib = require('zlib');
 
 const root = __dirname;
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
-for (const asset of ['js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=3',
+for (const asset of ['js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=20261221-layers-off',
     'js/terrain-kernels.js?v=5', 'js/vendor/tz-lookup.js?v=1', 'js/terrain-ramps-library.js?v=1', 'js/terrain-ramps.js?v=1',
-    'js/terrain-options.js?v=9', 'js/terrain-tiles.js?v=10', 'js/terrain-gl.js?v=2', 'js/visualization-modes.js?v=16', 'js/terrain-sheet.js?v=9', 'css/terrain-sheet.css?v=9']) {
+    'js/terrain-options.js?v=9', 'js/terrain-tiles.js?v=10', 'js/terrain-gl.js?v=2', 'js/visualization-modes.js?v=20261221-layers-off', 'js/terrain-sheet.js?v=9', 'css/terrain-sheet.css?v=9']) {
     assert(read('index.html').includes(asset) && read('sw.js').includes(asset), 'missing asset ' + asset);
 }
 assert(Number((read('sw.js').match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1]) >= 471, 'the service worker cache name');
@@ -272,7 +272,7 @@ const server = http.createServer((request, response) => {
         section('Terrain');
         // A mode that is off has no overlay to rebuild: switch Hillshade on first, as a visitor would.
         await ev(() => { const box = document.querySelector('.vm-mode[data-mode=shade] input'); if (!box.checked) box.click(); });
-        check(await ev(() => __overlays.length === 1 && __overlays[0].mode === 'shade' && DetectLabVisualization.isHillshadeOn() && localStorage.getItem('dl.viz.shade') === '1' && !document.querySelector('.vm-mode[data-mode=shade] .vm-body').hidden), 'switching Hillshade on draws its overlay, remembers the choice and shows its settings in the card');
+        check(await ev(() => __overlays.length === 1 && __overlays[0].mode === 'shade' && DetectLabVisualization.isHillshadeOn() && localStorage.getItem('dl.viz.shade') === null && !document.querySelector('.vm-mode[data-mode=shade] .vm-body').hidden), 'switching Hillshade on draws its overlay, stores nothing and shows its settings in the card');
         await ev(() => __t.click('.ts-src-row input[type=radio]', 'Esri World Elevation - LERC'));
         check(await ev(() => document.querySelector('#vm-shade [data-param=source]').value === 'esri' && __overlays.at(-1).source === 'esri'), 'picking a terrain source drives the Visualization fold and rebuilds its overlays');
         await ev(() => { const row = __t.text('.ts-src-row', 'Esri World Elevation - LERC', __t.fold(0).parentElement); row.querySelector('.ts-src-iconbtn').click(); });
@@ -467,8 +467,8 @@ const server = http.createServer((request, response) => {
         const picksBefore = await ev(() => JSON.parse(localStorage.getItem('dl.sources.v1')).coverage.picks.slice().sort().join());
         check(kept.terrain === left.terrain, 'the elevation source is the one left', kept.terrain + ' vs ' + left.terrain);
         check(kept.rows === left.rows && kept.rows === 6 + 7 + 3, 'the terrain sources, the basemaps and the overlays are still there (' + kept.rows + ')', JSON.stringify(kept));
-        check(kept.rasters === 'Test overlay|Town plan', 'the visible rasters are back on the map: ' + kept.rasters);
-        check(kept.master && kept.picks === picksBefore && kept.picks.includes('reg:uat.test'), 'the coverage selection is kept', kept.picks + ' vs ' + picksBefore);
+        check(kept.rasters === '', 'no raster is back on the map: every layer starts off (' + kept.rasters + ')');
+        check(!kept.master && kept.picks === picksBefore && kept.picks.includes('reg:uat.test'), 'the coverage selection is kept, its switch starts off', kept.picks + ' vs ' + picksBefore);
         await page.goto(base + '/test.html?coverage=reg%3Ahist.sheet-1855');
         await until(() => window.__t && document.querySelector('.ts-sources'));
         check(await ev(() => { const box = document.querySelector('.ts-cov-leaf input[data-leaf="reg:hist.sheet-1855"]'); return box.checked && document.querySelectorAll('.ts-cov-leaf input:checked').length === 1; }), 'a selection in the address is honoured');

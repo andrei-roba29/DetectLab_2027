@@ -154,9 +154,9 @@ pins both:
 - **The “Base map” section.** No Danish layer is a radio base map any
   more: the historical sheets, the summer orthophotos and DTK25 are
   `group: 'overlay'` in the config, so switches combine freely and every
-  slider blends its sheet over the basemap. DTK25 remains the one layer
-  on by default. The former base rows — the GeoDanmark spring-orthophoto
-  year dropdown (`orto_foraar_2016…2025`, `orto`) and the Danish OSM base
+  slider blends its sheet over the basemap. DTK25 is the layer the group
+  switch turns on; since 2026-12-21 no Danish layer starts on. The
+  former base rows — the GeoDanmark spring-orthophoto year dropdown (`orto_foraar_2016…2025`, `orto`) and the Danish OSM base
   (`osm`) — are no longer rendered and never restored from stored
   preferences (a layer without a switch could never be turned off).
   Their catalogue entries stay for the proxy allow-list, the shared

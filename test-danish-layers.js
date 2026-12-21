@@ -122,7 +122,7 @@ const TOKEN = 'test-token-not-a-credential';
     ok('credentialed layers use same-origin routes and name their environment variables');
 
     const defaults = CONFIG.layers.filter((l) => l.defaultOn);
-    assert.strictEqual(defaults.length, 1, 'one and only one layer starts on');
+    assert.strictEqual(defaults.length, 1, 'one and only one layer is the group default');
     assert.strictEqual(defaults[0].id, 'dtk25');
     assert.strictEqual(defaults[0].group, 'overlay', 'DTK25 is a Historical-maps overlay now, not a base map');
     assert.strictEqual(defaults[0].panelGroup, 'historical');
@@ -854,10 +854,22 @@ async function testMapModule() {
         'the disabled WITX placeholder explains why it is disabled');
     ok('the per-row info panel gets plain, single-paragraph text');
 
-    /* The one default-on layer is switched on at start and probed once; the
-     * stub answers 503, so DTK25 shows a generic missing-configuration
-     * notice in its own row and stays off. It is an overlay now, so there
-     * is no OSM takeover: the app's own basemap simply shows through. */
+    /* Nothing is switched on at start any more (2026-12-21): the default-on
+     * layer is not probed, nothing is requested, and no row carries a notice.
+     * DTK25 is switched on here by hand; the stub answers 503, so its row
+     * shows a generic missing-configuration notice and the layer stays off.
+     * It is an overlay, so there is no OSM takeover: the app's own basemap
+     * simply shows through. */
+    await settle();
+    assert.strictEqual(API.isActive('dtk25'), false, 'DTK25 starts off');
+    assert.strictEqual(dom.byId['danishToggle_dtk25'].checked, false, 'and its switch is off');
+    assert.strictEqual(dom.byId['danishStatus_dtk25'].textContent, '',
+        'an untouched row carries no notice');
+    assert.strictEqual(dom.byId['danishGroupNotice'].textContent, '',
+        'and the group is silent too');
+    assert.strictEqual(leaflet.calls.tileLayerWms.length, 0, 'entry builds no WMS tile layer');
+    assert.strictEqual(leaflet.calls.tileLayer.length, 0, 'and no XYZ layer either');
+    API.activate('dtk25');
     await settle();
     assert.ok(/not configured on the server/.test(dom.byId['danishStatus_dtk25'].textContent),
         'the row gives a generic server-configuration notice');
@@ -1307,8 +1319,9 @@ async function testRetiredStoredPreference() {
        relief even as the selected layer. applyStored() walks the layers the
        config knows, so those keys are dropped: no row is built, no tile is
        requested from kulturarv.dk, and the next save() rewrites the blob
-       without them. A live row from the same blob is still honoured, which is
-       what proves the restore path itself is untouched. */
+       without them. A live row from the same blob keeps its stored opacity,
+       but since 2026-12-21 a stored "on" is never restored: every layer
+       starts off, so nothing of that blob lands on the map at entry. */
     const dom = buildDom();
     const map = buildMap();
     const leaflet = buildLeaflet(dom);
@@ -1318,7 +1331,7 @@ async function testRetiredStoredPreference() {
             kulturarv_relief: true,
             fortidsminder_punkt_fredet: true
         },
-        opacity: { kulturarv_relief: 55, fortidsminder_punkt_marin: 40 },
+        opacity: { kulturarv_relief: 55, fortidsminder_punkt_marin: 40, fortidsminder_punkt_fredet: 35 },
         selected: 'kulturarv_relief',
         expanded: true
     };
@@ -1354,8 +1367,15 @@ async function testRetiredStoredPreference() {
         assert.strictEqual(API.isActive(id), false, id + ': the stored preference is not restored');
         assert.strictEqual(API.opacityOf(id), undefined, id + ': its stored opacity is dropped too');
     });
-    assert.strictEqual(API.isActive('fortidsminder_punkt_fredet'), true,
-        'a live row from the same stored blob IS restored');
+    assert.ok(dom.byId['danishRow_fortidsminder_punkt_fredet'], 'a live row is still built');
+    assert.strictEqual(API.isActive('fortidsminder_punkt_fredet'), false,
+        'a stored "on" for a live row is not restored — every layer starts off');
+    assert.strictEqual(dom.byId['danishToggle_fortidsminder_punkt_fredet'].checked, false,
+        'and its switch starts off');
+    assert.strictEqual(API.opacityOf('fortidsminder_punkt_fredet'), 35,
+        'its stored opacity is honoured all the same');
+    assert.strictEqual(leaflet.calls.tileLayerWms.length, 0,
+        'nothing from the stored blob was requested at entry');
     assert.ok(CONFIG.byId(API.selectedBase()),
         'the selection fell back to a configured layer, not the retired id');
     assert.notStrictEqual(API.selectedBase(), 'kulturarv_relief',

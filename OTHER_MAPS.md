@@ -264,7 +264,7 @@ Totul e local, per browser (`localStorage`), conform opțiunii alese:
 
 | Cheie | Conținut |
 | --- | --- |
-| `dlOtherMaps.v1` | stratul pornit/oprit, opacitatea, hărțile adăugate (din ambele surse) cu ancora, rotația, scara, dimensiunea pătratului georeferențieră și opacitatea fiecăreia |
+| `dlOtherMaps.v1` | opacitatea, hărțile adăugate (din ambele surse) cu ancora, rotația, scara, dimensiunea pătratului georeferențieră și opacitatea fiecăreia; starea pornit/oprit e salvată, dar nu mai e reaplicată la intrare |
 | `dlOtherMaps.pyramid.v1` | dimensiunea naturală a fiecărei foi Hungaricana deja citite |
 | `dlOtherMaps.pyramid.v1.order` | ordinea hash-ului care a funcționat |
 | `dlOtherMaps.nls.pyramid.v1` | dimensiunile naturale (`w/h/maxZoom`) ale foilor NLS citite prin `info.json` |

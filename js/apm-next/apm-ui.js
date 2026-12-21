@@ -13,7 +13,6 @@
     'use strict';
 
     var WORKER_URL = 'js/apm-next/apm-worker.js?v=20261109-apm-run-overlay';
-    var SWITCH_KEY = 'detectlab_apm_next';         // 'on' | 'off' (default off)
     var DEBUG_KEY = 'apmDebug';                    // shared with apm-providers.js
     var TRAIN_AREA_KM = 50;
 
@@ -220,7 +219,6 @@
 
     function setEnabled(on) {
         state.enabled = !!on;
-        try { root.localStorage.setItem(SWITCH_KEY, on ? 'on' : 'off'); } catch (e) { /* ignore */ }
         if (!on) { stopPick(); cancelRun(); cancelSiteLoad(); clearResult(); clearCentre(); }
         else {
             drawCentre();
@@ -1601,7 +1599,11 @@
         if (needed.some(function (m) { return !m; })) return;     // a script is missing: stay silent
         if (ui.panel) return;
 
-        try { state.enabled = root.localStorage.getItem(SWITCH_KEY) === 'on'; } catch (e) { state.enabled = false; }
+        /* The switch used to come back on from localStorage
+         * ('detectlab_apm_next').  Every layer starts off when the site opens
+         * (2026-12-21), so nothing is read or written any more: the visitor
+         * turns the layer on, and that choice lasts for this visit. */
+        state.enabled = false;
 
         ui.panel = buildPanel();
         var rowToggle = document.getElementById('apmNextToggle');
@@ -1621,9 +1623,10 @@
         document.addEventListener('detectlab:langchange', onLanguageChange);
         renderSwitch();
         updateGate();
-        // Restoring the saved layer switch is not a request to open its
-        // configuration window. Keep startup unobstructed (including PWA
-        // relaunches), with an explicit restore action in the window drawer.
+        // The layer starts off, so there is nothing to minimize at startup:
+        // the window stays closed (including PWA relaunches) until the visitor
+        // turns the layer on. A window that was open when the page was left is
+        // minimized to the drawer by the visibility handler instead.
         if (state.enabled && rowToggle) minimizePanel();
     }
 

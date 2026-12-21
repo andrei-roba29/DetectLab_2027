@@ -99,8 +99,8 @@ const ASSETS = [
     'css/historical-imagery.css?v=20261221-historical-images',
     'css/styles.css?v=20261221-historical-images',
     'css/terrain-sheet.css?v=9',
-    'js/visualization-modes.js?v=16',
-    'js/map-app.js?v=20261221-historical-images',
+    'js/visualization-modes.js?v=20261221-layers-off',
+    'js/map-app.js?v=20261221-layers-off',
     'js/vertical-opacity-control.js?v=20261221-historical-images'
 ];
 ASSETS.forEach((asset) => ok(html.includes(asset) && sw.includes("'" + asset + "'"),
@@ -111,7 +111,9 @@ ok(html.indexOf('<script src="js/layer-registry.js') < html.indexOf('<script src
     'the catalog and the engine load after the layer registry and before map-app.js');
 ok(html.indexOf('<script src="js/terrain-sheet.js') < html.indexOf('<script src="js/historical-imagery-ui.js'),
     'the bar loads after the sheet that builds the card the switch lives in');
-ok(/const CACHE_NAME = 'detectlab-v482-historical-images'/.test(sw), 'the shell cache is bumped');
+ok(/const CACHE_NAME = 'detectlab-v(48[2-9]|[5-9]\d\d)-/.test(sw), 'the shell cache is v482 or newer');
+ok(sw.includes("'js/map-app.js?v=20261221-historical-images'") && sw.includes("'js/visualization-modes.js?v=16'"),
+    'the v482 tags stay precached for installed shells');
 [
     'js/map-app.js?v=20261221-viz-panel',
     'css/styles.css?v=20261213-albania-chevron',
