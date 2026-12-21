@@ -79,12 +79,17 @@ window.initTerrainSources = function (section) {
             if (Array.isArray(raw.terrains)) state.terrains = raw.terrains.map((s) => S.normalizeTerrainSource(s)).filter((r) => r.ok).map((r) => r.source);
             if (Array.isArray(raw.rasters)) state.rasters = raw.rasters.map((s) => S.normalizeRasterSource(s)).filter((r) => r.ok).map((r) => r.source);
             if (typeof raw.terrain === 'string') state.terrain = raw.terrain;
-            if (raw.visible && typeof raw.visible === 'object') state.visible = raw.visible;
+            /* Every raster starts hidden (2026-12-21): a saved `visible` used to
+             * put a sheet back over the basemap the moment the site opened.
+             * The sources themselves, their opacity and their stacking order are
+             * kept — only the on/off state is not restored. */
             if (Number.isFinite(raw.globalOpacity)) state.globalOpacity = Math.max(0, Math.min(100, raw.globalOpacity));
             // A copy of the basemap choice (the map itself reads its own key).
             if (raw.base && typeof raw.base.key === 'string') state.base = { key: BM ? BM.normalizeKey(raw.base.key) : raw.base.key };
+            /* Coverage outlines are a layer too: its switch starts off, every
+             * other coverage setting (the picked sources, the style) is kept. */
             if (raw.coverage && typeof raw.coverage === 'object')
-                state.coverage = Object.assign(state.coverage, raw.coverage, { picks: Array.isArray(raw.coverage.picks) ? raw.coverage.picks.filter((x) => typeof x === 'string') : [] });
+                state.coverage = Object.assign(state.coverage, raw.coverage, { on: false, picks: Array.isArray(raw.coverage.picks) ? raw.coverage.picks.filter((x) => typeof x === 'string') : [] });
         } catch (e) { /* private mode or a damaged entry: start clean */ }
         return state;
     }

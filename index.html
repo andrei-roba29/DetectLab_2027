@@ -4239,6 +4239,28 @@
 
                 </div><!-- /transpPanel -->
 
+                <script>
+                /* Every layer switch starts OFF when the site opens (2026-12-21).
+                   Two things used to put a layer back without the visitor asking:
+                   the browsers' form restoration, which re-ticks a box that was
+                   on before a reload, and the app's own boot code, which adds a
+                   layer whose box is ticked.  This runs after the panel is
+                   parsed and before any app script, so every switch is back at
+                   its HTML default — off, except the DARE categories inside the
+                   Roman row, which are options of that layer and only matter
+                   once its own switch is on.  autocomplete="off" keeps the
+                   browsers from restoring a tick later in the load. */
+                (function () {
+                    var panel = document.getElementById('transpPanel');
+                    if (!panel) return;
+                    var boxes = panel.querySelectorAll('input[type="checkbox"]');
+                    for (var i = 0; i < boxes.length; i++) {
+                        boxes[i].setAttribute('autocomplete', 'off');
+                        boxes[i].checked = boxes[i].defaultChecked;
+                    }
+                })();
+                </script>
+
                 <!-- Archeological Report window. The host matches the LiDAR 3D card geometry;
                      the panel keeps the APM Next-Gen controls and styling:
                      .apm-panel (Outfit type, gold-on-navy colours) + the
@@ -4527,7 +4549,8 @@
                         <span class="detect-lock-icon" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10.5" width="16" height="10.5" rx="2.6"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></svg></span>
                     </label>
                     <label class="detect-switch">
-                        <input type="checkbox" id="detectSwitch" onchange="toggleDetection(this.checked, true)">
+                        <!-- autocomplete="off": the browser must not bring a tick back on reload (the switch starts OFF, js/map-app.js _detColdStartOff) -->
+                        <input type="checkbox" id="detectSwitch" autocomplete="off" onchange="toggleDetection(this.checked, true)">
                         <span class="detect-track"></span>
                     </label>
                 </div>
@@ -5333,7 +5356,7 @@
          every Danish layer and it is loaded before the registry, which mirrors
          it. js/danish-layers.js (below, after map-app.js) draws them. -->
     <script src="js/country-layer-ro.js?v=20261213-ro-country-titles"></script>
-    <script src="js/danish-layers.config.js?v=20261215-historical-sheets"></script>
+    <script src="js/danish-layers.config.js?v=20261221-layers-off"></script>
     <!-- The Albanian layers (ASIG geoportal): same contract — the catalogue is
          the single description of every Albanian layer. data/asig-layers.data.js
          is the catalogue itself (sections, display titles, exact WMS/WMTS
@@ -5373,7 +5396,7 @@
          its dates. Must load before map-app.js. -->
     <script src="js/basemap-ge-historical.js?v=20261219-default-basemaps"></script>
     <script src="js/basemap-sources.js?v=20261219-default-basemaps"></script>
-    <script src="js/map-app.js?v=20261221-historical-images"></script>
+    <script src="js/map-app.js?v=20261221-layers-off"></script>
     <script src="js/romania-heritage.js?v=20261213-legacy-hover"></script>
     <link rel="stylesheet" href="css/romania-heritage.css?v=20261102-ro-heritage">
     <link rel="stylesheet" href="css/rvt-panel.css?v=20261101-robust-train">
@@ -5384,7 +5407,7 @@
     <script src="js/rvt-panel.js?v=20261101-desktop-3d-hint" defer></script>
     <!-- Danish layers: panel rows, basemap-control buttons and the lazy
          Leaflet layers, all built from js/danish-layers.config.js. -->
-    <script src="js/danish-layers.js?v=20261218-terrain-viewer-only"></script>
+    <script src="js/danish-layers.js?v=20261221-layers-off"></script>
     <!-- Albanian layers (ASIG): the catalogue panel of the single Albania group
          (#albaniaRow) — collapsible Romania-style sections (chevron + master
          switch), one pill on/off switch + opacity slider per layer, a search
@@ -5393,12 +5416,12 @@
          data/asig-layers.data.js + js/asig-albania-layers.config.js. Map clicks
          query every active WMS layer and show the answer in a sandboxed
          iframe. The group is shown only while Albania is the selected country. -->
-    <script src="js/asig-albania-layers.js?v=20261213-albania-chevron"></script>
+    <script src="js/asig-albania-layers.js?v=20261221-layers-off"></script>
     <!-- Finnish layers: panel rows and the lazy Leaflet layers — canvas
          reprojection from the ETRS-TM35FIN grid, MVT cadastral decoding,
          WMS tiles, debounced WFS, local GeoJSON — all built from
          js/finland-layers.config.js. -->
-    <script src="js/finland-layers.js?v=20261103-layer-i18n"></script>
+    <script src="js/finland-layers.js?v=20261221-layers-off"></script>
     <link rel="stylesheet" href="css/heritage-global.css?v=20261213-zoom-aligned">
     <script src="js/vendor/pmtiles.js?v=4.4.0"></script>
     <!-- The LiDAR archive's signed URL, written by tools/build-lidar-source.mjs
@@ -5449,10 +5472,10 @@
          the engine has no DOM in it; the section loads before the sheet. -->
     <script src="js/terrain-sources-library.js?v=1"></script>
     <script src="js/terrain-sources.js?v=1"></script>
-    <script src="js/visualization-modes.js?v=16"></script>
+    <script src="js/visualization-modes.js?v=20261221-layers-off"></script>
     <script src="js/terrain-export.js?v=3"></script>
     <script src="js/terrain-export-ui.js?v=2"></script>
-    <script src="js/terrain-sources-ui.js?v=3"></script>
+    <script src="js/terrain-sources-ui.js?v=20261221-layers-off"></script>
     <!-- Tools: Drawing, Elevation Picker, Sun Shadow Calculator, Animation.
          The folds of the sheet; their own files (js/tools-*.js) are fetched
          when one of them is first opened. Must load before the sheet. -->
@@ -5488,8 +5511,8 @@
     <script src="js/other-maps-tiles.js?v=20261118-other-maps-lock"></script>
     <script src="js/other-maps-nls.js?v=20261118-other-maps-lock"></script>
     <script src="js/other-maps-overlay.js?v=20261118-align-pointer-capture"></script>
-    <script src="js/other-maps.js?v=20261118-other-maps-lock"></script>
-    <script src="js/offline-maps.js?v=20261024-uk-historical-maps"></script>
+    <script src="js/other-maps.js?v=20261221-layers-off"></script>
+    <script src="js/offline-maps.js?v=20261221-layers-off"></script>
     <script src="js/battles-layer.js?v=20261020-3d-analysis-points"></script>
     <!-- Hoards (PREMIUM, every country): the seven DARMC (Harvard) ArcGIS
          FeatureServer catalogues — Carolingian and Gallic coin hoards plus the
@@ -5533,7 +5556,7 @@
     <script src="js/apm-next/apm-pipeline.js?v=20261124-non-ro-no-uat"></script>
     <script src="js/apm-next/apm-loading-preview.js?v=20261109-apm-run-overlay"></script>
     <script src="js/apm-next/apm-run-overlay.js?v=20261109-apm-run-overlay"></script>
-    <script src="js/apm-next/apm-ui.js?v=20261111-apm-denmark-train"></script>
+    <script src="js/apm-next/apm-ui.js?v=20261221-layers-off"></script>
     <!-- Sursa de patrimoniu pe regiuni (RO: RAN în memorie, DK: Fund og
          Fortidsminder prin WFS). Trebuie încărcată ÎNAINTE de
          archeo-potential.js, care o întreabă ce regiune are la un punct. -->

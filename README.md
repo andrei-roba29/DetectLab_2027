@@ -81,7 +81,7 @@ legacy alias for `DATAFORDELER_USERNAME`.
 
 Every rendered Danish layer is an independent overlay with its own on/off
 switch and opacity slider, grouped as LiDAR (in the shared LiDAR accordion),
-Heritage, Historical maps (including DTK25, still on by default) and
+Heritage, Historical maps (including DTK25) and
 Ortophoto (1999–2008). There is no Danish “Base map” section any more: the
 spring orthophoto years 2016–2025 and the Danish OSM base stay in the
 catalogue for the proxy/registry/3D but have no panel row, and the separate

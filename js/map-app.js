@@ -9294,9 +9294,10 @@
                 return false;
             }
 
-            // Restore the ON state (after app restart or on resume from background)
-            // if — and only if — the persisted state is ON and the 10h window has
-            // not elapsed.  Expired state flips the switch OFF instead.
+            // Restore the ON state on resume from background if — and only if —
+            // the persisted state is ON and the 10h window has not elapsed.
+            // Expired state flips the switch OFF instead.  A cold start no
+            // longer comes through here: it goes through _detColdStartOff().
             window._detRestorePersistedState = function () {
                 if (!_detEnforceExpiry()) return;      // expired (or off) → stays OFF
                 if (_det.active) return;               // already running — nothing to do
@@ -9312,12 +9313,39 @@
                 }
             };
 
+            /* Cold start: detection is OFF, whatever an earlier visit left
+             * behind.  Every layer starts off when the site opens (2026-12-21)
+             * and this switch is what turns the heritage layer, its radius
+             * circles and the live location on, so a persisted ON used to put
+             * the heritage layer over the basemap at every entry.  The flag is
+             * cleared and the service worker is told, so the background
+             * detection of the earlier visit stops as well. */
+            function _detColdStartOff() {
+                try {
+                    localStorage.setItem('detection_enabled', 'false');
+                    localStorage.removeItem('detection_enabled_at');
+                } catch (e) {}
+                try {
+                    if ('serviceWorker' in navigator) {
+                        var tellWorker = function (worker) {
+                            if (worker) worker.postMessage({ type: 'SET_DETECTION', enabled: false });
+                        };
+                        tellWorker(navigator.serviceWorker.controller);
+                        if (navigator.serviceWorker.ready && navigator.serviceWorker.ready.then) {
+                            navigator.serviceWorker.ready.then(function (reg) {
+                                tellWorker(reg && reg.active);
+                            }).catch(function () {});
+                        }
+                    }
+                } catch (e) {}
+                _syncDetectSwitchUI(false);
+            }
+
             // 1) Cold start / app restart — after full load so every panel, the PWA
-            //    controls and the service worker are wired up.  (Geolocation was
-            //    already authorised when the user first enabled the switch, so the
-            //    GPS watchers resume silently.)
+            //    controls and the service worker are wired up.  Detection starts
+            //    OFF (see _detColdStartOff); the visitor turns it on themselves.
             window.addEventListener('load', function () {
-                window._detRestorePersistedState();
+                _detColdStartOff();
             });
 
             // 2) Returning from background: screen unlock, app switch-back, bfcache
@@ -12914,12 +12942,11 @@
                 };
 
                 /* The checkbox's inline onchange calls this; the real handler
-                 * lives in the lazily loaded module, so the first tick both
-                 * loads it and remembers the choice. */
+                 * lives in the lazily loaded module, so the first tick loads
+                 * it. Nothing is remembered (2026-12-21): every layer starts
+                 * off when the site opens, so this sub-option starts unticked
+                 * too and lasts for the visit. */
                 window.setFiringPlansVectorBackground = function (enabled) {
-                    try {
-                        window.localStorage.setItem('detectlab.firingPlansVectorOn', enabled ? '1' : '0');
-                    } catch (e) { /* private mode */ }
                     window._loadFiringPlansVector(function () {
                         if (window.FiringPlansVector && window.FiringPlansVector.setBackground) {
                             window.FiringPlansVector.setBackground(enabled);
@@ -12940,17 +12967,11 @@
                     }
                 };
 
-                /* A remembered choice is restored once the map exists, but the
-                 * module is only needed if the visitor actually wants the
-                 * vector — so the restore path asks for it too. */
-                try {
-                    var storedVector = window.localStorage.getItem('detectlab.firingPlansVectorOn') === '1';
-                    if (storedVector) {
-                        var storedBox = document.getElementById('firingPlansDisableBg');
-                        if (storedBox) storedBox.checked = true;
-                        if (window._loadFiringPlansVector) window._loadFiringPlansVector();
-                    }
-                } catch (e) { /* private mode */ }
+                /* Nothing is restored here (2026-12-21). The box used to come
+                 * back ticked from `detectlab.firingPlansVectorOn` and the
+                 * vector module was fetched for it at every entry. Every layer
+                 * starts off when the site opens, so the box starts unticked
+                 * and the module is only fetched when the visitor ticks it. */
             })();
 
             // ── SOVIET MAP 1970s WMS LAYER ──

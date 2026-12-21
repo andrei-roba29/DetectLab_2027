@@ -117,11 +117,11 @@ which the mirror drapes into the deck like any other 2D overlay.
 
 The row is **off until ticked** (or until a tint mode — Elevation Hypso,
 Relief Visualization, Terrain Analysis, Lighting Effects — switches it on by
-itself). A tick or untick made in the row is remembered in
-`localStorage['dl.viz.shade']` and survives a reload; an automatic switch is
-not remembered. A flag left by the old dock checkbox
-(`detectlab_world_hillshade_v1`) is read once, copied and then deleted, so a
-choice made there is not lost.
+itself). Since 2026-12-21 nothing is remembered: every layer starts off when
+the site opens, so a tick lasts for the visit and nothing is written to
+`localStorage`. Neither the old `dl.viz.shade` key nor a flag left by the old
+dock checkbox (`detectlab_world_hillshade_v1`) brings the row back — both keys
+are deleted at startup.
 
 The base map is chosen in the terrain sheet — Visualization ▸ **Raster
 Basemap**, or Sources ▸ **Basemaps** — and the deck follows the 2D basemap

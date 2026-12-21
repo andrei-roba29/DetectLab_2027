@@ -322,8 +322,10 @@ After regenerating: bump the `?v=` tags for the data + config + module in
 
 - The panel group and every row are visible **only** while Albania (ISO2 `AL`)
   is the selected country — including the global view, where no country is
-  selected. The on/off choice is remembered and the tile layers are parked while
-  another country is on screen, so nothing is requested.
+  selected. The on/off choice is remembered **while the site stays open** and the
+  tile layers are parked while another country is on screen, so nothing is
+  requested. Across visits nothing is restored (2026-12-21): every row starts
+  off when the site opens.
 - `buildPanel()` always rebuilds the panel inside `#albaniaSubLayers`, so the
   catalogue has exactly one place in the page and nothing older can be rendered
   beside it.
@@ -381,5 +383,5 @@ the proxy) returned a tile.
   enlarged tiles and the row says the level is not cached (only if the WMTS
   really has no deep tiles there).
 - Switch to Romania / Denmark / Finland, or “Exit view”: the group disappears,
-  the switches are remembered, and back in Albania the same rows return with the
-  same opacity and order.
+  the switches are remembered for this visit, and back in Albania the same rows
+  return with the same opacity and order. A new visit starts with every row off.

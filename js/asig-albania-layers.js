@@ -1824,8 +1824,11 @@
         try { data = JSON.parse(window.localStorage.getItem(STORE_KEY) || 'null'); }
         catch (e) { data = null; }
         if (!data) return;
+        /* A stored "on" is not restored any more (2026-12-21): every layer
+         * starts off when the site opens, so a saved orthophoto no longer
+         * covers the basemap by itself. Opacity and the folded sections are
+         * still restored. */
         LAYERS.forEach(function (def) {
-            if (data.active && data.active[def.id]) runtime.active[def.id] = true;
             if (data.opacity && typeof data.opacity[def.id] === 'number') {
                 runtime.opacity[def.id] = Math.max(0, Math.min(100, data.opacity[def.id]));
             }

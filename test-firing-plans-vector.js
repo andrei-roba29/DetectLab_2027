@@ -78,15 +78,19 @@ assert.strictEqual(translations.ro.layer_disable_background, 'Dezactivează fund
 assert.strictEqual(translations.en.layer_disable_background, 'Disable background', 'the English label is exact');
 ok('the label is translated in all 25 languages (RO + EN exact)');
 
-/* ── 3. Wiring: lazy, remembered, and one owner of the handler ──────────── */
+/* ── 3. Wiring: lazy, not remembered, and one owner of the handler ──────── */
 assert.ok(mapApp.includes('window.setFiringPlansVectorBackground = function (enabled)'),
     'map-app.js owns the inline handler (so it exists before the module loads)');
 assert.ok(mapApp.includes("script.src = 'js/firing-plans-vector.js?v="),
     'the vector module is injected lazily, not shipped with the shell');
-assert.ok(mapApp.includes("localStorage.setItem('detectlab.firingPlansVectorOn'"),
-    'the visitor\'s choice is remembered');
-assert.ok(mapApp.includes("localStorage.getItem('detectlab.firingPlansVectorOn')"),
-    'and restored on the next visit');
+/* Since 2026-12-21 every layer starts off when the site opens, so this
+ * sub-option is neither written to storage nor put back at entry. */
+assert.ok(!mapApp.includes("localStorage.setItem('detectlab.firingPlansVectorOn'"),
+    'the visitor\'s choice is not written to storage any more');
+assert.ok(!mapApp.includes("localStorage.getItem('detectlab.firingPlansVectorOn')"),
+    'and nothing is restored on the next visit');
+assert.ok(!/firingPlansDisableBg'\)\.checked = true/.test(mapApp),
+    'the box is not ticked behind the visitor\'s back at entry');
 /* Exactly one owner: the module must NOT redeclare the two globals. */
 assert.ok(!/window\.setFiringPlansVectorBackground\s*=/.test(vector),
     'the module never competes with map-app.js for the inline handler');
@@ -94,7 +98,7 @@ assert.ok(!/window\.setFiringPlansVectorOpacity\s*=/.test(vector),
     'nor for the opacity helper');
 assert.ok(vector.includes('setBackground: setBackground') && vector.includes('setOpacity: setOpacity'),
     'it exposes both through window.FiringPlansVector instead');
-ok('the checkbox is lazy, remembered, and has a single handler owner');
+ok('the checkbox is lazy, not remembered, and has a single handler owner');
 
 /* ── 4. Outline only, orange, no fill ───────────────────────────────────── */
 assert.ok(vector.includes("var STROKE = '#ff7a00';"), 'the outline is orange (#ff7a00)');

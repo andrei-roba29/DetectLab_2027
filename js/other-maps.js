@@ -1637,7 +1637,11 @@
         root.toggleOtherMaps = function (on) { return setEnabled(on); };
         root.setOtherMapsOpacity = function (value) { return setOpacity(value); };
 
-        if (stored && stored.enabled) setEnabled(true);
+        /* The saved switch is not applied any more (2026-12-21): every layer
+         * starts off when the site opens, so a stored `enabled` no longer
+         * brings the aligned sheets back over the basemap. The saved opacity
+         * and the per-sheet alignment stay — the visitor switches the row on
+         * and finds the sheets where they left them. */
         return state;
     }
 

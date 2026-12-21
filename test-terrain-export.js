@@ -601,8 +601,8 @@ E.embedImageMetadata(new Blob([jpeg], { type: 'image/jpeg' }), meta).then(async 
      * in place, so the exact name is not pinned here. */
     const shellCache = Number((sw.match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1]);
     assert.ok(shellCache >= 471, 'installed PWAs refetch the shell');
-    for (const asset of ['js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=3', 'js/terrain-kernels.js?v=5',
-        'js/vendor/tz-lookup.js?v=1', 'js/terrain-ramps-library.js?v=1', 'js/terrain-ramps.js?v=1', 'js/terrain-options.js?v=9', 'js/terrain-tiles.js?v=10', 'js/terrain-gl.js?v=2', 'js/visualization-modes.js?v=16']) {
+    for (const asset of ['js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=20261221-layers-off', 'js/terrain-kernels.js?v=5',
+        'js/vendor/tz-lookup.js?v=1', 'js/terrain-ramps-library.js?v=1', 'js/terrain-ramps.js?v=1', 'js/terrain-options.js?v=9', 'js/terrain-tiles.js?v=10', 'js/terrain-gl.js?v=2', 'js/visualization-modes.js?v=20261221-layers-off']) {
         assert.ok(html.includes(asset) && sw.includes(asset), `${asset} is tagged in index.html and precached`);
     }
     // Options reads the ramp library and the time-zone lookup as it builds.

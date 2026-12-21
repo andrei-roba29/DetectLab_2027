@@ -74,7 +74,7 @@ and the live-source verification limitation.
 | 9 | `danish.fortidsminder_areal_alle` · `_adm` · `_ka` · `_beskyttelse` · `_marin`, `danish.fortidsminder_linie_alle` · `_linie_marin`, `danish.fortidsminder_linje_fredet` | **Overlay** — the rest of the `Fund og Fortidsminder` register as WMS (areas and lines), Heritage sublayers | `kulturarv.dk/ffgeoserver/public/wms` — called **directly** | `fundogfortidsminder_areal_*`, `fundogfortidsminder_linie_*`, `fundogfortidsminder_linje_fredet` | **CC0 1.0** | `Fund og Fortidsminder © Slots- og Kulturstyrelsen (CC0)` | none |
 | 10 | `danish.lidar_dhm_surface_hillshade` | **Overlay** — DHM *overflade* (surface) hillshade, WMS twin of the WMTS mode | `api.dataforsyningen.dk/dhm_DAF` (`/api/geo/dk-dtk25`) | `dhm_overflade_skyggekort` | **CC BY 4.0** | `Danmarks Højdemodel © Klimadatastyrelsen` | `DATAFORSYNINGEN_TOKEN` |
 
-### 1 · DTK25 topographic (`danish.dtk25`) — base, **on by default**
+### 1 · DTK25 topographic (`danish.dtk25`) — Historical maps overlay, **off at entry**
 
 * Provider: **Klimadatastyrelsen** (Danish Agency for Climate Data), via
   Dataforsyningen. Source page:
@@ -253,12 +253,13 @@ and the live-source verification limitation.
 | 6 | Fund og Fortidsminder (overlay) | ✅ **working** | Official SLKS upstream (replaces the unrunnable witx mirror), CC0, verified live; queried per view, capped, debounced, zoom ≥ 13. The same WFS feeds the Danish archaeological potential layer and report (per analysis window, 1500 features/type cap, no harvesting: the full register is the official CSV/shp dump). |
 | 7 | Kulturarv WMS family — the eight sublayers added 2026-10-28 and kept (five areas, three lines) | ✅ **wired, names capability-verified** | Eleven of the thirteen names in the live GetCapabilities (updateSequence 526) are rows; direct public CC0 WMS like the verified point siblings. The marine points and the `relief` raster were retired on 2026-11-15 and are not configured. Per-layer live GetMap re-check pending: `node tools/verify-danish-capabilities.mjs` from a network that may reach `kulturarv.dk`. |
 
-**One layer is on by default** — the DTK25 topographic base — and every other
-Danish entry is off until the visitor switches it on. Existing layers and the
-default view are untouched: the extra layers append to the country catalogue as
-`danish.*` and appear in their own “Denmark · Danish maps” group in the existing
-layer panel, with the three bases also offered as buttons in the existing
-basemap control.
+**No Danish layer is on at entry** (since 2026-12-21, like every other layer of
+the app). DTK25 used to be the one layer on by default; every Danish entry is
+off until the visitor switches it on. Apart from that, the existing layers
+and the default view are untouched: the extra layers append to the country
+catalogue as `danish.*` and appear in their own “Denmark · Danish maps” group in
+the existing layer panel, with the three bases also offered as buttons in the
+existing basemap control.
 
 ## Requested Danish LiDAR and historic map expansion (2026-10-16)
 

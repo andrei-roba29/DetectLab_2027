@@ -62,8 +62,9 @@
 > slider. The “Base map” section is gone: there are no Danish radio base maps
 > any more. All rendered layers are independent overlays (the historical
 > sheets, orthophoto years and DTK25 included; DTK25 now lives under
-> Historical maps and is still the one layer on by default). The former base
-> rows — the GeoDanmark spring-orthophoto year dropdown and the Danish OSM
+> Historical maps; it used to be the one layer on by default, and since
+> 2026-12-21 no Danish layer starts on). The former base rows — the
+> GeoDanmark spring-orthophoto year dropdown and the Danish OSM
 > base — are no longer rendered; their catalogue entries remain for the
 > proxy, the registry and the 3D catalogue, but stored preferences for them
 > are never restored. The separate “Denmark · DHM hillshade (DHM/Terræn)”
@@ -173,9 +174,9 @@ a relative `import`/`require` that resolves outside `backend/`, and it runs the
 
 ## The layers
 
-| id | group | type | on by default | needs |
+| id | group | type | group-switch default | needs |
 |---|---|---|---|---|
-| `danish.dtk25` | overlay (Historical maps) | WMS 1.3.0 | **yes** | `DATAFORSYNINGEN_TOKEN` |
+| `danish.dtk25` | overlay (Historical maps) | WMS 1.3.0 | **yes** — off at entry | `DATAFORSYNINGEN_TOKEN` |
 | `danish.orto` | base (catalogue only, no panel row) | WMS 1.3.0 | no | `DATAFORDELER_USERNAME` + `DATAFORDELER_PASSWORD` |
 | `danish.osm` | base (catalogue only, no panel row) | XYZ | no | — |
 | `danish.naturtyper` | overlay | WMS 1.3.0 (direct) | no | — |

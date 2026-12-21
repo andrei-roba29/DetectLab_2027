@@ -262,40 +262,20 @@
 
     function applyStored() {
         var saved = persisted() || {};
-        var savedActive = saved.active || {};
         var savedOpacity = saved.opacity || {};
-        var defaultBase = null;
+        /* Nothing is switched on when the site opens (2026-12-21): neither a
+         * stored choice nor the config's `defaultOn`. Every Danish layer used
+         * to come back over the basemap by itself. Opacity, the remembered
+         * selection and the unfolded sections are still restored — only the
+         * on/off state is not. */
         LAYERS.forEach(function (layer) {
             runtime.opacity[layer.id] = Math.round(
                 typeof layer.opacity === 'number' ? layer.opacity * 100 : 100
             );
             if (typeof savedOpacity[layer.id] === 'number') runtime.opacity[layer.id] = savedOpacity[layer.id];
-            if (typeof savedActive[layer.id] === 'boolean') runtime.active[layer.id] = savedActive[layer.id];
-            if (layer.group === 'base' && layer.defaultOn && !defaultBase) defaultBase = layer;
+            runtime.active[layer.id] = false;
         });
-        /* Exactly one Danish base map is on by default (config `defaultOn`). */
-        runtime.selected = defaultBase ? defaultBase.id : null;
-        LAYERS.forEach(function (layer) {
-            if (layer.group === 'base' && defaultBase && layer.id !== defaultBase.id) {
-                if (typeof savedActive[layer.id] !== 'boolean') runtime.active[layer.id] = false;
-            }
-        });
-        if (defaultBase && typeof savedActive[defaultBase.id] !== 'boolean') {
-            runtime.active[defaultBase.id] = true;
-        }
-        /* A rendered overlay may also start on (DTK25, now a Historical-maps
-         * overlay): honour `defaultOn` whenever the visitor has no stored
-         * choice for it. Layers without a panel row are never restored — a
-         * preference saved by an older build (the Danish OSM base, a spring
-         * orthophoto year) must not switch on a layer that no longer has a
-         * switch to turn it back off with. */
-        LAYERS.forEach(function (layer) {
-            if (!isPanelLayer(layer)) { runtime.active[layer.id] = false; return; }
-            if (layer.group !== 'base' && layer.defaultOn &&
-                typeof savedActive[layer.id] !== 'boolean') {
-                runtime.active[layer.id] = true;
-            }
-        });
+        runtime.selected = null;
         if (saved.selected && CONFIG.byId(saved.selected)) runtime.selected = saved.selected;
         if (!runtime.selected) {
             var firstBase = LAYERS.filter(function (l) { return l.group === 'base'; })[0];
@@ -1859,8 +1839,9 @@
     function toggleGroup(on) {
         if (on) {
             /* No country master switch exists in the panel any more; for
-             * API callers, “on” restores the rendered layers that were on
-             * (or start on by default — DTK25). */
+             * API callers, “on” switches on the rendered layers that are on
+             * plus the group's default (config `defaultOn` — DTK25). Entry
+             * itself never switches anything on. */
             var restored = false;
             PANEL_LAYERS.forEach(function (layer) {
                 if (runtime.active[layer.id] || layer.defaultOn) {

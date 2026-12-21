@@ -1205,7 +1205,14 @@
 //   css/styles.css, css/terrain-sheet.css, js/map-app.js,
 //   js/vertical-opacity-control.js and js/visualization-modes.js, and adds the
 //   catalog, the engine, the bar and its stylesheet.
-const CACHE_NAME = 'detectlab-v482-historical-images';
+// v483: every layer starts off when the site opens — a saved switch, the
+//   ticks browsers restore on reload, the Detect switch and the layers that
+//   used to start on by default no longer put anything over the basemap at
+//   entry. Re-tags js/map-app.js, js/visualization-modes.js,
+//   js/terrain-sources-ui.js, js/other-maps.js, js/offline-maps.js,
+//   js/danish-layers.js, js/danish-layers.config.js, js/finland-layers.js,
+//   js/asig-albania-layers.js and js/apm-next/apm-ui.js.
+const CACHE_NAME = 'detectlab-v483-layers-off';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1221,6 +1228,12 @@ const ROMAN_ROADS_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 // ── Detection settings ──
 let detectionEnabled = false;
 let backgroundDetectionEnabled = true; // can be disabled by user
+/* The startup restore below reads the cache asynchronously, so a message from
+ * the page can arrive while it is still reading.  The page's word is final:
+ * once it has said what it wants, a stale "on" left in the cache by an earlier
+ * visit must not overwrite it (a cold start sends "off" — 2026-12-21). */
+let detectionSetByPage = false;
+let backgroundSetByPage = false;
 let lastKnownPosition = null;
 
 const PROTECTED_SITES_URL = 'https://detectlab-backend-production.up.railway.app/api/heritage-sites';
@@ -1280,6 +1293,17 @@ const PROTECTED_SITES_CACHE_KEY = 'protected-sites';
 //   archeo-report-pdf.js and translations.js.
 // ── Static assets to pre-cache on install ──
 const PRECACHE_URLS = [
+  // v483: every layer starts off at entry (see the CACHE_NAME note).
+  'js/map-app.js?v=20261221-layers-off',
+  'js/visualization-modes.js?v=20261221-layers-off',
+  'js/terrain-sources-ui.js?v=20261221-layers-off',
+  'js/other-maps.js?v=20261221-layers-off',
+  'js/offline-maps.js?v=20261221-layers-off',
+  'js/danish-layers.js?v=20261221-layers-off',
+  'js/danish-layers.config.js?v=20261221-layers-off',
+  'js/finland-layers.js?v=20261221-layers-off',
+  'js/asig-albania-layers.js?v=20261221-layers-off',
+  'js/apm-next/apm-ui.js?v=20261221-layers-off',
   // v482: the „Historical images” switch and year bar (see the CACHE_NAME note).
   'data/historical-imagery-catalog.js?v=20261221-historical-images',
   'js/historical-imagery.js?v=20261221-historical-images',
@@ -2825,8 +2849,8 @@ async function loadDetectionState() {
         const stored = await cache.match('detection-state');
         if (stored) {
             const state = await stored.json();
-            detectionEnabled = !!state.detectionEnabled;
-            backgroundDetectionEnabled = state.backgroundDetectionEnabled !== false;
+            if (!detectionSetByPage) detectionEnabled = !!state.detectionEnabled;
+            if (!backgroundSetByPage) backgroundDetectionEnabled = state.backgroundDetectionEnabled !== false;
             console.log('[SW] Restored detection state:', { detectionEnabled, backgroundDetectionEnabled });
         }
     } catch (e) {
@@ -2860,6 +2884,7 @@ self.addEventListener('message', async (event) => {
     }
 
     if (event.data.type === 'SET_DETECTION') {
+        detectionSetByPage = true;
         detectionEnabled = !!event.data.enabled;
         await saveDetectionState();
         
@@ -2874,6 +2899,7 @@ self.addEventListener('message', async (event) => {
     }
 
     if (event.data.type === 'SET_BACKGROUND_DETECTION') {
+        backgroundSetByPage = true;
         backgroundDetectionEnabled = !!event.data.enabled;
         await saveDetectionState();
         

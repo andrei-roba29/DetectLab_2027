@@ -696,7 +696,8 @@ function makeSandbox(elMap) {
     console.log('  ✓ the dock stays in sync with globe selections');
 
     // // 6g. A flag left by the old checkbox does not bring the overlay back:
-    // the terrain sheet adopts it once (dl.viz.shade) and deletes it.
+    // the dock leaves it alone, and the terrain sheet drops it at startup
+    // (js/visualization-modes.js no longer adopts it — every layer starts off).
     const els2 = {};
     ['countryDock', 'countryDockBtn', 'countryDockCode', 'countryDockPanel', 'countryDockGrid',
      'countryDockName', 'countryDockClose',

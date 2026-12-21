@@ -200,14 +200,16 @@
 
     function applyStored() {
         var saved = persisted() || {};
-        var savedActive = saved.active || {};
         var savedOpacity = saved.opacity || {};
+        /* A stored "on" is not restored any more (2026-12-21): every layer
+         * starts off when the site opens. Opacity and the unfolded sections
+         * are still restored. */
         LAYERS.forEach(function (layer) {
             runtime.opacity[layer.id] = Math.round(
                 typeof layer.opacity === 'number' ? layer.opacity * 100 : 100);
             runtime.tileMode[layer.id] = 'direct';
             if (typeof savedOpacity[layer.id] === 'number') runtime.opacity[layer.id] = savedOpacity[layer.id];
-            if (typeof savedActive[layer.id] === 'boolean') runtime.active[layer.id] = savedActive[layer.id];
+            runtime.active[layer.id] = false;
         });
         if (typeof saved.expanded === 'boolean') runtime.expanded = saved.expanded;
         runtime.expandedSections = saved.expandedSections || {};
@@ -2143,7 +2145,8 @@
             runtime.ready = true;
             ensurePanes(map);
             wireMap(map);
-            /* Restore the session — the first moment anything is requested. */
+            /* Nothing is active at entry. A layer switched on before the map
+             * existed is added here — the first moment anything is requested. */
             LAYERS.forEach(function (layer) {
                 if (runtime.active[layer.id]) activate(layer);
             });
