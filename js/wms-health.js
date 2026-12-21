@@ -779,6 +779,20 @@
             originalRemove.call(this, map);
         };
 
+        /* Until the probe answers, the layer is on the map but has no
+           container: Leaflet's setOpacity would throw. Keep the value; the
+           original onAdd applies it. */
+        var originalSetOpacity = layer.setOpacity;
+        if (originalSetOpacity) {
+            layer.setOpacity = function (value) {
+                if (state.pending) {
+                    this.options.opacity = value;
+                    return this;
+                }
+                return originalSetOpacity.call(this, value);
+            };
+        }
+
         peers.push(layer);
         return layer;
     }

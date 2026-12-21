@@ -6,7 +6,7 @@ const path = require('path');
 const read = file => fs.readFileSync(path.join(__dirname, file), 'utf8');
 async function main() {
     const html = read('index.html');
-    for (const asset of ['js/terrain-global.js?v=1','js/terrain-reference.js?v=1','js/vendor/lerc-3.min.js?v=1','js/terrain-kernels.js?v=5','js/vendor/tz-lookup.js?v=1','js/terrain-ramps-library.js?v=1','js/terrain-ramps.js?v=1', 'js/terrain-options.js?v=8', 'js/terrain-tiles.js?v=10', 'js/terrain-gl.js?v=2', 'js/visualization-modes.js?v=14', 'js/terrain-export.js?v=3', 'js/terrain-export-ui.js?v=2', 'js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=3', 'js/terrain-sheet.js?v=8', 'css/terrain-sheet.css?v=7']) {
+    for (const asset of ['js/terrain-global.js?v=1','js/terrain-reference.js?v=1','js/vendor/lerc-3.min.js?v=1','js/terrain-kernels.js?v=5','js/vendor/tz-lookup.js?v=1','js/terrain-ramps-library.js?v=1','js/terrain-ramps.js?v=1', 'js/terrain-options.js?v=9', 'js/terrain-tiles.js?v=10', 'js/terrain-gl.js?v=2', 'js/visualization-modes.js?v=15', 'js/terrain-export.js?v=3', 'js/terrain-export-ui.js?v=2', 'js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=3', 'js/terrain-sheet.js?v=9', 'css/terrain-sheet.css?v=8']) {
         assert(html.includes(asset) && read('sw.js').includes(asset));
     }
     if (!process.env.PUPPETEER_MODULE_DIR) return console.log('Set PUPPETEER_MODULE_DIR for browser checks');
@@ -24,7 +24,7 @@ async function main() {
         await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);
         await page.setContent(`<style>${read('css/leaflet.css')}\n${read('css/styles.css')}\n${read('css/terrain-sheet.css')}
             body {margin:0} .map-frame {height:100vh}</style><body class="is-pwa">
-            <div class="map-frame"><button id="transpTab"></button>${html.match(/<aside id="terrainSheet"[^>]*><\/aside>/)[0]}</div>`);
+            <div class="map-frame"><div id="vizPanel" style="position:fixed;top:0;right:0;width:272px;max-height:60vh;overflow:auto;z-index:20000"></div><button id="transpTab"></button>${html.match(/<aside id="terrainSheet"[^>]*><\/aside>/)[0]}</div>`);
         for (const script of ['leaflet','map3d-mirror']) await page.addScriptTag({content:read('js/'+script+'.js')});
         await page.evaluate(() => {
             const host = document.createElement('div');
@@ -88,21 +88,18 @@ async function main() {
         assert(!await closed());
         assert(await page.$eval('[data-action=three]', el => el.disabled));
         assert.strictEqual(await page.$$eval('.vm-mode', els => els.length),8);
-        assert.strictEqual(await page.$$eval('.vm-line input[type=range]', els => els.length),6);
-        await page.click('.vm-pin');
-        await click('fold');
-        assert(await page.$eval('.vm-section', el => el.open));
-        await page.click('.vm-pin');
-        await page.click('[data-mode=base] input[type=checkbox]');
+        assert.strictEqual(await page.$$eval('.vm-opacity input', els => els.length),6);
+        await page.click('[data-mode=base] .apm-toggle-switch');
         assert.strictEqual(await page.evaluate(() => _dlMap.getPane('pane_satellite').style.opacity),'0');
-        await page.click('[data-mode=base] input[type=checkbox]');
-        // With every mode off there is no Options fold to show.
-        assert(await page.$eval('.ts-options', el => el.hidden));
-        await page.click('[data-mode=background] input[type=checkbox]');
-        assert(await page.$eval('.ts-options', el => !el.hidden && !el.open), 'the Options fold appears, folded, with the first mode on');
-        await page.click('[data-mode=background] .vm-go');
-        assert(await page.$eval('.vm-opt[data-mode=background]', el => el.open && !el.hidden));
-        assert.strictEqual(await page.$eval('[data-mode=background] .vm-go', el => el.getAttribute('aria-expanded')), 'true');
+        await page.click('[data-mode=base] .apm-toggle-switch');
+        // A card shows its opacity and settings only while its mode is on.
+        const shown = mode => page.$eval(`[data-mode=${mode}] .vm-body`, el => !el.hidden);
+        const openSettings = home => page.$eval(`${home} > summary`, el => el.click());
+        assert(!await shown('background'));
+        await page.click('[data-mode=background] .apm-toggle-switch');
+        assert(await shown('background'));
+        await openSettings('#vm-opt-background');
+        assert(await page.$eval('#vm-opt-background', el => el.open));
         assert.strictEqual(await page.$$eval('#vm-background select', els => els.length), 0, 'Background has swatches, not a select');
         const sky3D = () => page.evaluate(() => {
             const map = {getLayer:()=>false, setPaintProperty() {}, setSky: sky => window.sky=sky};
@@ -120,9 +117,9 @@ async function main() {
             input.dispatchEvent(new Event('change'));
         });
         assert.deepStrictEqual(await sky3D(), {'sky-color':'#80ccff','sky-horizon-blend':0.5,'horizon-color':'#ccddff','horizon-fog-blend':0.5,'fog-color':'#fafafa','fog-ground-blend':0.12,'atmosphere-blend':1});
-        await page.click('[data-mode=background] input[type=checkbox]');
+        await page.click('[data-mode=background] .apm-toggle-switch');
         assert.strictEqual(await sky3D(), undefined, 'the mode off gives the deck its own sky back');
-        assert(await page.$eval('.ts-options', el => el.hidden));
+        assert(!await shown('background'));
         assert.strictEqual(await page.$eval('#vm-shade [data-param=source]',s=>s.value),'mapterhorn');
         assert.strictEqual(await page.$eval('#vm-shade [data-param=method]',s=>s.value),'combined');
         assert.strictEqual(await page.$$eval('[data-target=matcap][data-param=material] option',items=>items.length),20);
@@ -149,7 +146,7 @@ async function main() {
         const tint=async mode=>page.evaluate(id=>{
             const line=document.querySelector(`[data-mode=${id}] .vm-line`);
             line.querySelector('[type=checkbox]').click();
-            const slider=line.querySelector('[type=range]');
+            const slider=line.parentNode.querySelector('.vm-opacity input');
             slider.value=100;slider.dispatchEvent(new Event('input'));
             const live=[];
             _dlMap.eachLayer(layer=>{if(layer.options.pane.startsWith('dl-viz-'))live.push(layer);});
@@ -185,7 +182,7 @@ async function main() {
         assert.deepStrictEqual(await page.evaluate(()=>{
             const roughness=document.querySelector('[data-effect=roughness] [data-param=enabled]');
             roughness.click();
-            const slider=document.querySelector('[data-mode=analysis] .vm-line input[type=range]');
+            const slider=document.querySelector('[data-mode=analysis] .vm-opacity input');
             slider.value=45;slider.dispatchEvent(new Event('input'));
             const layers=[];
             _dlMap.eachLayer(layer=>layers.push(layer));
@@ -201,12 +198,12 @@ async function main() {
         // A mode that is off is not switched on by a setting: turn Hillshade on, then change its source.
         await page.select('#vm-shade [data-param=source]','aws');
         assert(!await shaded(),'a setting does not switch a mode on');
-        await page.click('[data-mode=shade] .vm-line input');
+        await page.click('[data-mode=shade] .apm-toggle-switch');
         await page.select('#vm-shade [data-param=source]','mapterhorn');
         await page.select('#vm-shade [data-param=source]','aws');
         assert(await shaded());
         assert.strictEqual(await page.$eval('#vm-shade [data-param=source]',s=>s.value),'aws');
-        await page.click('[data-mode=shade] .vm-line input');
+        await page.click('[data-mode=shade] .apm-toggle-switch');
         await page.evaluate(()=>{
             // A view preset restores the shade before _dlMap is assigned: it
             // hands toggleHillshade the map it knows (js/terrain-sheet.js).
@@ -221,13 +218,13 @@ async function main() {
             if(map.hasLayer(layer))throw Error('the hillshade was not removed');
         });
         for (const mode of ['contours','hypsometry','relief','analysis','lighting']) {
-            const selector = `[data-mode=${mode}] .vm-line input[type=checkbox]`;
+            const selector = `[data-mode=${mode}] .apm-toggle-switch`;
             await page.click(selector);
             assert(!await shaded(),'manual shade opt-out is respected');
             const result = await page.evaluate(async key => {
                 let layer;
                 _dlMap.eachLayer(item => { if (item.options.pane === 'dl-viz-' + key) layer = item; });
-                const slider = document.querySelector(`[data-mode=${key}] .vm-line input[type=range]`);
+                const slider = document.querySelector(`[data-mode=${key}] .vm-opacity input`);
                 if (slider) {
                     slider.value = '42';
                     slider.dispatchEvent(new Event('input'));
@@ -257,20 +254,17 @@ async function main() {
             if (mode === 'hypsometry') assert.strictEqual(result.pixel[0],70,'100 m on 2500 m ramp');
             await page.click(selector);
         }
-        // Each arrow must open real controls, not a read-only caption — and only for a mode that is on.
+        // Each card must open real controls, not a read-only caption — and only for a mode that is on.
         for (const mode of ['contours','shade','base','hypsometry','relief','analysis','lighting']) {
             const root=`[data-mode=${mode}]`;
             const home = mode === 'base' ? '#vm-base-fold' : `#vm-opt-${mode}`;
             if (mode !== 'base') {
-                await page.click(`${root} .vm-go`);
-                assert(await page.$eval('.vm-toast', el => !el.hidden && /Turn the mode on first/.test(el.textContent)), 'off: ' + mode);
-                assert(await page.$eval(home, el => el.hidden), 'no section while off: ' + mode);
-                await page.click(`${root} .vm-line input`);
+                assert(!await shown(mode), 'no settings while off: ' + mode);
+                await page.click(`${root} .apm-toggle-switch`);
             }
-            await page.click(`${root} .vm-go`);
-            assert(await page.$eval(home, el => !el.hidden && el.open), mode);
-            await new Promise(resolve => setTimeout(resolve, 250));   // the arrow scrolls to the section 120 ms later
-            assert.strictEqual(await page.$eval(`${root} .vm-go`, el => el.getAttribute('aria-expanded')), 'true', mode);
+            assert(await shown(mode), mode);
+            await openSettings(home);
+            assert(await page.$eval(home, el => el.open), mode);
             assert(await page.$eval(`${home} .vm-options`, el => el.querySelectorAll('[data-param]').length > 0), mode);
             if (mode==='analysis' || mode==='lighting' || mode==='relief') {
                 assert.strictEqual(await page.$$eval(`${home} .vm-sub`,els=>els.length),{analysis:10,lighting:4,relief:5}[mode]);
@@ -303,15 +297,14 @@ async function main() {
                 assert(await shaded());
             }
             if (mode !== 'base') {
-                await page.click(`${root} .vm-line input`);
-                assert(await page.$eval(home, el => el.hidden), 'the section goes with the mode: ' + mode);
+                await page.click(`${root} .apm-toggle-switch`);
+                assert(!await shown(mode), 'the settings go with the mode: ' + mode);
             }
         }
-        await page.click('[data-mode=shade] input[type=checkbox]');
+        await page.click('[data-mode=shade] .apm-toggle-switch');
         assert(await shaded());
         // ── the light pad: the wheel turns the light, a drag repaints in place ──
-        await page.click('[data-mode=shade] .vm-go');
-        await new Promise(resolve => setTimeout(resolve, 250));   // the arrow scrolls to the section 120 ms later
+        await page.$eval('#vm-opt-shade', el => { el.open = true; });
         const pad = await page.evaluate(() => {
             const host = document.querySelector('#vm-opt-shade .vm-pad');
             host.closest('details').open = true;
@@ -352,6 +345,7 @@ async function main() {
             });
         });
         await page.waitForFunction(() => _dlMap.getPane('dl-viz-shade').querySelectorAll('canvas').length > 0, { timeout: 10000 });
+        await page.$eval('#vm-opt-shade .vm-pad', el => el.scrollIntoView({ block: 'center' }));
         const box = await page.$eval('#vm-opt-shade .vm-pad', el => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; });
         const ink = () => page.evaluate(() => {
             const canvases = Array.from(_dlMap.getPane('dl-viz-shade').querySelectorAll('canvas'));
@@ -376,6 +370,7 @@ async function main() {
         assert(frames.every(f => f.tiles > 0 && f.painted === f.tiles), 'no tile goes blank while the light turns: ' + JSON.stringify(frames));
         assert(frames.every(f => f.same === 1), 'the layer is repainted, not rebuilt');
         assert(dragged.calls >= 2 && dragged.azimuth !== pad.afterKey.azimuth, 'the shading follows the drag: ' + JSON.stringify(dragged));
+        await page.$eval('#vizPanel', el => { el.hidden = true; });
         await click('fold');
         // Everything on show is folded; a section that is hidden keeps the folds it comes with.
         assert.strictEqual(await page.$$eval('details[open]', els => els.filter(el => el.checkVisibility()).length),0);

@@ -1,8 +1,9 @@
-/* The same Leaflet layers feed the flat map and the 3D mirror. A mode's
- * settings are not in its row: they live in the Options fold after Sources,
- * one section per switched-on mode (js/terrain-options.js fills them). This
- * file owns the rows, the fold and the layers. */
-window.initVisualizationModes = function (section, openLayers, optionsFold) {
+/* The same Leaflet layers feed the flat map and the 3D mirror. The modes live
+ * in the layers window (#vizPanel): one card per mode, with its switch, and
+ * while it is on, its opacity and its settings right under it
+ * (js/terrain-options.js fills the settings). This file owns the cards and the
+ * layers. */
+window.initVisualizationModes = function (host) {
     'use strict';
     const viewer = window.DetectLabMap3D;
     // The Hillshade row's own memory: '1' the user turned it on, '0' off,
@@ -37,15 +38,17 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
     }
     adoptLegacyShade();
     const rememberedShade = storedShade();
+    // key, English name, default opacity, Romanian name, description (en, ro).
+    // The raster basemap comes first: it is what the old Satellite row was.
     const definitions = [
-        ['contours', 'Contours + GeoGrid', null],
-        ['shade', 'Hillshade', 100],
-        ['base', 'Raster Basemap', 100],
-        ['hypsometry', 'Elevation Hypso', 35],
-        ['relief', 'Relief Visualization', 100],
-        ['analysis', 'Terrain Analysis', 100],
-        ['lighting', 'Lighting Effects', 100],
-        ['background', 'Background + Fog/Sky', null]
+        ['base', 'Raster Basemap', 100, 'Hartă de bază', 'Satellite and street maps', 'Hărți satelitare și stradale'],
+        ['shade', 'Hillshade', 100, 'Umbrire relief', 'Shaded relief from one light', 'Relief umbrit de o singură lumină'],
+        ['hypsometry', 'Elevation Hypso', 35, 'Hipsometrie', 'Colours by altitude', 'Culori după altitudine'],
+        ['contours', 'Contours + GeoGrid', null, 'Curbe de nivel și grid', 'Contour lines and a coordinate grid', 'Curbe de nivel și grid de coordonate'],
+        ['analysis', 'Terrain Analysis', 100, 'Analiza terenului', 'Slope, aspect, curvature', 'Pantă, orientare, curbură'],
+        ['relief', 'Relief Visualization', 100, 'Vizualizare relief', 'Brings out subtle earthworks', 'Scoate în evidență forme fine de teren'],
+        ['lighting', 'Lighting Effects', 100, 'Efecte de lumină', 'Shadows and materials', 'Umbre și materiale'],
+        ['background', 'Background + Fog/Sky', null, 'Fundal, ceață și cer', 'Sky and haze in the 3D view', 'Cer și ceață în vederea 3D']
     ];
     // Sections whose sub-modes have an Advanced switch (on by default).
     const ADVANCED = ['relief', 'analysis', 'lighting'];
@@ -56,10 +59,10 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
     const advancedOn = {};
     const paintAdv = {};
     const strings = {
-        heading: ['Visualization Modes', 'Visualization Modes'],
-        pin: ['Pin section', 'Fixează secțiunea'],
-        layers: ['Map layers', 'Straturi hartă'],
+        heading: ['Visualization Modes', 'Moduri de vizualizare'],
+        settings: ['Settings', 'Setări'],
         opacity: ['Opacity', 'Opacitate'],
+        imagery: ['Imagery year', 'Anul imaginii'],
         buildings: ['Choose a GeoJSON building file.', 'Selectează un fișier GeoJSON cu clădiri.'],
         local: [
             'Choose a local XYZ folder first (z/x/y.png).',
@@ -70,24 +73,13 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
             'Date de elevație indisponibile. Reactivează stratul pentru a reîncerca.'
         ],
         basic: ['Collapse to basic (hide sub-mode options)', 'Restrânge la bază (ascunde opțiunile sub-modurilor)'],
-        advanced: ['Expand to advanced (show sub-mode options)', 'Extinde la avansat (arată opțiunile sub-modurilor)'],
-        go: ["Go to this mode's options", 'Mergi la opțiunile modului'],
-        goOff: ['Turn the mode on to reach its options', 'Porniți modul pentru a ajunge la opțiuni'],
-        off: ['Turn the mode on first', 'Porniți mai întâi modul'],
-        offBody: [
-            'Tick the checkbox to enable {name}, then jump to its options.',
-            'Bifați caseta pentru a activa {name}, apoi mergeți la opțiunile sale.'
-        ]
+        advanced: ['Expand to advanced (show sub-mode options)', 'Extinde la avansat (arată opțiunile sub-modurilor)']
     };
     const t = (pair) => pair[window._currentLang?.() === 'ro' ? 1 : 0];
     const rows = {};
-    const summary = section.querySelector('summary');
-    const pin = summary.querySelector('.vm-pin');
-    const layers = summary.querySelector('.vm-layers');
     const errors = new Map();
     const skySettings = new WeakMap();
     const backgrounds = new WeakMap();
-    const pulses = new Map();
     const tints = ['hypsometry', 'relief', 'analysis'];
     let automaticShade = false;
     let rotateTimer;
@@ -103,32 +95,6 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
         for (const [id, row] of Object.entries(rows))
             row.error.textContent = errors.has(id) ? t(strings[errors.get(id)]) : '';
     }
-    function setPinned(value) {
-        pin.setAttribute('aria-pressed', String(value));
-        section.classList.toggle('vm-pinned', value);
-        if (value) section.open = true;
-    }
-    try {
-        setPinned(localStorage.getItem('dl.viz.pin') === '1');
-    } catch {
-        setPinned(false);
-    }
-    summary.onclick = (event) => {
-        const target = event.target.closest('button');
-        if (target || section.classList.contains('vm-pinned')) event.preventDefault();
-        if (target === layers) {
-            event.stopPropagation();
-            openLayers.click();
-        }
-        if (target === pin) {
-            setPinned(!section.classList.contains('vm-pinned'));
-            try {
-                localStorage.setItem('dl.viz.pin', section.classList.contains('vm-pinned') ? '1' : '0');
-            } catch {
-                /* session only */
-            }
-        }
-    };
     const opacity = (row) => (!row.box.checked ? 0 : row.range ? Number(row.range.value) / 100 : 1);
     const threeD = () => !!viewer?.isOpen();
     // Set by apply('lighting') when the 2D overlays it owns were created or
@@ -363,7 +329,7 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
             row.extra = [];
             row.layer?.remove();
             row.layer = null;
-            setMode(key, false, true);
+            setMode(key, false);
             if (key === 'shade') rememberShade(false);
             report(key, true);
         }
@@ -381,71 +347,20 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
         row.range.disabled = !row.box.checked;
         row.range.title = row.range.value + '%';
         row.range.setAttribute('aria-valuetext', row.range.title);
+        row.value.textContent = row.range.title;
         row.range.style.setProperty('--vm-value', row.range.title);
     }
-    // The section of a mode exists only while the mode is on; the fold itself
-    // only while it has a section to show.
+    // A mode's opacity and settings show only while it is on.
     function syncSections() {
-        let any = false;
-        for (const [key, row] of Object.entries(rows)) {
-            const home = key === 'base' ? baseFold : sections[key];
-            home.hidden = !row.box.checked;
-            if (row.box.checked && key !== 'base') any = true;
-            const tip = t(row.box.checked ? strings.go : strings.goOff) + ' · ' + row.name;
-            row.go.title = tip;
-            row.go.setAttribute('aria-label', tip);
-            row.go.setAttribute('aria-expanded', String(row.box.checked && home.open));
+        for (const row of Object.values(rows)) {
+            row.body.hidden = !row.box.checked;
+            row.el.classList.toggle('is-on', row.box.checked);
         }
-        optionsFold.hidden = !any;
     }
-    function setMode(key, on, quiet) {
-        const row = rows[key];
-        row.box.checked = on;
-        updateRow(row);
+    function setMode(key, on) {
+        rows[key].box.checked = on;
+        updateRow(rows[key]);
         syncSections();
-        // A section that just appeared breathes for three seconds.
-        if (on && !quiet) {
-            const home = sections[key];
-            if (!home) return;
-            home.classList.add('is-pulse');
-            clearTimeout(pulses.get(key));
-            pulses.set(key, setTimeout(() => home.classList.remove('is-pulse'), 3000));
-        }
-    }
-    let toastEl, toastTimer;
-    function toast(name) {
-        if (!toastEl) {
-            toastEl = document.createElement('div');
-            toastEl.className = 'vm-toast';
-            toastEl.setAttribute('role', 'status');
-            (section.closest('#terrainSheet') || document.body).append(toastEl);
-        }
-        toastEl.innerHTML = '<strong></strong><span></span>';
-        toastEl.firstChild.textContent = t(strings.off);
-        toastEl.lastChild.textContent = t(strings.offBody).replace('{name}', name);
-        toastEl.hidden = false;
-        clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => (toastEl.hidden = true), 4000);
-    }
-    // The arrow of a row: open the mode's section (and every fold it is buried
-    // in), then scroll to it. With the mode off there is nothing to jump to.
-    function reveal(key) {
-        const row = rows[key];
-        if (!row.box.checked) return toast(row.name);
-        const home = key === 'base' ? baseFold : sections[key];
-        for (let el = home; el && el !== section.parentNode; el = el.parentElement)
-            if (el.tagName === 'DETAILS') el.open = true;
-        // The section's own toggle event follows a task later; say so now.
-        row.go.setAttribute('aria-expanded', 'true');
-        setTimeout(() => {
-            const body = section.closest('.ts-body');
-            if (!body || !home.offsetParent) return;
-            body.scrollTo({
-                top: body.scrollTop + home.getBoundingClientRect().top - body.getBoundingClientRect().top - 6,
-                behavior: 'smooth'
-            });
-            home.querySelector('summary').focus({ preventScroll: true });
-        }, 120);
     }
     // The viewer starts with Hillshade enabled. Keep DetectLab's normal
     // basemap untouched until a tint needs relief. Never persist this temporary
@@ -455,7 +370,7 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
         const wanted = tints.some((id) => rows[id].box.checked && rows[id].layer);
         if (wanted === automaticShade) return;
         automaticShade = wanted;
-        setMode('shade', wanted, true);
+        setMode('shade', wanted);
         apply('shade', false, window._dlMap, true);
     }
     // The light terrain canvas is white, not DetectLab's navy loading screen.
@@ -489,27 +404,49 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
         // only has to re-read the mirror when a 2D overlay really changed.
         if (viewer?.isOpen() && (key !== 'lighting' || lightingOverlaysChanged)) viewer.syncLayers?.();
     }
-    for (const [key, name, alpha] of definitions) {
+    const list = document.createElement('div');
+    list.innerHTML = '<div class="vm-heading"></div>';
+    host.append(list);
+    const sections = {};
+    const panels = {};
+    for (const [key, name, alpha, roName, about, roAbout] of definitions) {
         const el = document.createElement('div');
         el.className = 'vm-mode';
         el.dataset.mode = key;
         el.innerHTML = `<div class="vm-line">
-            <label><input type="checkbox"><span></span></label>
-            <button class="vm-go" type="button" aria-expanded="false" aria-controls="${key === 'base' ? 'vm-base-fold' : 'vm-opt-' + key}">
-                <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h13m-5-5 5 5-5 5m9-14v18"/></svg>
-            </button>
-            ${alpha == null ? '' : `<input type="range" min="0" max="100" value="${alpha}">`}
-        </div><div role="status" class="vm-error"></div>`;
-        section.append(el);
+            <label class="vm-text" for="vm-on-${key}"><span class="vm-name"></span><small></small></label>
+            <label class="apm-toggle-switch"><input type="checkbox" id="vm-on-${key}"><span class="apm-toggle-track"></span></label>
+        </div>
+        <div class="vm-body" hidden>
+            ${
+                alpha == null
+                    ? ''
+                    : `<div class="vm-opacity"><span></span><input type="range" min="0" max="100" value="${alpha}"><output></output></div>`
+            }
+            <details class="vm-opt vm-settings" id="${key === 'base' ? 'vm-base-fold' : 'vm-opt-' + key}" data-mode="${key}">
+                <summary><span></span>${
+                    ADVANCED.includes(key) ? `<button type="button" class="vm-adv" aria-pressed="false">${ADV_ICON}</button>` : ''
+                }</summary>
+                <div class="vm-options" id="vm-${key}"></div>
+            </details>
+        </div>
+        <div role="status" class="vm-error"></div>`;
+        list.append(el);
         const find = (selector) => el.querySelector(selector);
         const row = (rows[key] = {
             el,
             name,
-            box: find('input'),
-            range: find('[type=range]'),
-            go: find('button'),
+            label: [name, roName],
+            about: [about, roAbout],
+            box: find('.vm-line input'),
+            body: find('.vm-body'),
+            range: find('.vm-opacity input'),
+            value: find('.vm-opacity output'),
             error: find('.vm-error')
         });
+        const opt = find('.vm-opt');
+        sections[key] = opt;
+        panels[key] = find('.vm-options');
         // Raster Basemap is on by default; Hillshade only when the user left
         // it on (the layer itself is created by sync() once the map exists).
         row.box.checked = key === 'base' || (key === 'shade' && rememberedShade === '1');
@@ -524,31 +461,11 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
             };
             row.range.onchange = () => commit(key);
         }
-        row.go.onclick = () => reveal(key);
-        updateRow(row);
-    }
-    // Options: one section per mode, in the order of the rows (Raster Basemap
-    // is a source, so its few settings stay with the others under Sources).
-    const sections = {};
-    const panels = {};
-    for (const [key] of definitions) {
-        if (key === 'base') continue;
-        const opt = document.createElement('details');
-        opt.className = 'vm-opt';
-        opt.id = 'vm-opt-' + key;
-        opt.dataset.mode = key;
-        opt.hidden = true;
-        opt.innerHTML = `<summary><span></span>${
-            ADVANCED.includes(key) ? `<button type="button" class="vm-adv" aria-pressed="false">${ADV_ICON}</button>` : ''
-        }</summary><div class="vm-options" id="vm-${key}"></div>`;
-        optionsFold.append(opt);
-        sections[key] = opt;
-        panels[key] = opt.querySelector('.vm-options');
         // A button in the summary acts; it does not unfold the section.
-        opt.querySelector('summary').addEventListener('click', (event) => {
+        find('summary').addEventListener('click', (event) => {
             if (event.target.closest('button')) event.preventDefault();
         });
-        const advanced = opt.querySelector('.vm-adv');
+        const advanced = find('.vm-adv');
         if (advanced) {
             const paint = () => {
                 const on = advancedOn[key] !== false;
@@ -565,15 +482,23 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
             paintAdv[key] = paint;
             paint();
         }
-        opt.addEventListener('toggle', () => rows[key].go.setAttribute('aria-expanded', String(opt.open)));
+        updateRow(row);
     }
-    const baseFold = document.createElement('details');
-    baseFold.className = 'ts-src-sub vm-base-fold';
-    baseFold.id = 'vm-base-fold';
-    baseFold.hidden = true;
-    baseFold.innerHTML = '<summary><span></span></summary><div class="vm-options" id="vm-base"></div>';
-    panels.base = baseFold.querySelector('.vm-options');
-    baseFold.addEventListener('toggle', () => rows.base.go.setAttribute('aria-expanded', String(baseFold.open)));
+    /* The satellite imagery years (the old Satellite row's slider). The inputs
+     * are moved, not copied: js/map-app.js, the on-map mirror and the animation
+     * tool keep finding them by id. */
+    const ticks = document.getElementById('satPeriodTicks');
+    let period = null;
+    if (ticks) {
+        const slider = document.getElementById('satPeriodSlider');
+        const value = document.getElementById('satPeriodLabel');
+        period = document.createElement('div');
+        period.className = 'vm-period';
+        const head = document.createElement('div');
+        head.append(document.createElement('span'), value);
+        period.append(head, slider, ticks);
+        rows.base.body.insertBefore(period, sections.base);
+    }
     const options = window.buildTerrainOptions(
         rows,
         panels,
@@ -599,31 +524,28 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
             ) {
                 commit('contours', true);
             }
-        },
-        openLayers
+        }
     );
     function translate() {
         options.translate();
-        summary.querySelector('span').textContent = t(strings.heading);
-        pin.title = t(strings.pin);
-        layers.title = t(strings.layers);
-        for (const row of Object.values(rows)) {
-            const name = row.name;
-            row.el.querySelector('.vm-line span').textContent = name;
-            row.range?.setAttribute('aria-label', t(strings.opacity) + ' · ' + name);
-        }
-        for (const [key, opt] of Object.entries(sections)) {
-            opt.querySelector('summary span').textContent = rows[key].name;
+        list.querySelector('.vm-heading').textContent = t(strings.heading);
+        for (const [key, row] of Object.entries(rows)) {
+            const label = t(row.label);
+            row.el.querySelector('.vm-name').textContent = label;
+            row.el.querySelector('.vm-text small').textContent = t(row.about);
+            row.range?.setAttribute('aria-label', t(strings.opacity) + ' · ' + label);
+            if (row.range) row.el.querySelector('.vm-opacity span').textContent = t(strings.opacity);
+            sections[key].querySelector('summary span').textContent = t(strings.settings);
             paintAdv[key]?.();
         }
-        baseFold.querySelector('summary span').textContent = rows.base.name;
+        if (period) period.querySelector('span').textContent = t(strings.imagery);
         syncSections();
         report('', false);
     }
     function sync() {
         const map = window._dlMap;
         for (const row of Object.values(rows)) row.box.disabled = !map;
-        optionsFold.inert = baseFold.inert = !map;
+        list.inert = !map;
         const gl = viewer?.isOpen() && viewer.getMap?.();
         if (was3D !== !!viewer?.isOpen()) {
             was3D = !!viewer?.isOpen();
@@ -728,8 +650,6 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
         sync,
         translate,
         style3D,
-        // The Raster Basemap section: js/terrain-sheet.js hands it to Sources.
-        baseFold,
         settings: options.settings,
         light: options.light,
         setLight: options.setLight,
@@ -739,7 +659,7 @@ window.initVisualizationModes = function (section, openLayers, optionsFold) {
         isHillshadeOn: () => rows.shade.box.checked,
         // The view presets (js/terrain-sheet.js) switch the row through this.
         toggleHillshade(on, map) {
-            setMode('shade', on, true);
+            setMode('shade', on);
             commit('shade', false, map);
         }
     };

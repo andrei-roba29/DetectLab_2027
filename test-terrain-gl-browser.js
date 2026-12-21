@@ -28,7 +28,7 @@ const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 async function main() {
     const html = read('index.html');
     const sw = read('sw.js');
-    for (const asset of ['js/terrain-gl.js?v=2', 'js/terrain-tiles.js?v=10', 'js/visualization-modes.js?v=14']) {
+    for (const asset of ['js/terrain-gl.js?v=2', 'js/terrain-tiles.js?v=10', 'js/visualization-modes.js?v=15']) {
         assert(html.includes(asset) && sw.includes(asset), asset + ' is tagged in index.html and precached');
     }
     if (!process.env.PUPPETEER_MODULE_DIR) return console.log('Set PUPPETEER_MODULE_DIR for browser checks');
@@ -43,7 +43,7 @@ async function main() {
     const harness = `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/css/maplibre-gl.css">
         <style>${read('css/leaflet.css')}\n${read('css/styles.css')}\n${read('css/terrain-sheet.css')}
         body {margin:0} .map-frame {height:100vh}</style><body class="is-pwa">
-        <div class="map-frame"><button id="transpTab"></button>${html.match(/<aside id="terrainSheet"[^>]*><\/aside>/)[0]}</div>`;
+        <div class="map-frame"><div id="vizPanel" style="position:fixed;top:0;right:0;width:272px;max-height:100vh;overflow:auto;z-index:20000"></div><button id="transpTab"></button>${html.match(/<aside id="terrainSheet"[^>]*><\/aside>/)[0]}</div>`;
     const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
     const server = http.createServer((request, response) => {
         const url = decodeURIComponent(request.url.split('?')[0]);
@@ -470,7 +470,7 @@ async function main() {
 
         // ── opacity: the row's slider is the alpha of the hillshade colours ──
         await page.evaluate(() => {
-            const slider = document.querySelector('[data-mode=shade] .vm-line input[type=range]');
+            const slider = document.querySelector('[data-mode=shade] .vm-opacity input');
             slider.value = '40';
             slider.dispatchEvent(new Event('input'));
             slider.dispatchEvent(new Event('change'));

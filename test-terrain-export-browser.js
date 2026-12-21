@@ -247,7 +247,7 @@ function pageHtml(cross) {
     return `<!doctype html><html><head><meta charset="utf-8">
 <link rel="stylesheet" href="/css/leaflet.css"><link rel="stylesheet" href="/css/styles.css"><link rel="stylesheet" href="/css/terrain-sheet.css">
 <style>body{margin:0}.map-frame{height:100vh}</style></head>
-<body class="is-pwa"><div class="map-frame"><button id="transpTab"></button>${aside}</div>
+<body class="is-pwa"><div class="map-frame"><div id="vizPanel"></div><button id="transpTab"></button>${aside}</div>
 ${scripts}</body></html>`;
 }
 
@@ -479,8 +479,8 @@ const toMercator = (lon, lat) => [lon * Math.PI / 180 * R, Math.log(Math.tan(Mat
             summary: section.querySelector('summary').textContent.trim(),
             buttons: [...section.querySelectorAll('button')].map(b => b.dataset.action || b.dataset.snap).filter(Boolean),
             labels: [...section.querySelectorAll('[data-export-label]')].map(el => el.textContent),
-            rangeCount: sheet.querySelectorAll('.vm-line input[type=range]').length,
-            vmModes: sheet.querySelectorAll('.vm-mode').length,
+            rangeCount: document.querySelectorAll('.vm-opacity input').length,
+            vmModes: document.querySelectorAll('.vm-mode').length,
             flatFileHasOnchange: typeof sheet.querySelector('.ts-flat [type=file]')?.onchange === 'function',
             options: [...section.querySelectorAll('select option')].map(o => o.value),
             disabled: ['snapshot', 'snapshot-menu', 'dem', 'layers'].map(name => section.querySelector(`[data-action=${name}]`).disabled),

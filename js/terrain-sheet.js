@@ -24,7 +24,7 @@
         fold: ['Fold all sections', 'Restrânge toate secțiunile'],
         unfold: ['Expand all sections', 'Extinde toate secțiunile'],
         layers: ['Map layers', 'Straturi hartă'], guide: ['Quick guide', 'Ghid rapid'],
-        settings: ['General settings', 'Setări generale'], options: ['Options', 'Opțiuni'],
+        settings: ['General settings', 'Setări generale'], 
         expand: ['Expand panel', 'Extinde panoul'], collapse: ['Collapse panel', 'Restrânge panoul'],
         mode: ['View mode', 'Mod de vizualizare'], globe: ['Choose country on globe', 'Alege țara pe glob'],
         home: ['Reset view', 'Resetează vizualizarea'], reset: ['Reset to 1×', 'Resetează la 1×'],
@@ -55,14 +55,7 @@
                     <input id="tsHeight" type="range" min="0.5" max="4" step="0.1">
                 </div>
             </details>
-            <details open class="vm-section">
-                <summary><span></span>
-                    <button type="button" class="vm-layers">${icon('layers')}</button>
-                    <button type="button" class="vm-pin">${icon('pin')}</button>
-                </summary>
-            </details>
             <details class="ts-sources"></details>
-            <details class="ts-options"><summary data-label="options"></summary></details>
             <details class="ts-export"></details>
             <details class="ts-flat"><summary data-label="view"></summary>
                 <div class="ts-row ts-files">${button('load','')}${button('save','')}</div>
@@ -80,10 +73,8 @@
     const action = name => find(`[data-action="${name}"]`);
     const body = find('.ts-body');
     const sections = Array.from(body.querySelectorAll(':scope > details'));
-    // Options: one section per switched-on mode, built after the rows. The
-    // Raster Basemap's own few settings are a source: they go to Sources.
-    const modes = window.initVisualizationModes(find('.vm-section'), action('layers'), find('.ts-options'));
-    find('.ts-sources').append(modes.baseFold);
+    // The visualization modes live in the layers window, not in this sheet.
+    const modes = window.initVisualizationModes(document.getElementById('vizPanel'));
     window.DetectLabVisualization = modes;
     /* Download and Snapshot: builds its own fold, like the modes above. */
     const exports = window.initTerrainExport(find('.ts-export'));
@@ -103,7 +94,7 @@
         btn.title = text(label);
         btn.setAttribute('aria-label', btn.title);
     };
-    const allFolded = () => sections.every(section => section.hidden || !section.open || section.classList.contains('vm-pinned'));
+    const allFolded = () => sections.every(section => section.hidden || !section.open);
     function syncFold() {
         const folded = allFolded();
         nameButton('fold', folded ? 'unfold' : 'fold');
@@ -233,11 +224,10 @@
         // the folds it comes with.
         const onShow = el => !el.closest('[hidden]') && !el.parentElement.closest('details:not([open])');
         if (!open) body.querySelectorAll('details[open]').forEach(group => { if (onShow(group)) group.open = false; });
-        sections.forEach(section => section.open = open || section.classList.contains('vm-pinned'));
+        sections.forEach(section => section.open = open);
         expand(true);
     };
     sections.forEach(section => section.ontoggle = syncFold);
-    find('.vm-pin').addEventListener('click', () => queueMicrotask(syncFold));
     const grip = action('grip');
     let startY, dragged = false;
     grip.onpointerdown = event => {

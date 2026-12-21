@@ -53,6 +53,7 @@ const indexHtml = read('index.html');
 const swJs = read('sw.js');
 
 const TAG = '20261219-default-basemaps';
+const APP_TAG = '20261221-viz-panel';
 const KEYS = ['wayback', 'hls', 'ge', 'google', 'bing', 'esri', 'googlesat', 'osm', 'none'];
 
 /* ═══════════════════════════════════════════════════════════
@@ -262,13 +263,13 @@ const KEYS = ['wayback', 'hls', 'ge', 'google', 'bing', 'esri', 'googlesat', 'os
     const TAGS = {
         'js/basemap-ge-historical.js': TAG,
         'js/basemap-sources.js': TAG,
-        'js/map-app.js': TAG,
+        'js/map-app.js': APP_TAG,
         'js/layer-registry.js': '20261220-lidar-globe',
         'js/map3d-terrain.js': '20261220-lidar-globe',
-        'js/terrain-options.js': '8',
-        'js/visualization-modes.js': '14',
+        'js/terrain-options.js': '9',
+        'js/visualization-modes.js': '15',
         'js/terrain-sources-ui.js': '3',
-        'css/terrain-sheet.css': '7'
+        'css/terrain-sheet.css': '8'
     };
     Object.keys(TAGS).forEach((file) => {
         const url = file + '?v=' + TAGS[file];
