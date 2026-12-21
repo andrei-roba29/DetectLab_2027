@@ -83,7 +83,7 @@
     // 3D globe camera flies to — so the two surfaces meet on one frame.
     var FIT_PADDING = 24;
 
-    var CONTROL_IDS = ['mapSearchWrap', 'transpTab', 'transpPanel', 'verticalOpacityControl', 'verticalSatPeriodControl', 'mapHelpBtn'];
+    var CONTROL_IDS = ['mapSearchWrap', 'transpTab', 'transpPanel', 'verticalOpacityControl', 'mapHelpBtn'];
 
     // Every European (+ immediate-neighbour) ISO-3166-1 alpha-2 code the
     // picker will accept. Kept identical to the retired js/country-selector.js

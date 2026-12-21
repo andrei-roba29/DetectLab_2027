@@ -1,5 +1,8 @@
 # Sliderul de pe ecran pornește/oprește automat stratul aferent
 
+> **Notă (2026-12-21):** sliderul „Istoric” al stratului Satelit și oglinda lui
+> verticală au fost eliminate; vezi `SATELLITE_COPERNICUS_VHR.md`.
+
 Data: 2026-09-22 · Modul: `js/vertical-opacity-control.js` · Test:
 `node test-vertical-slider-layer-auto-toggle.js`
 

@@ -17,8 +17,10 @@ Iconem's terrain-viewer, in its order and with its settings:
 | **None** | no base imagery at all |
 
 World Topographic, World Terrain and the sheet's satellite-period select are
-gone (the Layers ▸ Satellite period slider is unchanged). Mapbox, MapTiler and
-HERE are not offered, and Planet is left out.
+gone. The Layers ▸ Satellite period slider was removed on 2026-12-21 as well
+(it drew a second satellite image over the base); the Raster Basemap row now
+offers the „Historical images” switch — see `SATELLITE_COPERNICUS_VHR.md`.
+Mapbox, MapTiler and HERE are not offered, and Planet is left out.
 
 - `js/basemap-sources.js` (new) builds the 2D layer for a key and resolves the
   dates; `js/basemap-ge-historical.js` (new) reads Google Earth's quadtree
@@ -136,7 +138,8 @@ DetectLab interface must stay primary, visible and functional.
   SceneView atlas uses, served as plain Web Mercator tiles on the existing
   `pane_satellite` (z-index 398, below every data pane):
   - **Imagery** — `World_Imagery` (default, keeps the historical `window._satLayer`
-    contract, the “Istoric” Copernicus slider and offline satellite tiles);
+    contract and offline satellite tiles; the “Istoric” Copernicus slider was
+    removed on 2026-12-21);
   - **Topographic** — `World_Topo_Map`;
   - **Terrain** — `World_Terrain_Base` + `World_Terrain_Shaded_Relief`;
   - **World Hillshade** (30 m relief overlay) — shared with the country dock
@@ -228,7 +231,8 @@ and continues on the ordinary 2D working-map path.
   `test-country-dock.js`, `test-country-layer-filter.js`,
   `test-globe-lockin-logic.mjs`.
 - Updated: `test-historical-eu-maps.js`, `test-roman-reference-layer.js`
-  (map-app version), `test-sat-historic-periods.js` kept (2D satellite base).
+  (map-app version). `test-sat-historic-periods.js` (2D satellite base) was
+  retired on 2026-12-21, with the period slider it tested.
 - Not restored (they test the deliberately retired MapLibre globe engine):
   `test-globe-base-layer.js`, `test-globe-raster-twin.js`,
   `test-globe-outline-projection.js`, `test-lidar-canvas-zoom-gate.js`,

@@ -1,5 +1,8 @@
 # Eticheta DISTANȚĂ / RAZĂ deasupra sliderului de pe hartă (și în PWA)
 
+> **Notă (2026-12-21):** sliderul „Istoric” al stratului Satelit și oglinda lui
+> verticală au fost eliminate; vezi `SATELLITE_COPERNICUS_VHR.md`.
+
 Data: 2026-09-22 · Fișiere: `index.html`, `css/styles.css`, `sw.js` ·
 Test: `node test-vertical-caption-above-card.js`
 

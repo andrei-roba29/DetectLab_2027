@@ -1383,7 +1383,7 @@ window.initTerrainSources = function (section) {
             m.on('mouseout', hideHover);
             m.on('click', onClick);
             m.on('layeradd layerremove', (event) => {
-                if (event.layer && event.layer.options && ['pane_satellite', 'pane_sat_hist'].includes(event.layer.options.pane)) queueMicrotask(onBaseLayers);
+                if (event.layer && event.layer.options && event.layer.options.pane === 'pane_satellite') queueMicrotask(onBaseLayers);
             });
             m.getContainer().append(hover);
             state.base = { key: currentBase() };

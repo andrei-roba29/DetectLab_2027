@@ -1,5 +1,8 @@
 # RAZĂ / DISTANȚĂ / ISTORIC / PERIOADĂ rămâne vizibil deasupra oglinzii și în landscape
 
+> **Notă (2026-12-21):** sliderul „Istoric” al stratului Satelit și oglinda lui
+> verticală au fost eliminate; vezi `SATELLITE_COPERNICUS_VHR.md`.
+
 Data: 2026-09-23 · Fișiere: `css/styles.css`, `index.html`, `sw.js`
 Test: `node test-vertical-caption-above-card.js` · Probe: `/tmp/probe/geo.js`
 Versiune: v134 → v135 (extins pentru PERIOADĂ Bătălii)

@@ -1199,7 +1199,13 @@
 //   arbitration; tracked touch IDs and continuous angle deltas prevent a
 //   TouchList reorder from spinning the map (PR #32). Re-tags js/map-rotate.js
 //   and CACHE_NAME.
-const CACHE_NAME = 'detectlab-v481-map-rotation-stable';
+// v482: „Historical images” — the switch of the Raster Basemap row and the year
+//   bar under the map replace the old „Istoric” period slider, whose Copernicus
+//   VHR mosaics were drawn on top of the base satellite image. Re-tags
+//   css/styles.css, css/terrain-sheet.css, js/map-app.js,
+//   js/vertical-opacity-control.js and js/visualization-modes.js, and adds the
+//   catalog, the engine, the bar and its stylesheet.
+const CACHE_NAME = 'detectlab-v482-historical-images';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1274,6 +1280,16 @@ const PROTECTED_SITES_CACHE_KEY = 'protected-sites';
 //   archeo-report-pdf.js and translations.js.
 // ── Static assets to pre-cache on install ──
 const PRECACHE_URLS = [
+  // v482: the „Historical images” switch and year bar (see the CACHE_NAME note).
+  'data/historical-imagery-catalog.js?v=20261221-historical-images',
+  'js/historical-imagery.js?v=20261221-historical-images',
+  'js/historical-imagery-ui.js?v=20261221-historical-images',
+  'css/historical-imagery.css?v=20261221-historical-images',
+  'css/styles.css?v=20261221-historical-images',
+  'css/terrain-sheet.css?v=9',
+  'js/visualization-modes.js?v=16',
+  'js/map-app.js?v=20261221-historical-images',
+  'js/vertical-opacity-control.js?v=20261221-historical-images',
   // v479: the LiDAR archive, the globe and this view's own opacity controls
   // (see the CACHE_NAME note). js/lidar-source.generated.js is NOT here: it
   // carries the signed URL and does not exist without the environment variable.

@@ -26,7 +26,7 @@
     <link rel="stylesheet" href="css/leaflet.photon.css">
     <link rel="stylesheet" href="css/leaflet-measure.css">
     <link rel="stylesheet" href="css/fontawesome-all.min.css">
-    <link rel="stylesheet" href="css/styles.css?v=20261213-albania-chevron">
+    <link rel="stylesheet" href="css/styles.css?v=20261221-historical-images">
     <!-- 3D TERRAIN VIEW (2D ⇄ 3D) — MapLibre GL JS, vendored like Leaflet.
          maplibre-gl.css must come before our own sheet, which re-skins its
          controls; the SDK itself is only downloaded when 3D is opened. -->
@@ -868,7 +868,8 @@
         }
 
     </style>
-    <link rel="stylesheet" href="css/terrain-sheet.css?v=8">
+    <link rel="stylesheet" href="css/terrain-sheet.css?v=9">
+    <link rel="stylesheet" href="css/historical-imagery.css?v=20261221-historical-images">
     <link rel="stylesheet" href="css/tools.css?v=1">
     <script>
         // Standalone (installed PWA) layout. `?pwa=1` forces the same layout in a
@@ -1532,9 +1533,7 @@
 
                 <!-- Second map-side layer mirror. js/vertical-opacity-control.js
                      fills this slot when a second layer is selected, so two
-                     independent layer sliders can stay visible together. The
-                     Satellite pair remains the special case below: its second
-                     slider is the historic-period mirror. -->
+                     independent layer sliders can stay visible together. -->
                 <div class="vertical-opacity-control vertical-opacity-secondary" id="verticalOpacityControlSecondary"
                      role="group" aria-label="Second selected layer opacity" aria-hidden="true">
                     <button type="button" class="vertical-opacity-close" id="verticalOpacityCloseSecondary"
@@ -1555,31 +1554,6 @@
                             for="verticalOpacitySliderSecondary">80%</output>
                     <div class="vertical-opacity-actions" id="verticalOpacityActionsSecondary"
                          aria-label="Second layer quick actions"></div>
-                </div>
-
-                <!-- Satellite „Istoric” period control. Appears together with the
-                     opacity mirror whenever the Satellite layer is selected: both
-                     vertical sliders stay on screen at the same time, even if only
-                     one of them is touched — on desktop AND in the installed PWA
-                     (the two anchors are kept apart at every breakpoint, see the
-                     .vertical-opacity-control.vertical-period-control rule). Drives
-                     #satPeriodSlider (2012 / 2018 / 2021 / 2025) from
-                     js/map-app.js. -->
-                <div class="vertical-opacity-control vertical-period-control" id="verticalSatPeriodControl"
-                     role="group" aria-label="Satellite imagery period" aria-hidden="true" data-kind="satperiod">
-                    <!-- ISTORIC chip: direct child of the card, like the other
-                         mirrors, so it floats above the card in the PWA too. -->
-                    <span class="vertical-opacity-caption" id="verticalSatPeriodCaption">ISTORIC</span>
-                    <span class="vertical-opacity-title" id="verticalSatPeriodTitle">
-                        <span class="vertical-opacity-layer" id="verticalSatPeriodLayer">Satellite</span>
-                    </span>
-                    <div class="vertical-opacity-slider-wrap">
-                        <input type="range" class="vertical-opacity-slider" id="verticalSatPeriodSlider"
-                               min="0" max="3" value="3" step="1"
-                               aria-label="Satellite imagery period" aria-orientation="vertical">
-                    </div>
-                    <output class="vertical-opacity-value" id="verticalSatPeriodValue"
-                            for="verticalSatPeriodSlider">2025</output>
                 </div>
 
                 <!-- Dock centrat în partea de jos a ecranului principal: apare
@@ -1745,8 +1719,10 @@
 
                     <!-- The Satellite, OSM Places and UAT rows are no longer shown: the
                          Raster Basemap mode replaces them. Their controls stay, hidden,
-                         because saved state, the Sources search, the on-map mirror and
-                         the animation tool drive the layers through them. -->
+                         because saved state, the Sources search and the on-map mirror
+                         drive the layers through them. The Satellite row keeps its
+                         opacity and its info button only: the years of the imagery are
+                         the "Historical images" bar of the Raster Basemap row. -->
                     <div id="retiredLayerRows" hidden>
                     <!-- Satellite basemap slider -->
                     <div class="transp-layer-row active" data-category="free">
@@ -1761,26 +1737,6 @@
                                min="10" max="100" value="100"
                                oninput="setSatOpacity(this.value)">
 
-                        <!-- „Istoric”: perioada imaginii satelitare. Patru poziții —
-                             2012, 2018 și 2021 (mozaicurile Copernicus VHR servite
-                             prin WMS de EEA discomap) și 2025 (stratul actual Esri).
-                             Ortofotoplanul 2016 de la geo-spatial.org a fost scos din
-                             stratul de bază. Comutarea afișează automat harta
-                             perioadei alese. -->
-                        <div class="transp-layer-label" style="margin-bottom:6px;margin-top:10px">
-                            <span style="font-size:0.72rem;opacity:0.6" class="t" data-key="layer_sat_period_label">Istoric</span>
-                            <span class="pct" id="satPeriodLabel">2025</span>
-                        </div>
-                        <input type="range" class="transp-slider sat-period-slider" id="satPeriodSlider"
-                               min="0" max="3" step="1" value="3"
-                               oninput="setSatPeriod(this.value)"
-                               aria-label="Satellite imagery period / Perioada imaginii satelitare">
-                        <div class="sat-period-ticks" id="satPeriodTicks" aria-hidden="true">
-                            <span>2012</span>
-                            <span>2018</span>
-                            <span>2021</span>
-                            <span class="t" data-key="layer_sat_period_present">2025</span>
-                        </div>
                     </div>
 
                     <div class="transp-divider active" data-category="free"></div>
@@ -5397,6 +5353,12 @@
     <script src="js/finland-tm35.js?v=20261019-finland-filter"></script>
     <script src="js/finland-layers.config.js?v=20261213-ro-country-titles"></script>
     <script src="js/layer-registry.js?v=20261220-lidar-globe"></script>
+    <!-- Historical images (js/historical-imagery.js): the engine behind the
+         "Historical images" switch of the Raster Basemap row and the year bar
+         under the map. Its catalog is generated from Iconem's terrain-viewer
+         (tools/build-historical-imagery-catalog.mjs) and loads first. -->
+    <script src="data/historical-imagery-catalog.js?v=20261221-historical-images"></script>
+    <script src="js/historical-imagery.js?v=20261221-historical-images"></script>
     <!-- Roman roads („Drumuri romane”): the parser owns the record/geometry
          format, the layer paints the road network on canvas tiles, and the
          worker streams + parses the NDJSON off the main thread. map-app.js
@@ -5411,7 +5373,7 @@
          its dates. Must load before map-app.js. -->
     <script src="js/basemap-ge-historical.js?v=20261219-default-basemaps"></script>
     <script src="js/basemap-sources.js?v=20261219-default-basemaps"></script>
-    <script src="js/map-app.js?v=20261221-viz-panel"></script>
+    <script src="js/map-app.js?v=20261221-historical-images"></script>
     <script src="js/romania-heritage.js?v=20261213-legacy-hover"></script>
     <link rel="stylesheet" href="css/romania-heritage.css?v=20261102-ro-heritage">
     <link rel="stylesheet" href="css/rvt-panel.css?v=20261101-robust-train">
@@ -5487,7 +5449,7 @@
          the engine has no DOM in it; the section loads before the sheet. -->
     <script src="js/terrain-sources-library.js?v=1"></script>
     <script src="js/terrain-sources.js?v=1"></script>
-    <script src="js/visualization-modes.js?v=15"></script>
+    <script src="js/visualization-modes.js?v=16"></script>
     <script src="js/terrain-export.js?v=3"></script>
     <script src="js/terrain-export-ui.js?v=2"></script>
     <script src="js/terrain-sources-ui.js?v=3"></script>
@@ -5496,6 +5458,10 @@
          when one of them is first opened. Must load before the sheet. -->
     <script src="js/tools.js?v=1"></script>
     <script src="js/terrain-sheet.js?v=9"></script>
+    <!-- The "Historical images" switch and the year bar under the map
+         (js/historical-imagery-ui.js): after the sheet, which builds the card
+         the switch lives in. -->
+    <script src="js/historical-imagery-ui.js?v=20261221-historical-images"></script>
     <!-- LiDAR in the 3D view (js/lidar-3d-focus.js): a national LiDAR pyramid
          cannot be draped the way a historical sheet is, so pressing 3D with a
          LiDAR layer switched on asks first — HOW MUCH (the chosen layers in
@@ -5531,7 +5497,7 @@
          overlays. Builds its own rows into #hoardsSubLayers and attaches
          itself to the live map once it exists. See HOARDS_LAYERS.md. -->
     <script src="js/hoards-layers.js?v=20261106-hoards"></script>
-    <script src="js/vertical-opacity-control.js?v=20261109-arch-report-zone"></script>
+    <script src="js/vertical-opacity-control.js?v=20261221-historical-images"></script>
     <!-- leaflet-heat rămâne în shell (pre-cache), dar nu mai e folosit de
          „Archeological Potential Sites": heatmap-ul de acolo e propriul raster de
          scoruri ancorat geografic, ca să nu alunece la zoom. -->

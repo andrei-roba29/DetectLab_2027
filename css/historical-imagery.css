@@ -1,0 +1,280 @@
+/* ════════════════════════════════════════════════════════════════════════
+   DetectLab — Historical images: the year bar at the bottom of the map
+   ────────────────────────────────────────────────────────────────────────
+   Built by js/historical-imagery-ui.js, a child of .map-frame (the same
+   stacking context as the terrain sheet and the bottom docks).
+
+   The bar owns the bottom edge of the map while it is on screen. Its height
+   is published on the frame as --hist-bar-h; --hist-lift below is the line,
+   measured from the bottom of the frame, that a control on the bottom edge
+   must clear. Each control that shares the bottom-centre column keeps its own
+   offset, spacing and transform and steps above that line with a `translate`
+   (max(0px, …): a control that is already above the bar stays where it is).
+
+     · website, 2D — the bar is bottom-centre: the 2D/3D switch, the “Exit
+       view” pill, the layer action dock, the offline exit and the minimized
+       analysis panels step above it;
+     · installed PWA, 2D — the switch heads the bottom-left control column.
+       On a narrow map the bar sits above that column (--hist-stack-top, a
+       copy of the measured --m3d-stack-top) and nothing moves; on a wide map
+       it is bottom-centre and the same controls step above it;
+     · 3D — the bottom-centre column is the switch, the 3D bar and, measured
+       above them by js/map3d-terrain.js, the analysis dock: on a wide map the
+       bar goes to the free left edge, on a narrow one it stays centred and
+       the switch and the 3D bar step above it (the dock follows the next
+       time it is measured).
+
+   The bar lifts with the terrain sheet (--sheet-bar) and stays under it.
+   ════════════════════════════════════════════════════════════════════════ */
+
+.hist-bar {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: calc(22px + env(safe-area-inset-bottom, 0px) + var(--pwa-bleed, 0px) + var(--sheet-bar, 0px));
+    width: min(calc(100% - 20px), 780px);
+    box-sizing: border-box;
+    z-index: 1005;
+    padding: 8px 10px 8px;
+    border-radius: 12px;
+    border: 1px solid rgba(184, 216, 240, 0.22);
+    background: rgba(6, 14, 30, 0.9);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+    color: #F5F0EB;
+    font: 13px/1.35 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    text-align: left;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+.hist-bar[hidden] { display: none; }
+
+.hist-bar button {
+    appearance: none;
+    -webkit-appearance: none;
+    margin: 0;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.hist-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 28px;
+}
+.hist-title {
+    flex: none;
+    font-weight: 700;
+    font-size: 11px;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: #B9FF00;
+}
+.hist-status {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: rgba(245, 240, 235, 0.86);
+}
+.hist-step {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+.hist-step[hidden] { display: none; }
+.hist-count {
+    min-width: 34px;
+    text-align: center;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: rgba(245, 240, 235, 0.7);
+}
+.hist-bar .hist-arrow,
+.hist-bar .hist-close {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 8px;
+    border: 1px solid rgba(184, 216, 240, 0.22);
+    background: rgba(184, 216, 240, 0.07);
+    font-size: 18px;
+    line-height: 1;
+}
+.hist-bar .hist-arrow:hover,
+.hist-bar .hist-close:hover { border-color: rgba(128, 211, 248, 0.55); background: rgba(184, 216, 240, 0.14); }
+.hist-bar :is(.hist-arrow, .hist-close, .hist-year):focus-visible { outline: 2px solid #80D3F8; outline-offset: 1px; }
+
+.hist-years {
+    position: relative;
+    display: flex;
+    gap: 6px;
+    margin-top: 6px;
+    padding: 2px 2px 6px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(184, 216, 240, 0.35) transparent;
+    -webkit-overflow-scrolling: touch;
+}
+.hist-years::-webkit-scrollbar { height: 5px; }
+.hist-years::-webkit-scrollbar-thumb { background: rgba(184, 216, 240, 0.35); border-radius: 5px; }
+
+.hist-bar .hist-year {
+    flex: none;
+    min-width: 54px;
+    min-height: 36px;
+    padding: 0 10px;
+    border-radius: 9px;
+    border: 1px solid rgba(184, 216, 240, 0.22);
+    background: rgba(184, 216, 240, 0.07);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    scroll-snap-align: center;
+}
+.hist-bar .hist-year:hover { border-color: rgba(128, 211, 248, 0.55); }
+.hist-bar .hist-year[aria-pressed="true"] {
+    background: #B9FF00;
+    border-color: #B9FF00;
+    color: #0B1220;
+}
+.hist-bar .hist-year.hist-present {
+    border-color: rgba(185, 255, 0, 0.45);
+    font-weight: 700;
+}
+
+.hist-credit {
+    margin-top: 2px;
+    font-size: 11px;
+    line-height: 1.3;
+    color: rgba(245, 240, 235, 0.62);
+    overflow-wrap: anywhere;
+}
+.hist-credit[hidden] { display: none; }
+.hist-credit a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.hist-credit a:hover { color: #80D3F8; }
+
+/* ── the line every control on the bottom edge must clear ──────────────── */
+.map-frame:has(> .hist-bar:not([hidden])) {
+    /* the bar's own offset (22px) + a 12px gap + its height */
+    --hist-lift: calc(34px + env(safe-area-inset-bottom, 0px) + var(--pwa-bleed, 0px) + var(--sheet-bar, 0px) + var(--hist-bar-h, 112px));
+}
+
+/* ── website, 2D: the bar is bottom-centre ─────────────────────────────── */
+body:not(.is-pwa):not(.is-3d) .map-frame:has(> .hist-bar:not([hidden])) .m3d-toggle-group {
+    translate: 0 calc(-1 * max(0px, var(--hist-lift) - 66px));
+}
+body:not(.is-pwa):not(.is-3d) .map-frame:has(> .hist-bar:not([hidden])) :is(.country-exit-view, .layer-action-dock) {
+    translate: 0 calc(-1 * max(0px, var(--hist-lift) - 18px - env(safe-area-inset-bottom, 0px) - var(--sheet-bar, 0px)));
+}
+body:not(.is-pwa):not(.is-3d) .map-frame:has(> .hist-bar:not([hidden])) .offline-active-exit {
+    translate: 0 calc(-1 * max(0px, var(--hist-lift) - 18px - env(safe-area-inset-bottom, 0px) - var(--layer-dock-clearance, 0px)));
+}
+body:not(.is-pwa):not(.is-3d) .map-frame:has(> .hist-bar:not([hidden])) .apm-dock {
+    translate: 0 calc(-1 * max(0px, var(--hist-lift) - 16px - env(safe-area-inset-bottom, 0px) - var(--sheet-bar, 0px)));
+}
+@media (max-width: 720px) {
+    body:not(.is-pwa):not(.is-3d) .map-frame:has(> .hist-bar:not([hidden])) .m3d-toggle-group {
+        translate: 0 calc(-1 * max(0px, var(--hist-lift) - 58px));
+    }
+}
+
+/* ── installed PWA, 2D ─────────────────────────────────────────────────── */
+@media (min-width: 1100px) {
+    /* A wide map: bottom-centre, like the website. */
+    body.is-pwa:not(.is-3d) .map-frame:has(> .hist-bar:not([hidden])) .country-exit-view {
+        translate: 0 calc(-1 * max(0px, var(--hist-lift) - 18px - env(safe-area-inset-bottom, 0px) - var(--sheet-bar, 0px)));
+    }
+    body.is-pwa:not(.is-3d) .map-frame:has(> .hist-bar:not([hidden])) .layer-action-dock {
+        translate: 0 calc(-1 * max(0px, var(--hist-lift) - 20px - env(safe-area-inset-bottom, 0px) - var(--pwa-bleed, 0px) - var(--sheet-bar, 0px)));
+    }
+    body.is-pwa:not(.is-3d) .map-frame:has(> .hist-bar:not([hidden])) .offline-active-exit {
+        translate: 0 calc(-1 * max(0px, var(--hist-lift) - 18px - env(safe-area-inset-bottom, 0px) - var(--layer-dock-clearance, 0px)));
+    }
+    body.is-pwa:not(.is-3d) .map-frame:has(> .hist-bar:not([hidden])) .apm-dock {
+        translate: 0 calc(-1 * max(0px, var(--hist-lift) - 4px - var(--pwa-bleed, 0px) - var(--sheet-bar, 0px)));
+    }
+}
+@media (max-width: 1099px) {
+    /* A narrow map: above the bottom-left control column, so nothing moves.
+     * The fallback is the documented column (102px + the switch's 44px). */
+    body.is-pwa:not(.is-3d) .hist-bar {
+        bottom: calc(var(--hist-stack-top, calc(146px + env(safe-area-inset-bottom, 0px) + var(--pwa-bleed, 0px))) + 8px + var(--sheet-bar, 0px));
+    }
+}
+
+/* ── 3D ────────────────────────────────────────────────────────────────── */
+@media (min-width: 1100px) {
+    /* A wide map: the free left edge, above MapLibre's source-credit button
+     * and scale. The bottom-centre column stays where it is. */
+    body.is-3d .hist-bar {
+        left: 10px;
+        transform: none;
+        width: 360px;
+        bottom: calc(78px + env(safe-area-inset-bottom, 0px) + var(--pwa-bleed, 0px) + var(--sheet-bar, 0px));
+    }
+}
+@media (max-width: 1099px) {
+    /* A narrow map: the bar stays bottom-centre and the column steps above it.
+     * The analysis dock is not listed: js/map3d-terrain.js measures it above
+     * the switch and the 3D bar, and measures again when the bar's height
+     * changes. */
+    body.is-pwa.is-3d .map-frame:has(> .hist-bar:not([hidden])) .m3d-toggle-group {
+        translate: 0 calc(-1 * max(0px, var(--hist-lift) - 96px - var(--map3d-safe-area-bottom, env(safe-area-inset-bottom, 0px)) - var(--country-exit-lift, 0px)));
+    }
+    body.is-pwa.is-3d .map-frame:has(> .hist-bar:not([hidden])) #map3d-bar {
+        translate: 0 calc(-1 * max(0px, var(--hist-lift) - 142px - var(--map3d-safe-area-bottom, env(safe-area-inset-bottom, 0px)) - var(--country-exit-lift, 0px)));
+    }
+    body:not(.is-pwa).is-3d .map-frame:has(> .hist-bar:not([hidden])) .m3d-toggle-group {
+        translate: 0 calc(-1 * max(0px, var(--hist-lift) - 96px - var(--country-exit-lift, 0px)));
+    }
+    body:not(.is-pwa).is-3d .map-frame:has(> .hist-bar:not([hidden])) #map3d-bar {
+        translate: 0 calc(-1 * max(0px, var(--hist-lift) - 142px - var(--country-exit-lift, 0px)));
+    }
+    body:not(.is-pwa).is-3d .map-frame:has(> .hist-bar:not([hidden])) :is(.country-exit-view, .offline-active-exit) {
+        translate: 0 calc(-1 * max(0px, var(--hist-lift) - 18px - env(safe-area-inset-bottom, 0px)));
+    }
+    body.is-pwa.is-3d .map-frame:has(> .hist-bar:not([hidden])) :is(.country-exit-view, .offline-active-exit) {
+        translate: 0 calc(-1 * max(0px, var(--hist-lift) - 18px - env(safe-area-inset-bottom, 0px) - var(--pwa-bleed, 0px)));
+    }
+    body:not(.is-pwa).is-3d .map-frame:has(> .hist-bar:not([hidden])) .apm-dock {
+        translate: 0 calc(-1 * max(0px, var(--hist-lift) - 16px - env(safe-area-inset-bottom, 0px) - var(--sheet-bar, 0px)));
+    }
+    body.is-pwa.is-3d .map-frame:has(> .hist-bar:not([hidden])) .apm-dock {
+        translate: 0 calc(-1 * max(0px, var(--hist-lift) - 4px - var(--pwa-bleed, 0px) - var(--sheet-bar, 0px)));
+    }
+    body.is-3d .map-frame:has(> .hist-bar:not([hidden])) :is(.maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right) {
+        margin-bottom: var(--hist-lift);
+    }
+}
+
+/* ── Leaflet's bottom corners and the „© Leafleet” tag (website) ────────── */
+@media (max-width: 900px) {
+    body:not(.is-pwa) .map-frame:has(> .hist-bar:not([hidden])) .leaflet-bottom,
+    body:not(.is-pwa) .map-frame:has(> .hist-bar:not([hidden])) #detectlab-map::after {
+        margin-bottom: var(--hist-lift);
+    }
+}
+
+@media (max-width: 600px) {
+    .hist-bar { padding: 7px 8px; }
+    .hist-bar .hist-year { min-width: 50px; min-height: 38px; }
+    .hist-title { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .hist-years { scroll-behavior: auto; }
+}
