@@ -266,9 +266,9 @@ const KEYS = ['wayback', 'hls', 'ge', 'google', 'bing', 'esri', 'googlesat', 'os
         'js/map-app.js': APP_TAG,
         'js/layer-registry.js': '20261220-lidar-globe',
         'js/map3d-terrain.js': '20261220-lidar-globe',
-        'js/terrain-options.js': '10',
-        'js/visualization-modes.js': '20261222-lidar-hillshade',
-        'js/terrain-sources-ui.js': '20261221-layers-off',
+        'js/terrain-options.js': '11',
+        'js/visualization-modes.js': '20261222-lidar-source',
+        'js/terrain-sources-ui.js': '20261222-lidar-source',
         'css/terrain-sheet.css': '9'
     };
     Object.keys(TAGS).forEach((file) => {

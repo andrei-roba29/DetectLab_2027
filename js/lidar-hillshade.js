@@ -2,13 +2,14 @@
  * lidar-hillshade.js — the Romanian LiDAR layers inside the Hillshade row
  * ----------------------------------------------------------------------------
  * WHAT IT IS
- *   The Hillshade row of the Visualization panel can draw eight Romanian LiDAR
- *   layers as part of its hillshade: CS, România 2–5 m, 5 m and 1 m, and the
- *   CS / DJ / GJ / MH sheets of LAKI III. Bihor, Arad, Alba and Hunedoara are
- *   deliberately not here. The layers themselves (URL, zoom range, name) come
- *   from the LiDAR catalogue of js/map-app.js (window._lidarSubLayers); this
- *   file adds what the catalogue does not carry — the extent each service
- *   publishes — and the paint.
+ *   The elevation select of the Hillshade row ("Elevation source · all modes")
+ *   lists eight Romanian LiDAR layers at the end of its list: CS, România
+ *   2–5 m, 5 m and 1 m, and the CS / DJ / GJ / MH sheets of LAKI III. The one
+ *   that is chosen is drawn as the row's hillshade. Bihor, Arad, Alba and
+ *   Hunedoara are deliberately not here. The layers themselves (URL, zoom
+ *   range, name) come from the LiDAR catalogue of js/map-app.js
+ *   (window._lidarSubLayers); this file adds what the catalogue does not
+ *   carry — the extent each service publishes — and the paint.
  *
  * WHAT A TILE IS
  *   Every one of these services is a cache of hillshades the provider rendered
@@ -48,7 +49,7 @@
 (function (root) {
     'use strict';
 
-    var VERSION = '2026-12-22-lidar-hillshade-v2';
+    var VERSION = '2026-12-22-lidar-hillshade-v3';
     var SIZE = 256;
     var TIMEOUT_MS = 12000;
     var MAX_FRAMES = 128;

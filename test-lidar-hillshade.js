@@ -2,20 +2,203 @@
 /*
  * test-lidar-hillshade.js
  * ───────────────────────
- * The Romanian LiDAR layers inside the Hillshade row of the Visualization
- * panel (js/lidar-hillshade.js): the eight layers and the four counties left
- * out, the paint the row's settings put on a tile, the flat tone each layer is
- * read against, the tiles (fetched once, repainted from what is held), and the
- * raster layers js/terrain-gl.js stacks over the hillshade.
+ * The Romanian LiDAR layers the Hillshade row of the Visualization panel can
+ * be drawn from (js/lidar-hillshade.js): the eight layers and the four counties
+ * left out, the paint the row's settings put on a tile, the flat tone each
+ * layer is read against, the tiles (fetched once, repainted from what is held),
+ * the raster layers js/terrain-gl.js stacks, and the elevation select of the
+ * row's settings, built by the real panel.
  *
  * Run:  node test-lidar-hillshade.js
+ *       node test-lidar-hillshade.js --panel   (the panel section alone)
  */
 const assert = require('assert');
+const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const read = (file) => fs.readFileSync(path.join(__dirname, file), 'utf8');
 
+/* The real panel (js/terrain-options.js), built against a DOM small enough to
+ * run in Node: every element is a plain object that keeps its children, its
+ * attributes and its dataset. It runs in a process of its own, so the stand-ins
+ * the other sections install (fetch, document, L) are not in its way. */
+function panel() {
+    function makeEl(tag) {
+        const t = { tagName: tag, children: [], dataset: {}, attributes: {}, value: '', textContent: '', hidden: false, className: '', checked: false, type: '', parentNode: null };
+        t.style = { setProperty() {}, removeProperty() {}, getPropertyValue: () => '' };
+        t.classList = { toggle() {}, add() {}, remove() {}, contains: () => false };
+        t.append = (...els) => {
+            for (const el of els) {
+                t.children.push(el);
+                if (el) el.parentNode = t;
+            }
+            return t;
+        };
+        t.appendChild = t.append;
+        t.prepend = (...els) => {
+            t.children.unshift(...els);
+            for (const el of els) if (el) el.parentNode = t;
+            return t;
+        };
+        t.replaceChildren = (...els) => {
+            t.children = [];
+            return t.append(...els);
+        };
+        t.insertBefore = (el) => {
+            t.children.unshift(el);
+            el.parentNode = t;
+            return el;
+        };
+        t.setAttribute = (name, value) => {
+            t.attributes[name] = value;
+        };
+        t.getAttribute = (name) => t.attributes[name];
+        t.addEventListener = () => {};
+        t.removeEventListener = () => {};
+        t.contains = () => false;
+        t.remove = () => {};
+        t.focus = () => {};
+        t.select = () => {};
+        t.getBoundingClientRect = () => ({ left: 0, top: 0, right: 100, bottom: 20, width: 100, height: 20 });
+        t.getContext = () => ({ clearRect() {}, fillRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, arc() {}, fill() {}, setLineDash() {}, closePath() {}, save() {}, restore() {}, translate() {}, scale() {}, fillText() {}, measureText: () => ({ width: 10 }) });
+        const matches = (el, selector) => {
+            const attr = /^\[data-([a-z-]+)="([^"]*)"\]$/.exec(selector);
+            if (attr) return el.dataset[attr[1].replace(/-([a-z])/g, (_, c) => c.toUpperCase())] === attr[2];
+            const parts = selector.split('.');
+            const name = parts.shift();
+            if (name && el.tagName !== name) return false;
+            const classes = String(el.className || '').split(/\s+/);
+            return parts.every((c) => classes.includes(c));
+        };
+        const walk = (el, selector, out) => {
+            for (const child of el.children) {
+                if (matches(child, selector)) out.push(child);
+                walk(child, selector, out);
+            }
+            return out;
+        };
+        t.querySelector = (selector) => walk(t, selector, [])[0] || null;
+        t.querySelectorAll = (selector) => walk(t, selector, []);
+        const own = () => t.children.flatMap((child) => (child.tagName === 'optgroup' ? child.children : [child]));
+        Object.defineProperty(t, 'options', { get: () => own().filter((el) => el.tagName === 'option') });
+        Object.defineProperty(t, 'firstElementChild', { get: () => t.children[0] });
+        Object.defineProperty(t, 'lastElementChild', { get: () => t.children[t.children.length - 1] });
+        /* The light pad writes an SVG as a string: enough of a parser for it. */
+        Object.defineProperty(t, 'innerHTML', {
+            get: () => t.html || '',
+            set: (html) => {
+                t.html = html;
+                t.children = [];
+                const VOID = new Set(['input', 'br', 'img', 'hr', 'meta', 'link']);
+                const stack = [t];
+                const tagRe = /<(\/?)([a-zA-Z0-9-]+)([^>]*?)(\/?)>/g;
+                let m;
+                while ((m = tagRe.exec(html))) {
+                    const [, closing, name, attrs, selfClosing] = m;
+                    if (closing) {
+                        if (stack.length > 1) stack.pop();
+                        continue;
+                    }
+                    const el = makeEl(name);
+                    const attrRe = /([a-zA-Z-:]+)="([^"]*)"/g;
+                    let a;
+                    while ((a = attrRe.exec(attrs))) {
+                        if (a[1] === 'class') el.className = a[2];
+                        else el.setAttribute(a[1], a[2]);
+                    }
+                    stack[stack.length - 1].append(el);
+                    if (!selfClosing && !VOID.has(name)) stack.push(el);
+                }
+            }
+        });
+        return t;
+    }
+
+    global.window = global;
+    global.document = { createElement: makeEl, createElementNS: (_, name) => makeEl(name), activeElement: null, addEventListener() {}, removeEventListener() {} };
+    global.requestAnimationFrame = () => 0;
+    global.cancelAnimationFrame = () => {};
+    window._currentLang = () => 'en';
+    const sources = () => ({
+        'dem-a': { label: 'DEM A', attribution: '© A' },
+        'dem-b': { label: 'DEM B', attribution: '© B' }
+    });
+    window.terrainRasterSources = sources;
+    window.DLTerrainRamps = {
+        categories: [['classic', 'Classic']],
+        list: () => ['classic/terrain'],
+        get: (id) => ({ name: id, discrete: false, stops: [[0, '#000000'], [1, '#ffffff']] }),
+        resolve: () => ({ stops: [[0, '#000000'], [1, '#ffffff']], discrete: false, lo: 0, hi: 1 }),
+        stopsOf: () => [[0, '#000000'], [1, '#ffffff']],
+        gradient: () => 'linear-gradient(#000, #fff)'
+    };
+    const H = require('./js/lidar-hillshade.js');
+    window.DLLidarHillshade = H;
+    window._lidarSubLayers = Object.fromEntries(
+        H.KEYS.map((key) => [key, { url: 'https://tiles.arcgis.com/tiles/x/arcgis/rest/services/' + key + '/MapServer/tile/{z}/{y}/{x}', label: H.NAMES[key].split('|')[0] }])
+    );
+    require('./js/terrain-options.js');
+
+    const panels = {};
+    for (const id of ['base', 'shade', 'hypsometry', 'relief', 'analysis', 'lighting', 'contours', 'background']) panels[id] = makeEl('div');
+    const calls = [];
+    const options = window.buildTerrainOptions({ base: { range: { value: '100' } } }, panels, (...args) => calls.push(args));
+
+    /* The elevation select: the sources, then the group of LiDAR layers. */
+    const select = panels.shade.querySelector('[data-param="source"]');
+    assert(select, 'the Hillshade settings have the elevation select');
+    assert.deepStrictEqual(select.children.map((el) => el.tagName), ['option', 'option', 'optgroup'], 'the sources first, then one group');
+    const group = select.children[2];
+    assert.strictEqual(group.attributes.label, 'LiDAR Romania', 'the group is LiDAR Romania');
+    assert.deepStrictEqual(
+        group.children.map((option) => option.value),
+        H.KEYS.map((key) => 'lidar:' + key),
+        'one option per layer: the eight, and not the four counties'
+    );
+    assert.deepStrictEqual(
+        group.children.map((option) => option.textContent),
+        ['CS', 'Romania 2-5m/pixel', 'Romania 5m/pixel', 'Romania 1m/pixel agregare', 'CS - LAKI III', 'DJ - LAKI III', 'GJ - LAKI III', 'MH - LAKI III']
+    );
+    assert.strictEqual(select.value, 'dem-a', 'it starts on the first elevation source');
+    assert.strictEqual(options.settings.shade.source, 'dem-a');
+    assert.strictEqual(options.settings.shade.lidar, '');
+
+    /* A LiDAR layer is chosen: the elevation source the other modes read stays. */
+    const note = panels.shade.children.find((el) => String(el.className).includes('vm-note'));
+    const credit = panels.shade.querySelector('.vm-credit');
+    assert.strictEqual(note.hidden, true, 'nothing is said about LiDAR while a source is chosen');
+    select.value = 'lidar:cs917';
+    select.onchange();
+    assert.strictEqual(options.settings.shade.lidar, 'cs917', 'the row is told which layer to draw');
+    assert.strictEqual(options.settings.shade.source, 'dem-a', 'and the elevation source of every other mode does not move');
+    assert.strictEqual(select.value, 'lidar:cs917', 'the select keeps showing it');
+    assert.deepStrictEqual(calls, [['shade', 'source', 'shade']], 'the row is asked to rebuild itself');
+    assert.strictEqual(credit.textContent, '© LIDAR CS - LAKI III', 'the credit is the layer\'s');
+    assert.strictEqual(note.hidden, false, 'and the note says what the light does not do');
+    assert(note.textContent.includes('so the light (direction and altitude) is already in them and does not change them'));
+    assert(note.textContent.includes('The other modes keep the elevation source you had'));
+
+    /* An elevation source is chosen again. */
+    select.value = 'dem-b';
+    select.onchange();
+    assert.strictEqual(options.settings.shade.source, 'dem-b');
+    assert.strictEqual(options.settings.shade.lidar, '');
+    assert.strictEqual(select.value, 'dem-b');
+    assert.strictEqual(note.hidden, true);
+    assert.strictEqual(credit.textContent, '© B');
+
+    /* A source of your own, added later, joins the list above the group. */
+    window.terrainRasterSources = () => ({ ...sources(), 'custom:1': { label: 'My DEM', attribution: '© me' } });
+    options.update();
+    assert.deepStrictEqual(select.children.map((el) => el.tagName), ['option', 'option', 'option', 'optgroup']);
+    assert.deepStrictEqual(select.options.map((option) => option.value).slice(0, 3), ['dem-a', 'dem-b', 'custom:1']);
+    assert.strictEqual(select.value, 'dem-b');
+
+    console.log('PASS: the elevation select of the Hillshade row lists the eight LiDAR layers (panel)');
+}
+
 async function main() {
+    if (process.argv.includes('--panel')) return panel();
     const html = read('index.html');
     const sw = read('sw.js');
     const mapApp = read('js/map-app.js');
@@ -27,14 +210,14 @@ async function main() {
     for (const asset of [
         'js/lidar-hillshade.js?v=1',
         'js/map-app.js?v=20261222-lidar-hillshade',
-        'js/visualization-modes.js?v=20261222-lidar-hillshade',
-        'js/terrain-options.js?v=10',
+        'js/visualization-modes.js?v=20261222-lidar-source',
+        'js/terrain-options.js?v=11',
         'js/terrain-tiles.js?v=11',
-        'js/terrain-gl.js?v=3'
+        'js/terrain-gl.js?v=4'
     ]) {
         assert(html.includes('src="' + asset + '"') && sw.includes("'" + asset + "'"), asset + ' is tagged in index.html and precached');
     }
-    assert(/CACHE_NAME = 'detectlab-v484-/.test(sw), 'the service worker cache is v484');
+    assert(/CACHE_NAME = 'detectlab-v485-/.test(sw), 'the service worker cache is v485');
     assert(
         html.indexOf('src="js/lidar-hillshade.js') < html.indexOf('src="js/terrain-options.js') &&
             html.indexOf('src="js/lidar-hillshade.js') < html.indexOf('src="js/terrain-gl.js'),
@@ -428,17 +611,34 @@ async function main() {
     assert.strictEqual(stack.lidar(shade, ['bh', 'ar', 'ab', 'hd'], 1), true, 'the four counties are not layers of this row');
     assert.deepStrictEqual([...map.layers.keys()], []);
 
-    /* ── 7. the row: its fold, and where the layers come from ───────────── */
-    assert(options.includes("fold('LiDAR Romania|LiDAR România', false)"), 'the Hillshade settings have a LiDAR Romania fold');
+    /* ── 7. the row: the elevation select, and where the layers come from ── */
+    assert(options.includes("say(group, 'LiDAR Romania|LiDAR România', 'label')"), 'the elevation select has a LiDAR Romania group');
+    assert(options.includes("node(group, 'option', H.NAMES[key]).value = LIDAR_PREFIX + key;"), 'with one option per layer');
     assert(
-        options.includes("for (const key of lidar.KEYS) check(key, lidar.NAMES[key], false, '', { data: settings.shade.lidar });"),
-        'with a switch per layer, bound to settings.shade.lidar'
+        options.includes("select('source', 'Elevation source · all modes|Sursă de elevație · toate modurile', pick.source, labels, {"),
+        'in the "Elevation source · all modes" select itself'
     );
-    assert(options.includes('so the light (direction and altitude) is already in them and does not change them'), 'and says that the light is in the tiles');
-    assert(modes.includes('const picked = options.settings.shade.lidar || {};'), 'the row reads the layers it includes from its own settings');
-    assert(modes.includes("gl.layer(map, 'lidar', snapshot, picked, row.name)"), 'and draws them with MapLibre when it is there');
-    assert(modes.includes('H.leafletLayer(map, snapshot, picked, row.name)'), 'or as Leaflet overlays without it');
-    assert(!/localStorage[^\n]*lidar/i.test(modes) && !/localStorage[^\n]*lidar/i.test(options), 'a tick is a decision for this visit: nothing is remembered');
+    assert(
+        options.includes('settings.shade.lidar = key;') && options.includes('if (!key) settings.shade.source = value;'),
+        'a LiDAR layer is kept apart from the elevation source the other modes read'
+    );
+    assert(!options.includes("fold('LiDAR Romania|LiDAR România', false)"), 'the layers are not in a fold of their own');
+    assert(options.includes('so the light (direction and altitude) is already in them and does not change them'), 'and the note says that the light is in the tiles');
+    assert(modes.includes('const key = options.settings.shade.lidar;'), 'the row reads the layer the select has chosen');
+    assert(modes.includes("gl.layer(map, 'lidar', snapshot, picked, row.name)"), 'and draws it with MapLibre when it is there');
+    assert(modes.includes('H.leafletLayer(map, snapshot, picked, row.name)'), 'or as a Leaflet overlay without it');
+    assert(!/localStorage[^\n]*lidar/i.test(modes) && !/localStorage[^\n]*lidar/i.test(options), 'the choice is for this visit: nothing is remembered');
+    const sourcesUi = read('js/terrain-sources-ui.js');
+    assert(
+        sourcesUi.includes('if (terrainEntries().some((e) => e.id === id)) {'),
+        'the Sources sheet does not take a LiDAR layer for an elevation source'
+    );
+    // The real panel, in a process of its own.
+    try {
+        execFileSync(process.execPath, [__filename, '--panel'], { stdio: 'pipe', encoding: 'utf8' });
+    } catch (error) {
+        assert.fail('the panel, built for real:\n' + (error.stderr || error.message));
+    }
 
     /* ── 8. without MapLibre: the same tiles as a Leaflet overlay ───────── */
     const grids = [];
@@ -514,7 +714,7 @@ async function main() {
     assert.strictEqual(fetched, 1, 'and the tile is not asked for again');
     overlay.remove();
 
-    console.log('PASS: the Romanian LiDAR layers in the Hillshade row (layers, paint, flat tone, tiles, stack, row, Leaflet fallback)');
+    console.log('PASS: the Romanian LiDAR layers of the Hillshade row (layers, paint, flat tone, tiles, stack, select, Leaflet fallback)');
 }
 
 main().catch((error) => {

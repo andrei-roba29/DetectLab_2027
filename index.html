@@ -5459,26 +5459,27 @@
     <script src="js/vendor/tz-lookup.js?v=1"></script>
     <script src="js/terrain-ramps-library.js?v=1"></script>
     <script src="js/terrain-ramps.js?v=1"></script>
-    <!-- The Romanian LiDAR layers the Hillshade row can include (js/terrain-gl.js
-         draws them; js/lidar-hillshade.js owns the layers and their paint). -->
+    <!-- The Romanian LiDAR layers the Hillshade row's elevation select lists
+         (js/terrain-gl.js draws the chosen one; js/lidar-hillshade.js owns the
+         layers and their paint). -->
     <script src="js/lidar-hillshade.js?v=1"></script>
-    <script src="js/terrain-options.js?v=10"></script>
+    <script src="js/terrain-options.js?v=11"></script>
     <!-- The terrain layers of Iconem's terrain-viewer, drawn by MapLibre itself:
          a native hillshade and colour relief over a raster-dem source, raster
          layers over the tiles the kernels draw, live GL layers for the light —
          on a host glued to the 2D map and on the 3D map (js/terrain-gl.js).
          The Leaflet overlays above stay as the fallback without WebGL. -->
     <script src="js/terrain-tiles.js?v=11"></script>
-    <script src="js/terrain-gl.js?v=3"></script>
+    <script src="js/terrain-gl.js?v=4"></script>
     <!-- Sources section of the sheet: Terrain, Basemaps and Overlays, Sources
          Coverage. The library is generated (tools/build-source-library.mjs);
          the engine has no DOM in it; the section loads before the sheet. -->
     <script src="js/terrain-sources-library.js?v=1"></script>
     <script src="js/terrain-sources.js?v=1"></script>
-    <script src="js/visualization-modes.js?v=20261222-lidar-hillshade"></script>
+    <script src="js/visualization-modes.js?v=20261222-lidar-source"></script>
     <script src="js/terrain-export.js?v=3"></script>
     <script src="js/terrain-export-ui.js?v=2"></script>
-    <script src="js/terrain-sources-ui.js?v=20261221-layers-off"></script>
+    <script src="js/terrain-sources-ui.js?v=20261222-lidar-source"></script>
     <!-- Tools: Drawing, Elevation Picker, Sun Shadow Calculator, Animation.
          The folds of the sheet; their own files (js/tools-*.js) are fetched
          when one of them is first opened. Must load before the sheet. -->

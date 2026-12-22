@@ -1218,7 +1218,12 @@
 //   is new; js/map-app.js, js/visualization-modes.js, js/terrain-options.js,
 //   js/terrain-tiles.js and js/terrain-gl.js changed. Installed PWAs must
 //   refetch them.
-const CACHE_NAME = 'detectlab-v484-lidar-hillshade';
+// v485: those layers are listed at the end of the Hillshade row's "Elevation
+//   source · all modes" select, and the one that is chosen is drawn as the
+//   row's hillshade (the other modes keep the elevation source). Re-tags
+//   js/visualization-modes.js, js/terrain-options.js, js/terrain-gl.js and
+//   js/terrain-sources-ui.js.
+const CACHE_NAME = 'detectlab-v485-lidar-source';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1299,6 +1304,11 @@ const PROTECTED_SITES_CACHE_KEY = 'protected-sites';
 //   archeo-report-pdf.js and translations.js.
 // ── Static assets to pre-cache on install ──
 const PRECACHE_URLS = [
+  // v485: the LiDAR layers in the elevation select (see the CACHE_NAME note).
+  'js/visualization-modes.js?v=20261222-lidar-source',
+  'js/terrain-options.js?v=11',
+  'js/terrain-gl.js?v=4',
+  'js/terrain-sources-ui.js?v=20261222-lidar-source',
   // v484: the Romanian LiDAR layers in the Hillshade row (see the CACHE_NAME note).
   'js/lidar-hillshade.js?v=1',
   'js/map-app.js?v=20261222-lidar-hillshade',
