@@ -904,6 +904,9 @@
             },
             /** The shared light turned (js/visualization-modes.js relight). */
             relight(next) {
+                // The LiDAR tiles are hillshades the provider rendered: the
+                // light is in them already, and turning it changes nothing.
+                if (mode === 'lidar') return { changed: false, tiles: 0 };
                 const LIT = ['shade', 'phong', 'shadow', 'buildings', 'matcap'];
                 const stamp = JSON.stringify(LIT.map((key) => (next && next[key]) || null));
                 if (stamp === lit) return { changed: false, tiles: 0 };
@@ -919,7 +922,7 @@
     }
 
     const api = {
-        VERSION: '2026-12-22-terrain-gl-v3',
+        VERSION: '2026-12-22-terrain-gl-v4',
         ORDER,
         hillshadePaint,
         colorReliefPaint,

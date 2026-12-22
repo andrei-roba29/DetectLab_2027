@@ -28,7 +28,7 @@ async function main() {
     const html = read('index.html');
     const sw = read('sw.js');
     /* Installed PWAs keep the old script until it is re-tagged in both. */
-    for (const asset of ['js/visualization-modes.js?v=20261222-lidar-hillshade', 'js/country-dock.js?v=20261218-terrain-viewer-only']) {
+    for (const asset of ['js/visualization-modes.js?v=20261222-lidar-source', 'js/country-dock.js?v=20261218-terrain-viewer-only']) {
         assert(html.includes(asset) && sw.includes(asset), asset + ' is tagged in index.html and precached');
     }
     /* The legacy hillshades and the switcher are gone from the sources. */

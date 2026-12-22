@@ -167,13 +167,14 @@ window.initVisualizationModes = function (host) {
     }
     const glLayer = (map, mode, settings, keys, name, files, pass) =>
         window.DLTerrainGL?.layer?.(map, mode, settings, keys, name, files, pass) || null;
-    // The Romanian LiDAR layers the Hillshade row includes (its Settings fold,
-    // js/terrain-options.js). Nothing is remembered: a tick is a decision for
-    // this visit, like the row's own switch.
-    const lidarKeys = () => {
+    // The Romanian LiDAR layer the elevation select has chosen for the
+    // hillshade (js/terrain-options.js), or '' when it has chosen an
+    // elevation source. Nothing is remembered: the choice is for this visit,
+    // like the row's own switch.
+    const lidarKey = () => {
         const H = window.DLLidarHillshade;
-        const picked = options.settings.shade.lidar || {};
-        return H ? H.KEYS.filter((key) => picked[key]) : [];
+        const key = options.settings.shade.lidar;
+        return H && typeof key === 'string' && H.layer(key) ? key : '';
     };
     function apply(key, rebuild = false, map = window._dlMap, automatic = false) {
         const row = rows[key];
@@ -308,20 +309,16 @@ window.initVisualizationModes = function (host) {
                 }
                 const shadows = active.filter((id) => id === 'shadow' || id === 'buildings');
                 if (shadows.length) created.push(overlay('materials', shadows));
-            } else created.push(create(local ? 'local' : key, active));
-            /* The Romanian LiDAR layers the row includes: drawn over its
-             * hillshade, with its colours, exaggeration and opacity
-             * (js/lidar-hillshade.js). Separate from the LiDAR panel's own
-             * switches, which keep drawing their tiles as they always did. */
-            if (key === 'shade') {
-                const picked = lidarKeys();
+            } else if (key === 'shade' && lidarKey()) {
+                /* The elevation select chose a Romanian LiDAR layer: it is the
+                 * hillshade (js/lidar-hillshade.js), in the row's colours, with
+                 * its exaggeration and opacity. Separate from the LiDAR panel's
+                 * own switches, which keep drawing their tiles as they did. */
                 const H = window.DLLidarHillshade;
-                const lidar =
-                    picked.length && H
-                        ? (gl && gl.layer(map, 'lidar', snapshot, picked, row.name)) || H.leafletLayer(map, snapshot, picked, row.name)
-                        : null;
-                if (lidar) created.push(lidar);
-            }
+                const picked = [lidarKey()];
+                const lidar = (gl && gl.layer(map, 'lidar', snapshot, picked, row.name)) || H.leafletLayer(map, snapshot, picked, row.name);
+                created.push(lidar || create(key, active));
+            } else created.push(create(local ? 'local' : key, active));
             row.layer = created[0];
             row.extra = created.slice(1);
             for (const layer of created) {
@@ -582,12 +579,7 @@ window.initVisualizationModes = function (host) {
     // MapLibre has loaded for the 2D host (js/terrain-gl.js): every row the
     // Leaflet overlays were drawing is drawn again, by MapLibre.
     window.addEventListener('dl-terrain-gl-ready', () => {
-        for (const [key, row] of Object.entries(rows)) {
-            if (row.box.checked && row.layer && !row.layer._dlGl) commit(key, true);
-            // The row's LiDAR layers were Leaflet overlays until MapLibre came.
-            else if (key === 'shade' && row.box.checked && (row.extra || []).some((layer) => layer && !layer._dlGl))
-                commit(key, true);
-        }
+        for (const [key, row] of Object.entries(rows)) if (row.box.checked && row.layer && !row.layer._dlGl) commit(key, true);
     });
     // 2D ⇄ 3D: the MapLibre layers move to the map that is showing.
     function retarget() {

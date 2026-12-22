@@ -1413,7 +1413,18 @@ window.initTerrainSources = function (section) {
     } catch (e) { /* no address to read */ }
     const wanted = state.terrain;
     if (wanted && wanted !== (shadeSelect() || {}).value && terrainEntries().some((e) => e.id === wanted)) selectTerrain(wanted, false);
-    shadeSelect()?.addEventListener('change', () => { state.terrain = shadeSelect().value; save(); renderTerrain(); renderInfo(); if (coverage.on && coverage.extents) refreshCoverage(); });
+    shadeSelect()?.addEventListener('change', () => {
+        const id = shadeSelect().value;
+        // A LiDAR layer is not an elevation source (the Hillshade row draws it;
+        // every other mode keeps the terrain): the sheet keeps the terrain it had.
+        if (terrainEntries().some((e) => e.id === id)) {
+            state.terrain = id;
+            save();
+        }
+        renderTerrain();
+        renderInfo();
+        if (coverage.on && coverage.extents) refreshCoverage();
+    });
     baseSelect()?.addEventListener('change', () => queueMicrotask(() => { renderBasemaps(); renderInfo(); scheduleDates(); }));
     for (const el of [section, basemapFold]) el?.addEventListener('toggle', () => { if (basemapFoldOpen()) scheduleDates(); });
     /* A Wayback release is resolved long after the row was drawn: the status

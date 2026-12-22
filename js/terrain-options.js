@@ -1743,15 +1743,35 @@ window.buildTerrainOptions = function (rows, panels, refresh) {
      * both selects without rebuilding the panel. */
     const sourceSelects = [];
     let sourceIds = null;
+    /* The Romanian LiDAR layers the Hillshade row can be drawn from
+     * (js/lidar-hillshade.js). They are not elevation — the services publish
+     * hillshades the provider rendered — so they sit at the end of the
+     * elevation select as a group of their own, and only the Hillshade row
+     * reads them: every other mode keeps the elevation source. */
+    const LIDAR_PREFIX = 'lidar:';
+    const lidarKeyOf = (value) => {
+        const H = window.DLLidarHillshade;
+        const id = String(value || '');
+        const key = id.startsWith(LIDAR_PREFIX) ? id.slice(LIDAR_PREFIX.length) : '';
+        return H && H.KEYS.includes(key) ? key : '';
+    };
+    function lidarOptions(input) {
+        const H = window.DLLidarHillshade;
+        if (!H) return;
+        const group = node(input, 'optgroup');
+        say(group, 'LiDAR Romania|LiDAR România', 'label');
+        for (const key of H.KEYS) node(group, 'option', H.NAMES[key]).value = LIDAR_PREFIX + key;
+    }
     function syncSources() {
         const current = window.terrainRasterSources();
         const ids = Object.keys(current).join('\n');
         if (ids !== sourceIds) {
             sourceIds = ids;
-            for (const { input, data, local } of sourceSelects) {
+            for (const { input, data, local, lidar } of sourceSelects) {
                 input.replaceChildren();
                 if (local) node(input, 'option', local).value = 'local';
                 for (const [id, s] of Object.entries(current)) node(input, 'option', s.label || id).value = id;
+                if (lidar) lidarOptions(input);
                 if (data.source in current || data.source === 'local') input.value = data.source;
             }
         }
@@ -2017,10 +2037,30 @@ window.buildTerrainOptions = function (rows, panels, refresh) {
     {
         const sources = syncSources();
         const labels = Object.fromEntries(Object.entries(sources).map(([id, s]) => [id, s.label || id]));
-        sourceSelects.push({
-            input: select('source', 'Elevation source · all modes|Sursă de elevație · toate modurile', Object.keys(labels)[0], labels),
-            data: settings.shade
+        /* What the select shows: an elevation source, or one of the LiDAR
+         * layers at the end of the list. settings.shade.source stays the
+         * elevation source every other mode reads, whatever is shown;
+         * settings.shade.lidar is the LiDAR layer the row draws. */
+        const pick = { source: Object.keys(labels)[0] };
+        settings.shade.source = pick.source;
+        settings.shade.lidar = '';
+        const sourceInput = select('source', 'Elevation source · all modes|Sursă de elevație · toate modurile', pick.source, labels, {
+            data: pick,
+            onChange: (value) => {
+                const key = lidarKeyOf(value);
+                settings.shade.lidar = key;
+                if (!key) settings.shade.source = value;
+            }
         });
+        lidarOptions(sourceInput);
+        sourceSelects.push({ input: sourceInput, data: pick, lidar: true });
+        const lidarNote = node(
+            parent,
+            'p',
+            'A LiDAR layer is drawn as the hillshade, in the row\'s colours, with its exaggeration and opacity. Its tiles are hillshades the provider rendered, so the light (direction and altitude) is already in them and does not change them. The other modes keep the elevation source you had.|Un strat LiDAR este desenat ca hillshade, în culorile rândului, cu exagerarea și opacitatea lui. Tile-urile sale sunt hillshade-uri randate de furnizor, deci lumina (direcția și altitudinea) este deja în ele și nu le schimbă. Celelalte moduri păstrează sursa de elevație pe care o aveați.',
+            'vm-note'
+        );
+        vis(lidarNote, () => !!settings.shade.lidar);
         credit = node(parent, 'small', null, 'vm-credit');
         const s = settings.shade;
         const supports = {
@@ -2069,22 +2109,6 @@ window.buildTerrainOptions = function (rows, panels, refresh) {
         color('accent', 'Accent', '#808080', { show: supports.accent });
         colorsFold.end();
         vis(colorsFold.details, () => supports.colors() || supports.accent());
-        /* The Romanian LiDAR layers, drawn as part of this hillshade
-         * (js/lidar-hillshade.js): its colours, exaggeration and opacity
-         * apply to them; its light cannot — it is in their tiles already. */
-        const lidar = window.DLLidarHillshade;
-        if (lidar) {
-            const lidarFold = fold('LiDAR Romania|LiDAR România', false);
-            settings.shade.lidar = {};
-            node(
-                parent,
-                'p',
-                'These layers are drawn over the hillshade, in its colours, with its exaggeration and opacity. Their tiles are hillshades the provider rendered, so the light (direction and altitude) is already in them and does not change them. They are separate from the switches of the LiDAR panel.|Aceste straturi sunt desenate peste hillshade, în culorile lui, cu exagerarea și opacitatea lui. Tile-urile lor sunt hillshade-uri randate de furnizor, deci lumina (direcția și altitudinea) este deja în ele și nu le schimbă. Sunt separate de comutatoarele panoului LiDAR.',
-                'vm-note'
-            );
-            for (const key of lidar.KEYS) check(key, lidar.NAMES[key], false, '', { data: settings.shade.lidar });
-            lidarFold.end();
-        }
     }
 
     // ── Raster Basemap: its few settings stay with the sources ─────────────
@@ -2991,7 +3015,10 @@ window.buildTerrainOptions = function (rows, panels, refresh) {
         }
         footprints.hidden = settings.buildings.source !== 'local';
         reliefFolder.hidden = settings.difference.source !== 'local';
-        credit.textContent = syncSources()[settings.shade.source]?.attribution || '';
+        credit.textContent =
+            (settings.shade.lidar && window.DLLidarHillshade?.layer(settings.shade.lidar)?.attribution) ||
+            syncSources()[settings.shade.source]?.attribution ||
+            '';
         settings.phong.albedo = Number(rows.base.range.value);
     }
     function translate() {
