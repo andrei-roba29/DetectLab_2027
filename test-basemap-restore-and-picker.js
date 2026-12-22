@@ -53,7 +53,7 @@ const indexHtml = read('index.html');
 const swJs = read('sw.js');
 
 const TAG = '20261219-default-basemaps';
-const APP_TAG = '20261222-lidar-hillshade'; // re-tagged by v484 (the LiDAR layers in the Hillshade row)
+const APP_TAG = '20261222-austro-hungary-19'; // re-tagged by v486 (Austro-Ungaria sec XIX)
 const KEYS = ['wayback', 'hls', 'ge', 'google', 'bing', 'esri', 'googlesat', 'osm', 'none'];
 
 /* ═══════════════════════════════════════════════════════════
@@ -264,7 +264,7 @@ const KEYS = ['wayback', 'hls', 'ge', 'google', 'bing', 'esri', 'googlesat', 'os
         'js/basemap-ge-historical.js': TAG,
         'js/basemap-sources.js': TAG,
         'js/map-app.js': APP_TAG,
-        'js/layer-registry.js': '20261220-lidar-globe',
+        'js/layer-registry.js': '20261222-austro-hungary-19',
         'js/map3d-terrain.js': '20261220-lidar-globe',
         'js/terrain-options.js': '11',
         'js/visualization-modes.js': '20261222-lidar-source',

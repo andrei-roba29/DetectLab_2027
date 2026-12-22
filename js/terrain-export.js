@@ -1853,6 +1853,14 @@
             try { built = reg.moduleTileUrlAt(def, 0, 0, 0, {}) || ''; } catch (e) { built = ''; }
             if (built) return { route: 'registry', format: 'raster', via: 'module' };
         }
+        /* A PMTiles archive is one file, not a tile service: the pmtiles
+         * library reads it with range requests (js/historical-pmtiles.js), so
+         * there is no URL to fill in — the module reads the tile. */
+        if (kind === 'pmtiles') {
+            var hist = (root && root.DetectLabHistPmtiles) || null;
+            if (!hist || typeof hist.tile !== 'function') return { route: 'none', reason: 'module' };
+            return { route: 'registry', format: 'raster', via: 'pmtiles' };
+        }
         if (['xyz', 'wms', 'wmts', 'arcgis-image', 'tile', 'dynamic'].indexOf(kind) === -1) {
             return { route: 'none', reason: kind === 'wfs' ? 'module' : 'kind' };
         }
@@ -2243,6 +2251,17 @@
             minzoom: def.minZoom || 0,
             maxzoom: Math.min(22, maxzoom),
             tile: async function (z, x, y, signal) {
+                if (info.via === 'pmtiles') {
+                    /* The archive's own bytes for this tile, or null where it
+                     * has none (an ancestor tile stands in, as for any sparse
+                     * pyramid). A failure of the archive itself rejects. */
+                    var hist = (root && root.DetectLabHistPmtiles) || null;
+                    if (!hist || typeof hist.tile !== 'function') return null;
+                    var found = await hist.tile(def.id, z, x, y, { signal: signal });
+                    if (!found || !found.blob) return null;
+                    var bytes = await found.blob.arrayBuffer();
+                    return bytes && bytes.byteLength ? { data: bytes } : null;
+                }
                 var url = info.via === 'dl3d' ? reg.tileUrlAt(def, z, x, y, {})
                     : info.via === 'module' ? reg.moduleTileUrlAt(def, z, x, y, {})
                         : fillTemplate(info.template, z, x, y, reg, def.scheme === 'tms');
@@ -2724,6 +2743,8 @@
         /* every layer */
         layerCatalog: layerCatalog,
         coverageProblems: coverageProblems,
+        /* The tile reader of one catalogue entry — what exportLayer uses. */
+        tilePlan: function (entry) { return entry.route === 'live' ? liveTilePlan(entry) : registryTilePlan(entry); },
         exportRaster: exportRaster,
         exportLayer: exportLayer,
         zipStore: zipStore,

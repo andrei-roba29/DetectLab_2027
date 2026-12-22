@@ -3115,6 +3115,34 @@
                                        oninput="setAustrohuMapOpacity(this.value)">
                             </div>
 
+                            <!-- Austro-Ungaria sec XIX (PMTiles, JPEG, Supabase Storage) -->
+                            <div id="austrohu19Row" data-preview-layer="premium.austro-hungary-19">
+                                <div style="display:flex;align-items:center;justify-content:space-between;font-size:0.78rem;color:rgba(245,240,235,0.75);margin-bottom:5px;">
+                                    <span style="display:flex;align-items:center;gap:5px;">
+                                        <svg width="10" height="10" viewBox="0 0 10 10"><rect x="1" y="1" width="8" height="8" rx="1" fill="#ffc832" /></svg>
+                                        <span class="t" data-key="layer_austrohu19">Austro-Ungaria sec XIX</span>
+                                    </span>
+                                    <label class="apm-toggle-switch" title="Austro-Ungaria sec XIX" style="transform:scale(0.85);transform-origin:right center;">
+                                        <input type="checkbox" id="austrohu19MapToggle" onchange="toggleAustrohu19Map(this.checked)">
+                                        <span class="apm-toggle-track"></span>
+                                    </label>
+                                </div>
+                                <div class="transp-layer-label" style="margin-bottom:5px;margin-top:2px">
+                                    <span style="display:flex;align-items:center;gap:6px;min-width:0">
+                                        <span style="font-size:0.72rem;opacity:0.6">Opacity</span>
+                                        <span style="font-size:0.55rem;background:rgba(255,200,50,0.15);color:#ffc832;border:1px solid rgba(255,200,50,0.4);border-radius:3px;padding:1px 4px;flex-shrink:0">PREMIUM</span>
+                                    </span>
+                                    <span class="pct-wrap" style="display:flex;align-items:center;gap:5px">
+                                        <button type="button" class="layer-info-btn" onclick="event.stopPropagation();showLayerInfo((window.DetectLabHistPmtiles&amp;&amp;window.DetectLabHistPmtiles.title('premium.austro-hungary-19'))||'Austro-Ungaria sec XIX','© Library of Congress, Geography and Map Division — Spezialkarte der österreichisch-ungarischen Monarchie (1:75 000)')" title="Layer info"><svg width="11" height="11" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2" /><circle cx="12" cy="7.5" r="1.3" fill="currentColor" /><rect x="10.8" y="10.5" width="2.4" height="7" rx="1.2" fill="currentColor" /></svg></button>
+                                        <span class="pct" id="austrohu19MapPct">80%</span>
+                                    </span>
+                                </div>
+                                <input type="range" class="transp-slider" id="austrohu19MapOpacitySlider"
+                                       min="0" max="100" value="80"
+                                       oninput="setAustrohu19MapOpacity(this.value)">
+                                <div class="firingplans-bg-status" id="austrohu19MapStatus" role="status" aria-live="polite" hidden></div>
+                            </div>
+
                             <!-- Moldova 1868 -->
                             <div id="moldova1868Row" data-preview-layer="premium.moldova-1868">
                                 <div style="display:flex;align-items:center;justify-content:space-between;font-size:0.78rem;color:rgba(245,240,235,0.75);margin-bottom:5px;">
@@ -5256,7 +5284,7 @@
     </footer>
 
     <script src="js/ios-input-focus.js?v=20261102-ios-viewport-settle"></script>
-    <script src="js/translations.js?v=20261218-terrain-viewer-only"></script>
+    <script src="js/translations.js?v=20261222-austro-hungary-19"></script>
 
     <!-- Leaflet JS (from qgis2web folder) -->
     <script src="js/leaflet.js"></script>
@@ -5375,7 +5403,7 @@
          depend on. -->
     <script src="js/finland-tm35.js?v=20261019-finland-filter"></script>
     <script src="js/finland-layers.config.js?v=20261213-ro-country-titles"></script>
-    <script src="js/layer-registry.js?v=20261220-lidar-globe"></script>
+    <script src="js/layer-registry.js?v=20261222-austro-hungary-19"></script>
     <!-- Historical images (js/historical-imagery.js): the engine behind the
          "Historical images" switch of the Raster Basemap row and the year bar
          under the map. Its catalog is generated from Iconem's terrain-viewer
@@ -5396,7 +5424,7 @@
          its dates. Must load before map-app.js. -->
     <script src="js/basemap-ge-historical.js?v=20261219-default-basemaps"></script>
     <script src="js/basemap-sources.js?v=20261219-default-basemaps"></script>
-    <script src="js/map-app.js?v=20261222-lidar-hillshade"></script>
+    <script src="js/map-app.js?v=20261222-austro-hungary-19"></script>
     <script src="js/romania-heritage.js?v=20261213-legacy-hover"></script>
     <link rel="stylesheet" href="css/romania-heritage.css?v=20261102-ro-heritage">
     <link rel="stylesheet" href="css/rvt-panel.css?v=20261101-robust-train">
@@ -5430,6 +5458,11 @@
          configured" and the 3D view keeps its registry DEM. -->
     <script src="js/lidar-source.generated.js"></script>
     <script src="js/lidar-source.js?v=20261220-lidar-source"></script>
+    <!-- Historical maps kept as PMTiles archives (Austro-Ungaria sec XIX): the
+         2D layer that reads the archive with HTTP range requests, the row's
+         status line and its tile photo. Loads after the registry and the
+         pmtiles library, and before the row chrome that asks it for photos. -->
+    <script src="js/historical-pmtiles.js?v=20261222-austro-hungary-19"></script>
     <script src="js/heritage-i18n.js?v=20261213-panel-locale"></script>
     <link rel="stylesheet" href="css/heritage-popup.css?v=20261213-no-place-links">
     <script src="js/heritage-popup.js?v=20261213-no-place-links"></script>
@@ -5441,7 +5474,7 @@
          behind the switch, the slider and the labels it already carries.
          Reads registry endpoints and the ASIG WMTS catalogue config, so it
          loads after both. See LAYER_WINDOW_GLASS.md. -->
-    <script src="js/layer-panel-rows.js?v=20261118-historical-row-tiles"></script>
+    <script src="js/layer-panel-rows.js?v=20261222-austro-hungary-19"></script>
     <!-- 2D ⇄ 3D: MapLibre GL viewer draped over the DEM. The 3D deck is the
          mirror of the live 2D Leaflet map — raster, WMS/WMTS, image overlays,
          GeoJSON, markers, clusters and heatmaps included (js/map3d-mirror.js)
@@ -5477,7 +5510,7 @@
     <script src="js/terrain-sources-library.js?v=1"></script>
     <script src="js/terrain-sources.js?v=1"></script>
     <script src="js/visualization-modes.js?v=20261222-lidar-source"></script>
-    <script src="js/terrain-export.js?v=3"></script>
+    <script src="js/terrain-export.js?v=4"></script>
     <script src="js/terrain-export-ui.js?v=2"></script>
     <script src="js/terrain-sources-ui.js?v=20261222-lidar-source"></script>
     <!-- Tools: Drawing, Elevation Picker, Sun Shadow Calculator, Animation.
@@ -5524,7 +5557,7 @@
          overlays. Builds its own rows into #hoardsSubLayers and attaches
          itself to the live map once it exists. See HOARDS_LAYERS.md. -->
     <script src="js/hoards-layers.js?v=20261106-hoards"></script>
-    <script src="js/vertical-opacity-control.js?v=20261221-historical-images"></script>
+    <script src="js/vertical-opacity-control.js?v=20261222-austro-hungary-19"></script>
     <!-- leaflet-heat rămâne în shell (pre-cache), dar nu mai e folosit de
          „Archeological Potential Sites": heatmap-ul de acolo e propriul raster de
          scoruri ancorat geografic, ca să nu alunece la zoom. -->
@@ -6813,7 +6846,7 @@
     </div>
 
 <script src="js/account-legacy.js?v=20260814-promo"></script>
-<script src="js/subscriptions.js?v=20261106-hoards"></script>
+<script src="js/subscriptions.js?v=20261222-austro-hungary-19"></script>
 
 
 

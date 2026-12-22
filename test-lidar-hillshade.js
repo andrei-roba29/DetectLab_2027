@@ -209,7 +209,7 @@ async function main() {
     /* ── 1. the shell that serves the new files ─────────────────────────── */
     for (const asset of [
         'js/lidar-hillshade.js?v=1',
-        'js/map-app.js?v=20261222-lidar-hillshade',
+        'js/map-app.js?v=20261222-austro-hungary-19',
         'js/visualization-modes.js?v=20261222-lidar-source',
         'js/terrain-options.js?v=11',
         'js/terrain-tiles.js?v=11',
@@ -217,7 +217,7 @@ async function main() {
     ]) {
         assert(html.includes('src="' + asset + '"') && sw.includes("'" + asset + "'"), asset + ' is tagged in index.html and precached');
     }
-    assert(/CACHE_NAME = 'detectlab-v485-/.test(sw), 'the service worker cache is v485');
+    assert(/CACHE_NAME = 'detectlab-v(48[5-9]|[5-9]\d\d)-/.test(sw), 'the service worker cache is v485 or newer');
     assert(
         html.indexOf('src="js/lidar-hillshade.js') < html.indexOf('src="js/terrain-options.js') &&
             html.indexOf('src="js/lidar-hillshade.js') < html.indexOf('src="js/terrain-gl.js'),

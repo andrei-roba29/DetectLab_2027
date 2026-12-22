@@ -2654,6 +2654,52 @@
             notes: 'Own tile store (Cloudflare R2).'
         },
         {
+            /* Austro-Ungaria sec XIX — the WHOLE empire, as one PMTiles
+             * archive (Spezialkarte der österreichisch-ungarischen Monarchie,
+             * 1:75 000; Library of Congress, Geography and Map Division). Not
+             * the Galicia–Bucovina strip above: a different sheet, its own row.
+             * `url` is the archive itself, not a tile template: the 2D layer
+             * reads it with byte-range requests (js/historical-pmtiles.js) and
+             * the 3D view through the `pmtiles` protocol (directTemplate). */
+            id: 'premium.austro-hungary-19', group: 'hist-premium', z: 668, kind: 'pmtiles',
+            title: {
+                "en": "Austria-Hungary, 19th century",
+                "ro": "Austro-Ungaria sec XIX",
+                "de": "Österreich-Ungarn, 19. Jahrhundert",
+                "fr": "Autriche-Hongrie, XIXe siècle",
+                "it": "Austria-Ungheria, XIX secolo",
+                "es": "Austria-Hungría, siglo XIX",
+                "pl": "Austro-Węgry, XIX wiek",
+                "uk": "Австро-Угорщина, XIX ст.",
+                "hu": "Ausztria–Magyarország, XIX. század",
+                "cs": "Rakousko-Uhersko, 19. století",
+                "sk": "Rakúsko-Uhorsko, 19. storočie",
+                "nl": "Oostenrijk-Hongarije, 19e eeuw",
+                "bg": "Австро-Унгария, XIX век",
+                "el": "Αυστροουγγαρία, 19ος αιώνας",
+                "pt": "Áustria-Hungria, século XIX",
+                "da": "Østrig-Ungarn, 19. århundrede",
+                "sv": "Österrike-Ungern, 1800-talet",
+                "no": "Østerrike-Ungarn, 1800-tallet",
+                "fi": "Itävalta-Unkari, 1800-luku",
+                "et": "Austria-Ungari, 19. sajand",
+                "lv": "Austroungārija, 19. gadsimts",
+                "lt": "Austro-Vengrija, XIX amžius",
+                "hr": "Austro-Ugarska, XIX. stoljeće",
+                "sr": "Аустро-Угарска, XIX век",
+                "sl": "Avstro-Ogrska, 19. stoletje",
+                "ru": "Австро-Венгрия, XIX век",
+                "sq": "Austro-Hungaria, shekulli XIX"
+            },
+            url: 'https://dacboefvooxgsngxkavx.supabase.co/storage/v1/object/public/Harti/austro_hungarian_maps_geo.pmtiles',
+            tileSize: 256, minZoom: 0, maxZoom: 20, maxNativeZoom: 14, opacity: 0.80,
+            bounds: [[40.25, 10.33], [53.00, 28.02]],
+            attribution: '© Library of Congress, Geography and Map Division — Spezialkarte der österreichisch-ungarischen Monarchie (1:75 000)',
+            cors: 'unknown', proxy: 'never',
+            ui: { toggle: 'austrohu19MapToggle', slider: 'austrohu19MapOpacitySlider', pct: 'austrohu19MapPct', status: 'austrohu19MapStatus', fn: 'toggleAustrohu19Map', opacityFn: 'setAustrohu19MapOpacity', var2d: '_austrohu19MapLayer', parent: 'histPremiumToggle' },
+            notes: 'One PMTiles v3 archive (JPEG raster, EPSG:3857, z0–z14) on Supabase Storage; read with HTTP range requests — never through the tile proxy. The zoom window and the extent are re-read from the archive header at runtime.'
+        },
+        {
             id: 'premium.moldova-1868', group: 'hist-premium', z: 643, kind: 'xyz',
             title: {
                 "en": "Moldova 1868",
@@ -4805,6 +4851,14 @@
         if (resolved.template) return resolved.template;
         if (resolved.kind === 'wms') return wmsTemplate(resolved, opts);
         if (resolved.kind === 'wmts') return wmtsTemplate(resolved, opts);
+        /* A PMTiles archive is one file, not a tile template: the `pmtiles`
+         * protocol (js/vendor/pmtiles.js, registered on MapLibre by
+         * js/lidar-source.js) turns pmtiles://<archive>/z/x/y into the range
+         * requests the archive needs. */
+        if (resolved.kind === 'pmtiles') {
+            var pmtilesUrl = opts.url || resolved.url || '';
+            return pmtilesUrl ? 'pmtiles://' + pmtilesUrl + '/{z}/{x}/{y}' : null;
+        }
         var url = opts.url || resolved.url || '';
         if (!url) return null;
         if (resolved.scheme === 'tms') return url;   /* MapLibre flips y itself */

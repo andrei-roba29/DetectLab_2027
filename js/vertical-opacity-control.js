@@ -82,6 +82,9 @@
         josephineOpacitySlider: 'josephineToggle',
         bucovinaMapOpacitySlider: 'bucovinaMapToggle',
         austrohuMapOpacitySlider: 'austrohuMapToggle',
+        /* Austro-Ungaria sec XIX (PMTiles): its switch is wired by
+           js/historical-pmtiles.js, like any other row's onchange. */
+        austrohu19MapOpacitySlider: 'austrohu19MapToggle',
         moldova1868MapOpacitySlider: 'moldova1868MapToggle',
         moldovaWwiiMapOpacitySlider: 'moldovaWwiiMapToggle',
         polishTactical1933MapOpacitySlider: 'polishTactical1933MapToggle',

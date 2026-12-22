@@ -1223,7 +1223,14 @@
 //   row's hillshade (the other modes keep the elevation source). Re-tags
 //   js/visualization-modes.js, js/terrain-options.js, js/terrain-gl.js and
 //   js/terrain-sources-ui.js.
-const CACHE_NAME = 'detectlab-v485-lidar-source';
+// v486: „Austro-Ungaria sec XIX” — a historical map kept as one PMTiles archive
+//   (Supabase Storage), offered for the countries it really covers. The 2D
+//   layer, its status line and its row photo are new (js/historical-pmtiles.js);
+//   js/layer-registry.js, js/translations.js, js/map-app.js,
+//   js/layer-panel-rows.js, js/vertical-opacity-control.js,
+//   js/subscriptions.js and js/terrain-export.js changed. Installed PWAs must
+//   refetch them.
+const CACHE_NAME = 'detectlab-v486-austro-hungary-19';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1304,6 +1311,15 @@ const PROTECTED_SITES_CACHE_KEY = 'protected-sites';
 //   archeo-report-pdf.js and translations.js.
 // ── Static assets to pre-cache on install ──
 const PRECACHE_URLS = [
+  // v486: „Austro-Ungaria sec XIX” (PMTiles) — see the CACHE_NAME note.
+  'js/historical-pmtiles.js?v=20261222-austro-hungary-19',
+  'js/layer-registry.js?v=20261222-austro-hungary-19',
+  'js/translations.js?v=20261222-austro-hungary-19',
+  'js/map-app.js?v=20261222-austro-hungary-19',
+  'js/layer-panel-rows.js?v=20261222-austro-hungary-19',
+  'js/vertical-opacity-control.js?v=20261222-austro-hungary-19',
+  'js/subscriptions.js?v=20261222-austro-hungary-19',
+  'js/terrain-export.js?v=4',
   // v485: the LiDAR layers in the elevation select (see the CACHE_NAME note).
   'js/visualization-modes.js?v=20261222-lidar-source',
   'js/terrain-options.js?v=11',
