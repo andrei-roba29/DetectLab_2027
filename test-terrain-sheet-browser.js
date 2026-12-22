@@ -6,7 +6,7 @@ const path = require('path');
 const read = file => fs.readFileSync(path.join(__dirname, file), 'utf8');
 async function main() {
     const html = read('index.html');
-    for (const asset of ['js/terrain-global.js?v=1','js/terrain-reference.js?v=1','js/vendor/lerc-3.min.js?v=1','js/terrain-kernels.js?v=5','js/vendor/tz-lookup.js?v=1','js/terrain-ramps-library.js?v=1','js/terrain-ramps.js?v=1', 'js/terrain-options.js?v=9', 'js/terrain-tiles.js?v=10', 'js/terrain-gl.js?v=2', 'js/visualization-modes.js?v=20261221-layers-off', 'js/terrain-export.js?v=3', 'js/terrain-export-ui.js?v=2', 'js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=20261221-layers-off', 'js/terrain-sheet.js?v=9', 'css/terrain-sheet.css?v=9']) {
+    for (const asset of ['js/terrain-global.js?v=1','js/terrain-reference.js?v=1','js/vendor/lerc-3.min.js?v=1','js/terrain-kernels.js?v=5','js/vendor/tz-lookup.js?v=1','js/terrain-ramps-library.js?v=1','js/terrain-ramps.js?v=1', 'js/lidar-hillshade.js?v=1', 'js/terrain-options.js?v=10', 'js/terrain-tiles.js?v=11', 'js/terrain-gl.js?v=3', 'js/visualization-modes.js?v=20261222-lidar-hillshade', 'js/terrain-export.js?v=3', 'js/terrain-export-ui.js?v=2', 'js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=20261221-layers-off', 'js/terrain-sheet.js?v=9', 'css/terrain-sheet.css?v=9']) {
         assert(html.includes(asset) && read('sw.js').includes(asset));
     }
     if (!process.env.PUPPETEER_MODULE_DIR) return console.log('Set PUPPETEER_MODULE_DIR for browser checks');

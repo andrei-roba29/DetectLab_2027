@@ -1212,7 +1212,13 @@
 //   js/terrain-sources-ui.js, js/other-maps.js, js/offline-maps.js,
 //   js/danish-layers.js, js/danish-layers.config.js, js/finland-layers.js,
 //   js/asig-albania-layers.js and js/apm-next/apm-ui.js.
-const CACHE_NAME = 'detectlab-v483-layers-off';
+// v484: the Romanian LiDAR layers (all but Bihor, Arad, Alba and Hunedoara) can
+//   be drawn inside the Hillshade row of the Visualization panel, in 2D and in
+//   3D, with the row's colours, exaggeration and opacity. js/lidar-hillshade.js
+//   is new; js/map-app.js, js/visualization-modes.js, js/terrain-options.js,
+//   js/terrain-tiles.js and js/terrain-gl.js changed. Installed PWAs must
+//   refetch them.
+const CACHE_NAME = 'detectlab-v484-lidar-hillshade';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1293,6 +1299,13 @@ const PROTECTED_SITES_CACHE_KEY = 'protected-sites';
 //   archeo-report-pdf.js and translations.js.
 // ── Static assets to pre-cache on install ──
 const PRECACHE_URLS = [
+  // v484: the Romanian LiDAR layers in the Hillshade row (see the CACHE_NAME note).
+  'js/lidar-hillshade.js?v=1',
+  'js/map-app.js?v=20261222-lidar-hillshade',
+  'js/visualization-modes.js?v=20261222-lidar-hillshade',
+  'js/terrain-options.js?v=10',
+  'js/terrain-tiles.js?v=11',
+  'js/terrain-gl.js?v=3',
   // v483: every layer starts off at entry (see the CACHE_NAME note).
   'js/map-app.js?v=20261221-layers-off',
   'js/visualization-modes.js?v=20261221-layers-off',

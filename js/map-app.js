@@ -6857,6 +6857,11 @@
                     leafletLayer: null
                 },
             };
+            /* The catalogue, read-only, for the Hillshade row's LiDAR layers
+             * (js/lidar-hillshade.js): it reads url, minZoom, maxNativeZoom
+             * and label from here, so there is one place where a service is
+             * named. */
+            window._lidarSubLayers = LIDAR_SUB_LAYERS;
 
             var LIDAR_COUNTRY_TOGGLE_IDS = {
                 nlAhn: 'lidarNlAhnToggle', noLidar: 'lidarNoLidarToggle',
