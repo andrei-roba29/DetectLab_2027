@@ -147,8 +147,9 @@ for (const url of [
     'js/friends.js?v=20261101-ios-flow-keyboard',
     'js/library-of-babel.js?v=20261101-ios-flow-keyboard',
     // Re-tagged by the Hoards release (the premium toggle list gained the
-    // hoards group); still the iOS-flow build of the module.
-    'js/subscriptions.js?v=20261106-hoards'
+    // hoards group) and again by v486 (Austro-Ungaria sec XIX); still the
+    // iOS-flow build of the module.
+    'js/subscriptions.js?v=20261222-austro-hungary-19'
 ]) {
     assert(html.includes(url) && sw.includes(url), `${url} must be loaded and precached`);
 }

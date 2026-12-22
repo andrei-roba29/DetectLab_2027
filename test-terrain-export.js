@@ -395,6 +395,9 @@ E.embedImageMetadata(new Blob([jpeg], { type: 'image/jpeg' }), meta).then(async 
     // browser test.
     require('./js/finland-layers.config.js');
     const reg = require('./js/layer-registry.js');
+    /* The page's PMTiles reader (Austro-Ungaria sec XIX): its tiles have no
+     * URL, so the catalogue reads them through this module. */
+    require('./js/historical-pmtiles.js');
     globalThis.FinlandLayers = {
         CONFIG: globalThis.FINLAND_LAYERS_CONFIG,
         urlBuilders: {
@@ -437,6 +440,8 @@ E.embedImageMetadata(new Blob([jpeg], { type: 'image/jpeg' }), meta).then(async 
     assert.strictEqual(via.query, reg.list().filter(def => def.query).length, 'every vector service is queried by bbox');
     assert.strictEqual(via.module, reg.list().filter(def => def.tileBuilder).length, 'every module-built tile row is read through its module');
     assert.strictEqual(via.file, reg.list().filter(def => def.kind === 'dynamic' && /\.(geo)?json(\?|$)/i.test(String(def.url))).length, 'every GeoJSON file row is a file');
+    assert.strictEqual(via.pmtiles, reg.list().filter(def => def.kind === 'pmtiles').length, 'every PMTiles archive is read through the pmtiles module');
+    assert.strictEqual(byId['premium.austro-hungary-19'].source.route.via, 'pmtiles');
     assert.ok(via.tiles >= 140 && via.dl3d === lidar.filter(def => def.builder.kind === 'bbox' && def.proxy !== 'always').length,
         'tile templates, and the per-tile builders of the LiDAR modules');
     lidar.forEach(def => assert.notStrictEqual(byId[def.id].route, 'none', def.id + ' is exportable once its module is loaded'));
@@ -590,8 +595,8 @@ E.embedImageMetadata(new Blob([jpeg], { type: 'image/jpeg' }), meta).then(async 
     // ── wiring ────────────────────────────────────────────────────────────
     const html = read('index.html');
     const sw = read('sw.js');
-    for (const asset of ['js/terrain-export.js?v=3', 'js/terrain-export-ui.js?v=2', 'js/terrain-sheet.js?v=9', 'css/terrain-sheet.css?v=9',
-        'js/layer-registry.js?v=20261220-lidar-globe', 'js/map3d-mirror.js?v=20261216-bitmap-tiles']) {
+    for (const asset of ['js/terrain-export.js?v=4', 'js/terrain-export-ui.js?v=2', 'js/terrain-sheet.js?v=9', 'css/terrain-sheet.css?v=9',
+        'js/layer-registry.js?v=20261222-austro-hungary-19', 'js/map3d-mirror.js?v=20261216-bitmap-tiles']) {
         assert.ok(html.includes(asset) && sw.includes(asset), `${asset} is tagged in index.html and precached`);
     }
     assert.ok(html.indexOf('js/terrain-export.js') < html.indexOf('js/terrain-sheet.js'), 'the engine loads before the sheet');

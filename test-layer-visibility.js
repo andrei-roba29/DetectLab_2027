@@ -195,7 +195,9 @@ test('desktop: Banat keeps covered leaves and hides Bucovina and unrelated areas
     // not list it.
     assert.equal(h.row('otherMapsRow').parentElement.id, 'histSubLayers');
     assert.equal(highlighted(h, 'otherMapsRow'), true, 'free Other maps is available');
-    assert.deepEqual(premiumRows(h), ['banatRow', 'mitteleuropaRow', 'reymannRow', 'ww2Row']);
+    // Austro-Ungaria sec XIX (austrohu19Row) is one archive for the whole
+    // empire, so its extent covers Banat as well.
+    assert.deepEqual(premiumRows(h), ['austrohu19Row', 'banatRow', 'mitteleuropaRow', 'reymannRow', 'ww2Row']);
     assert.equal(highlighted(h, 'walachiaRow'), false);
     assert.equal(highlighted(h, 'bucovinaRow'), false);
     assert.equal(highlighted(h, 'satellite60sRow'), false, 'without a selected country/loaded pass CORONA stays hidden');
@@ -212,7 +214,7 @@ test('PWA: _dlMap takes precedence over a stale local map and window.map', () =>
     // The UK-only maps are hidden (no GB/IE intersection); Valahia is the
     // southern half of the country and has no business in a northern viewport.
     assert.equal(highlighted(h, 'otherMapsRow'), true);
-    assert.deepEqual(premiumRows(h), ['bucovinaRow', 'chrzanowskiRow', 'galicia1855Row', 'kdrGbRow', 'mitteleuropaRow', 'reymannRow', 'wig100kRow', 'ww2Row']);
+    assert.deepEqual(premiumRows(h), ['austrohu19Row', 'bucovinaRow', 'chrzanowskiRow', 'galicia1855Row', 'kdrGbRow', 'mitteleuropaRow', 'reymannRow', 'wig100kRow', 'ww2Row']);
     assert.equal(highlighted(h, 'walachiaRow'), false);
     assert.equal(active.reads, 1);
     assert.equal(local.reads + legacy.reads, 0);
@@ -379,7 +381,7 @@ test('all real historical, LIDAR and Roman rows resolve in the shared PWA panel'
             }
             return false;
         }));
-    assert.equal(leafRows.length, 72, '4 historical + 11 LIDAR + 30 Roman + 27 premium rows');
+    assert.equal(leafRows.length, 73, '4 historical + 11 LIDAR + 30 Roman + 28 premium rows (incl. Austro-Ungaria sec XIX)');
     // The eastern Mediterranean political layers remain in the Roman panel.
     ['roman_shade_herod', 'roman_shade_hasmonean'].forEach(id => {
         assert(h.row(id), '#' + id + ' is present in the Roman sublayer UI');

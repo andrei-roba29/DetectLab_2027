@@ -13034,6 +13034,19 @@
                     layerVar: '_austrohuMapLayer'
                 },
 
+                austrohu19: {
+                    // Austro-Ungaria sec XIX — one PMTiles archive for the whole
+                    // empire (js/historical-pmtiles.js). The rectangle is not
+                    // tied to a fixed zoom window: the archive header says from
+                    // which zoom its tiles exist (pmtilesId below), so this
+                    // "where is this map" rectangle only appears while the view
+                    // is coarser than the archive's own first level.
+                    bounds: [[40.25, 10.33], [53.00, 28.02]],
+                    label: 'Austro-Ungaria sec XIX',
+                    layerVar: '_austrohu19MapLayer',
+                    pmtilesId: 'premium.austro-hungary-19'
+                },
+
                 moldova1868: {
                     bounds: [[44.9959, 26.2354], [48.3124, 29.8389]],
                     label: 'Moldova 1868',
@@ -13320,6 +13333,17 @@
                     // the rectangle reappears to mark the available-range limit.
                     var tilesBeginZoom = premiumMapCoverageBounds[mapKey].coverageMinZoom || 8;
                     var tilesEndZoom = premiumMapCoverageBounds[mapKey].coverageMaxZoom;
+                    // A PMTiles archive names its own zoom range in its header
+                    // (read at runtime): its tiles exist from header.minzoom
+                    // up, and Leaflet over-zooms the deepest level, so the
+                    // rectangle is only for a view coarser than that first level.
+                    var pmtilesId = premiumMapCoverageBounds[mapKey].pmtilesId;
+                    var pmtilesApi = pmtilesId && window.DetectLabHistPmtiles;
+                    if (pmtilesApi && typeof pmtilesApi.status === 'function') {
+                        var pmtilesHeader = pmtilesApi.status(pmtilesId).header;
+                        tilesBeginZoom = pmtilesHeader ? pmtilesHeader.minzoom : 0;
+                        tilesEndZoom = undefined;
+                    }
                     var outsideRange = currentZoom < tilesBeginZoom ||
                         (tilesEndZoom !== undefined && currentZoom > tilesEndZoom);
                     var shouldShow = outsideRange && !!sourceLayer && map.hasLayer(sourceLayer);
@@ -13465,6 +13489,12 @@
                     premium_josephine: ['RO'],
                     premium_bucovina: ['RO', 'UA'],
                     premium_austrohu: ['RO', 'MD', 'UA'],
+                    // Austro-Ungaria sec XIX (PMTiles, the whole empire): the
+                    // countries the Spezialkarte really covers — the curated
+                    // list of js/historical-pmtiles.js (COVERAGE), NOT the
+                    // archive's bounding box, which also spans Germany,
+                    // Bulgaria or Turkey.
+                    premium_austrohu19: ['AT', 'BA', 'HR', 'CZ', 'HU', 'IT', 'MD', 'ME', 'PL', 'RO', 'RS', 'SK', 'SI', 'UA'],
                     premium_moldova1868: ['RO', 'MD'],
                     premium_moldovawwii: ['RO', 'MD'],
                     premium_polishtactical1933: ['RO', 'MD', 'UA'],
@@ -13779,6 +13809,7 @@
                     { key: 'josephine', toggle: 'josephineToggle', row: 'josephineRow' },
                     { key: 'bucovina', toggle: 'bucovinaMapToggle', row: 'bucovinaRow' },
                     { key: 'austrohu', toggle: 'austrohuMapToggle', row: 'austrohuRow' },
+                    { key: 'austrohu19', toggle: 'austrohu19MapToggle', row: 'austrohu19Row' },
                     { key: 'moldova1868', toggle: 'moldova1868MapToggle', row: 'moldova1868Row' },
                     { key: 'moldovawwii', toggle: 'moldovaWwiiMapToggle', row: 'moldovaWwiiRow' },
                     { key: 'polishtactical1933', toggle: 'polishTactical1933MapToggle', row: 'polishTactical1933Row' },
@@ -15632,6 +15663,7 @@
                 { id: 'josephineToggle', fnName: 'toggleJosephineLayer' },
                 { id: 'bucovinaMapToggle', fnName: 'toggleBucovinaMap' },
                 { id: 'austrohuMapToggle', fnName: 'toggleAustrohuMap' },
+                { id: 'austrohu19MapToggle', fnName: 'toggleAustrohu19Map' },
                 { id: 'moldova1868MapToggle', fnName: 'toggleMoldova1868Map' },
                 { id: 'moldovaWwiiMapToggle', fnName: 'toggleMoldovaWwiiMap' },
                 { id: 'polishTactical1933MapToggle', fnName: 'togglePolishTactical1933Map' },

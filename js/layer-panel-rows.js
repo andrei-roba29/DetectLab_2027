@@ -19,7 +19,9 @@
  *      readable on top of it. The URL comes from the layer's own definition
  *      in js/layer-registry.js — its tile template for XYZ / ArcGIS
  *      pyramids, a GetMap window for WMS mosaics — never from a second copy
- *      of the endpoints. A sheet whose pyramid has no reliable preview tile
+ *      of the endpoints. A PMTiles archive has no tile URL at all: its
+ *      candidates are readers that resolve to one (js/historical-pmtiles.js).
+ *      A sheet whose pyramid has no reliable preview tile
  *      (Valahia) uses the supplied scan in SHEET_PHOTOS instead. The row is
  *      only given the photo once the image has actually loaded, so a service
  *      that is down leaves a plain glass row instead of an empty frame (and
@@ -68,6 +70,7 @@
         'premium.josephine':           { lat: 46.777, lng: 23.599 },   /* Cluj-Napoca */
         'premium.bucovina':            { lat: 47.986, lng: 24.260 },   /* within the Bucovina sheet */
         'premium.austro-hungarian':    { lat: 48.000, lng: 24.200 },   /* within the shared Galicia–Bucovina sheet */
+        'premium.austro-hungary-19':   { lat: 47.498, lng: 19.040 },   /* Budapest · the empire-wide PMTiles archive */
         'premium.moldova-1868':        { lat: 47.158, lng: 27.601 },   /* Iași */
         'premium.moldova-wwii':        { lat: 47.158, lng: 27.601 },   /* Iași */
         'premium.polish-tactical-1933': { lat: 49.842, lng: 24.031 },  /* Lviv */
@@ -221,6 +224,16 @@
         if (SHEET_PHOTOS[id]) return [SHEET_PHOTOS[id]];
         var centre = centreOf(def);
         if (!centre || !def.url) return [];
+
+        /* A PMTiles archive is one file, so its tiles have no URL of their
+           own: each candidate is a reader that resolves to an object URL (or
+           to null, when the archive has no such tile), and the loader below
+           tries them in the same order it tries URLs. */
+        if (def.kind === 'pmtiles') {
+            var pmtiles = root.DetectLabHistPmtiles;
+            if (!pmtiles || typeof pmtiles.previewCandidates !== 'function') return [];
+            return pmtiles.previewCandidates(id, centre, zoomOf(def));
+        }
 
         if (def.kind === 'xyz' || def.kind === 'arcgis-image') {
             var sparse = SPARSE_PREVIEWS[id];
@@ -377,12 +390,19 @@
         row.setAttribute('data-row-preview-state', 'ok');
     }
 
+    /* A candidate is a URL string, or — for an archive whose tiles have no URL
+       (PMTiles) — a function that resolves to one. `key` is what the loader
+       remembers it by: the URL itself, or the reader's own `key`. */
+    function keyOf(candidate) {
+        return typeof candidate === 'function' ? (candidate.key || String(candidate)) : candidate;
+    }
+
     function attach(row, urls) {
         /* Retain candidates for a row: map-sheet edges are often ragged, so a
            404 at the anchor tile should try nearby tiles from the same map. */
         var first = urls[0];
-        if (READY[first]) {
-            paint(row, first);
+        if (READY[keyOf(first)]) {
+            paint(row, READY[keyOf(first)]);
             return;
         }
         row.setAttribute('data-row-preview-state', 'pending');
@@ -396,43 +416,63 @@
 
     function load(job) {
         var row = job.row;
-        while (job.index < job.urls.length && BROKEN[job.urls[job.index]]) job.index++;
-        var url = job.urls[job.index];
-        if (!url) {
+        while (job.index < job.urls.length && BROKEN[keyOf(job.urls[job.index])]) job.index++;
+        var candidate = job.urls[job.index];
+        if (!candidate) {
             row.setAttribute('data-row-preview-state', 'failed');
             pump();
             return;
         }
-        if (READY[url]) {
-            paint(row, url);
+        var key = keyOf(candidate);
+        if (READY[key]) {
+            paint(row, READY[key]);
             return;
         }
-        var img = new root.Image();
+        var img = null;
         var released = false;
         IN_FLIGHT++;
         function release() {
             if (released) return;
             released = true;
             IN_FLIGHT--;
-            var at = PENDING.indexOf(img);
-            if (at !== -1) PENDING.splice(at, 1);
+            if (img) {
+                var at = PENDING.indexOf(img);
+                if (at !== -1) PENDING.splice(at, 1);
+            }
             pump();
         }
-        img.onload = function () {
+        function failed() {
             release();
-            READY[url] = true;
-            paint(row, url);
-        };
-        img.onerror = function () {
-            release();
-            BROKEN[url] = true;
+            BROKEN[key] = true;
             job.index++;
             if (job.index < job.urls.length) QUEUE.unshift(job);
             else row.setAttribute('data-row-preview-state', 'failed');
             pump();
-        };
-        PENDING.push(img);
-        img.src = url;
+        }
+        /* The photo is only painted once the image has really loaded. The
+           image itself is made here, when there is a URL to load: a reader
+           that finds no tile in the archive must not leave one behind. */
+        function probe(url) {
+            img = new root.Image();
+            img.onload = function () {
+                release();
+                READY[key] = url;
+                paint(row, url);
+            };
+            img.onerror = failed;
+            PENDING.push(img);
+            img.src = url;
+        }
+        if (typeof candidate === 'function') {
+            /* A reader: null means the archive has no such tile, so the next
+               candidate is tried; a rejection is that tile failing. */
+            Promise.resolve().then(candidate).then(function (url) {
+                if (url) probe(url);
+                else failed();
+            }, failed);
+            return;
+        }
+        probe(candidate);
     }
 
     function sweep() {

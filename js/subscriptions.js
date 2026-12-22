@@ -701,6 +701,9 @@
         'toggleSatellite60sMap',     // standalone premium layer (CORONA 60's)
         'toggleTransylvania1859Map', // Harta Transilvaniei 1859 (ArcGIS tiles)
         'toggleGalicia1855Map',      // Galiția și Lodomeria 1855 (ArcGIS tiles)
+        // Austro-Ungaria sec XIX (PMTiles archive): the row's switch is wired by
+        // js/historical-pmtiles.js, which loads before this guard.
+        'toggleAustrohu19Map',
         // UK Ordnance Survey / Bartholomew historical maps (MapTiler / NLS)
         'toggleUkOsLondon1893Map',   // Ordnance Survey 1893-1896 (London five-foot)
         'toggleUkOs1919Map',         // Ordnance Survey Historical Maps 1919-1947

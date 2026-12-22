@@ -100,8 +100,8 @@ const ASSETS = [
     'css/styles.css?v=20261221-historical-images',
     'css/terrain-sheet.css?v=9',
     'js/visualization-modes.js?v=20261222-lidar-source',
-    'js/map-app.js?v=20261222-lidar-hillshade',
-    'js/vertical-opacity-control.js?v=20261221-historical-images'
+    'js/map-app.js?v=20261222-austro-hungary-19',
+    'js/vertical-opacity-control.js?v=20261222-austro-hungary-19'
 ];
 ASSETS.forEach((asset) => ok(html.includes(asset) && sw.includes("'" + asset + "'"),
     asset + ' is tagged in index.html and precached'));

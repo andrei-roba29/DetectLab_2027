@@ -15,6 +15,9 @@ const css = read('css/styles.css');
 const html = read('index.html');
 const sw = read('sw.js');
 const moduleSource = read('js/layer-panel-rows.js');
+/* The PMTiles reader (Austro-Ungaria sec XIX): its row photo is read from
+ * the archive, so the sandbox loads it before the row chrome, as the page does. */
+const histPmtilesSource = read('js/historical-pmtiles.js');
 const registrySource = read('js/layer-registry.js');
 /* The registry mirrors the Danish config, so the sandbox loads it first — the
  * very order index.html uses. Without it the Danish rows cannot be checked. */
@@ -80,7 +83,7 @@ console.log('  ✓ the photo is a mean, violet-washed backdrop underneath the co
 
 /* ── 3. Every historical sublayer row opts in, and every id resolves ───── */
 const tagged = [...html.matchAll(/data-preview-layer="([^"]+)"/g)].map(m => m[1]);
-assert(tagged.length === 29, 'all 29 remaining historical sublayer rows carry a preview layer id (got ' + tagged.length + ')');
+assert(tagged.length === 30, 'all 30 historical sublayer rows carry a preview layer id (got ' + tagged.length + ')');
 assert.deepStrictEqual(tagged, [...new Set(tagged)], 'no row is tagged twice');
 
 const fakeDocument = {
@@ -103,6 +106,8 @@ vm.runInContext(asigDataSource, sandbox, { filename: 'data/asig-layers.data.js' 
 vm.runInContext(asigConfigSource, sandbox, { filename: 'js/asig-albania-layers.config.js' });
 vm.runInContext(registrySource, sandbox, { filename: 'js/layer-registry.js' });
 assert(sandboxWindow.DetectLabLayers, 'the shared registry loads before the row chrome');
+vm.runInContext(histPmtilesSource, sandbox, { filename: 'js/historical-pmtiles.js' });
+assert(sandboxWindow.DetectLabHistPmtiles, 'the PMTiles reader loads before the row chrome');
 vm.runInContext(moduleSource, sandbox, { filename: 'js/layer-panel-rows.js' });
 
 const api = sandboxWindow.DetectLabPanelRows;
@@ -120,13 +125,28 @@ assert(typeof api.isHistoricalSheet === 'function' && api.sparsePreviews,
     'the row chrome exports the sheet test and its extra-candidate table');
 
 tagged.forEach(id => {
-    assert(sandboxWindow.DetectLabLayers.get(id), 'unknown layer id on a row: ' + id);
+    const def = sandboxWindow.DetectLabLayers.get(id);
+    assert(def, 'unknown layer id on a row: ' + id);
     const candidates = api.urlsFor(id);
     assert(candidates.length > 0, 'no tile-photo candidates for the tagged row ' + id);
     const url = api.urlFor(id);
     assert(url, 'no tile-photo URL for the tagged row ' + id);
+    if (def.kind === 'pmtiles') {
+        /* One archive, no tile URL: every candidate is a reader that resolves
+         * to an object URL (or to null where the archive has no such tile). */
+        assert.strictEqual(typeof url, 'function', id + ' previews through a reader');
+        assert.match(url.key, new RegExp('^dl-histpm:' + id.replace(/\./g, '\\.') + '/\\d+/\\d+/\\d+$'),
+            id + ' names the archive tile it reads');
+        candidates.forEach(candidate => assert.strictEqual(typeof candidate, 'function'));
+        assert.strictEqual(new Set(candidates.map(candidate => candidate.key)).size, candidates.length,
+            id + ' tries distinct tiles');
+        return;
+    }
     assert(/^https:\/\//.test(url), 'the row photo is an https tile request: ' + id);
 });
+/* The archive's anchor town: the registry box alone would centre the photo on
+ * a tile the mosaic may not have. */
+assert(api.anchors['premium.austro-hungary-19'], 'the PMTiles archive has an anchor town');
 
 /* Every historical layer of the registry either declares a bounding box or is
  * listed in the anchors table — a new sheet cannot silently lose its photo. */
@@ -386,7 +406,10 @@ assert(/data-row-preview-state/.test(moduleSource),
     'a row remembers it was already tried, so a dead service is asked once');
 assert(/img\.onerror/.test(moduleSource) && /data-row-preview-state', 'failed'/.test(moduleSource),
     'a tile that fails to load leaves the plain glass row behind');
-assert(/READY\[url\]/.test(moduleSource) && /BROKEN\[url\]/.test(moduleSource),
+/* The loader remembers a candidate by its `key`: the URL itself, or — for a
+ * PMTiles archive, whose tiles have no URL — the reader's own key. */
+assert(/READY\[key\]/.test(moduleSource) && /BROKEN\[key\]/.test(moduleSource) &&
+       /function keyOf\(candidate\)/.test(moduleSource),
     'a loaded tile is remembered and a broken one is never retried — the CENAGIS '
     + 'catalogue re-renders on every country change');
 assert(/MAX_IN_FLIGHT/.test(moduleSource) && /pump\(\)/.test(moduleSource),
@@ -421,7 +444,7 @@ console.log('  ✓ previews load only for visible rows, once, and fail soft');
 }
 
 /* ── 6. Wiring: cache-busting, precache, shell version ─────────────────── */
-const TAG = '20261118-historical-row-tiles';
+const TAG = '20261222-austro-hungary-19';
 /* css/styles.css is re-tagged by every release that touches it, so pin the
  * live tag instead of a copy: the copy went stale twice while this suite was
  * red for an unrelated reason, and a stale copy says nothing about the page. */

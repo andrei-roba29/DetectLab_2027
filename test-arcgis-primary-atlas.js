@@ -40,7 +40,7 @@ assert.doesNotMatch(styles, /atlas-primary|atlas-view|legacy-map-tab|atlas-mode-
 assert.doesNotMatch(index, /leaflet-maplibre-gl|globe-base-layer/,
     'the retired MapLibre globe basemap is not loaded by the shell');
 assert(index.includes('js/map3d-terrain.js?v=20261220-lidar-globe') &&
-       index.includes('js/layer-registry.js?v=20261220-lidar-globe') &&
+       index.includes('js/layer-registry.js?v=20261222-austro-hungary-19') &&
        index.includes('js/map3d-mirror.js?v=20261216-bitmap-tiles'),
     'the 3D terrain viewer, its shared layer registry and the 2D→3D mirror are loaded');
 
@@ -70,11 +70,11 @@ assert.match(index, /id="mapLock"/, 'the members-only lock overlay is restored')
 
 /* ── 4. Script order: gate → dock → map-app (ArcGIS basemap) ── */
 const order = [
-    'js/translations.js?v=20261218-terrain-viewer-only',
+    'js/translations.js?v=20261222-austro-hungary-19',
     'js/globe-arcgis-gate.js?v=20261013-handoff-zoom',
     'js/globe-country-picker.js?v=20261219-default-basemaps',
     'js/country-dock.js?v=20261218-terrain-viewer-only',
-    'js/map-app.js?v=20261222-lidar-hillshade',
+    'js/map-app.js?v=20261222-austro-hungary-19',
     'js/offline-maps.js?v=20261221-layers-off'
 ];
 order.forEach((asset) => assert(index.includes(asset), 'index.html loads ' + asset));
