@@ -2069,6 +2069,22 @@ window.buildTerrainOptions = function (rows, panels, refresh) {
         color('accent', 'Accent', '#808080', { show: supports.accent });
         colorsFold.end();
         vis(colorsFold.details, () => supports.colors() || supports.accent());
+        /* The Romanian LiDAR layers, drawn as part of this hillshade
+         * (js/lidar-hillshade.js): its colours, exaggeration and opacity
+         * apply to them; its light cannot — it is in their tiles already. */
+        const lidar = window.DLLidarHillshade;
+        if (lidar) {
+            const lidarFold = fold('LiDAR Romania|LiDAR România', false);
+            settings.shade.lidar = {};
+            node(
+                parent,
+                'p',
+                'These layers are drawn over the hillshade, in its colours, with its exaggeration and opacity. Their tiles are hillshades the provider rendered, so the light (direction and altitude) is already in them and does not change them. They are separate from the switches of the LiDAR panel.|Aceste straturi sunt desenate peste hillshade, în culorile lui, cu exagerarea și opacitatea lui. Tile-urile lor sunt hillshade-uri randate de furnizor, deci lumina (direcția și altitudinea) este deja în ele și nu le schimbă. Sunt separate de comutatoarele panoului LiDAR.',
+                'vm-note'
+            );
+            for (const key of lidar.KEYS) check(key, lidar.NAMES[key], false, '', { data: settings.shade.lidar });
+            lidarFold.end();
+        }
     }
 
     // ── Raster Basemap: its few settings stay with the sources ─────────────

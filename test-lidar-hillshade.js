@@ -1,0 +1,523 @@
+'use strict';
+/*
+ * test-lidar-hillshade.js
+ * ───────────────────────
+ * The Romanian LiDAR layers inside the Hillshade row of the Visualization
+ * panel (js/lidar-hillshade.js): the eight layers and the four counties left
+ * out, the paint the row's settings put on a tile, the flat tone each layer is
+ * read against, the tiles (fetched once, repainted from what is held), and the
+ * raster layers js/terrain-gl.js stacks over the hillshade.
+ *
+ * Run:  node test-lidar-hillshade.js
+ */
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const read = (file) => fs.readFileSync(path.join(__dirname, file), 'utf8');
+
+async function main() {
+    const html = read('index.html');
+    const sw = read('sw.js');
+    const mapApp = read('js/map-app.js');
+    const options = read('js/terrain-options.js');
+    const modes = read('js/visualization-modes.js');
+    const gl = read('js/terrain-gl.js');
+
+    /* ── 1. the shell that serves the new files ─────────────────────────── */
+    for (const asset of [
+        'js/lidar-hillshade.js?v=1',
+        'js/map-app.js?v=20261222-lidar-hillshade',
+        'js/visualization-modes.js?v=20261222-lidar-hillshade',
+        'js/terrain-options.js?v=10',
+        'js/terrain-tiles.js?v=11',
+        'js/terrain-gl.js?v=3'
+    ]) {
+        assert(html.includes('src="' + asset + '"') && sw.includes("'" + asset + "'"), asset + ' is tagged in index.html and precached');
+    }
+    assert(/CACHE_NAME = 'detectlab-v484-/.test(sw), 'the service worker cache is v484');
+    assert(
+        html.indexOf('src="js/lidar-hillshade.js') < html.indexOf('src="js/terrain-options.js') &&
+            html.indexOf('src="js/lidar-hillshade.js') < html.indexOf('src="js/terrain-gl.js'),
+        'the layers are loaded before the options and the engine that read them'
+    );
+
+    /* ── 2. the layers: the catalogue of js/map-app.js, read as it is ────── */
+    global.window = global;
+    global.location = { protocol: 'http:' };
+    const catalogText = mapApp.slice(mapApp.indexOf('var LIDAR_SUB_LAYERS = {'), mapApp.indexOf('var LIDAR_COUNTRY_TOGGLE_IDS'));
+    const catalogEntry = (key) => {
+        const start = catalogText.indexOf('\n                ' + key + ': {');
+        assert(start !== -1, key + ' is an entry of LIDAR_SUB_LAYERS');
+        const body = catalogText.slice(start, catalogText.indexOf('\n                },', start));
+        const field = (name) => {
+            const m = new RegExp('\\b' + name + ":\\s*(?:'([^']*)'|(-?\\d+(?:\\.\\d+)?))").exec(body);
+            return m ? (m[1] !== undefined ? m[1] : Number(m[2])) : undefined;
+        };
+        return { label: field('label'), url: field('url'), minZoom: field('minZoom'), maxNativeZoom: field('maxNativeZoom') };
+    };
+    const H = require('./js/lidar-hillshade.js');
+    assert.strictEqual(H, global.DLLidarHillshade, 'the module is window.DLLidarHillshade');
+    assert.deepStrictEqual(H.KEYS, ['cs', 'ro2m', 'ro5m', 'ro1m', 'cs917', 'dj917', 'gj917', 'mh917'], 'the eight layers, in the order they are stacked');
+    for (const key of ['bh', 'ar', 'ab', 'hd']) {
+        assert(catalogText.includes('\n                ' + key + ': {'), key + ' is still in the LiDAR panel');
+        assert(!H.KEYS.includes(key), key + ' is not part of the Hillshade row');
+        assert.strictEqual(H.layer(key), null, key + ' has no hillshade layer');
+    }
+    assert(mapApp.includes('window._lidarSubLayers = LIDAR_SUB_LAYERS;'), 'the catalogue is handed to the Hillshade row');
+    const catalog = {};
+    for (const key of H.KEYS) catalog[key] = catalogEntry(key);
+    global._lidarSubLayers = catalog;
+    for (const key of H.KEYS) {
+        const def = H.layer(key);
+        assert(def, key + ' has a hillshade layer');
+        assert.strictEqual(def.url, catalog[key].url, key + ": the URL is the catalogue's");
+        assert.strictEqual(def.minzoom, catalog[key].minZoom || 0, key + ": the first level is the catalogue's");
+        assert.strictEqual(def.maxzoom, catalog[key].maxNativeZoom || 18, key + ": the last level is the catalogue's");
+        const [w, s, e, n] = def.bounds;
+        assert(w > 19 && e < 31 && s > 43 && n < 49 && w < e && s < n, key + ': the extent is in Romania: ' + JSON.stringify(def.bounds));
+        assert(
+            /^https:\/\/tiles\.arcgis\.com\/tiles\/[A-Za-z0-9]+\/arcgis\/rest\/services\/[A-Za-z0-9_]+\/MapServer\/tile\/\{z\}\/\{y\}\/\{x\}$/.test(def.url),
+            key + ': an ArcGIS tile service'
+        );
+    }
+    // A European entry (a factory, no URL) is not a layer of this row.
+    global._lidarSubLayers = { ...catalog, nlAhn: { label: 'NL', factory: 'netherlands' } };
+    assert.strictEqual(H.layer('nlAhn'), null);
+    global._lidarSubLayers = { ...catalog, cs917: { label: 'CS - LAKI III' } };
+    assert.strictEqual(H.layer('cs917'), null, 'an entry without a tile URL is not a layer');
+    global._lidarSubLayers = catalog;
+    assert.strictEqual(
+        H.tileUrl(H.layer('cs917'), 14, 9202, 5877),
+        catalog.cs917.url.replace('{z}', '14').replace('{y}', '5877').replace('{x}', '9202'),
+        "the tile URL is the catalogue's, with z, row and column in its own order"
+    );
+
+    /* ── 3. the paint: the row's settings on a tile ─────────────────────── */
+    const shade = { method: 'combined', shadow: '#102030', highlight: '#f0e0d0', accent: '#7f7f7f', exaggeration: 1, azimuth: 135, altitude: 20 };
+    const at = (table, y) => Array.from(table.slice(y * 4, y * 4 + 4));
+    const SHADOW = [16, 32, 48];
+    const HIGHLIGHT = [240, 224, 208];
+    const NONE = []; // a layer that was read and has no backdrop
+    const p1 = H.params(shade, 0.5);
+    assert.deepStrictEqual(p1, { method: 'combined', shadow: SHADOW, highlight: HIGHLIGHT, accent: [127, 127, 127], opacity: 0.5, exaggeration: 1 });
+    const table = H.lut(p1, 180 / 255, NONE);
+    assert.deepStrictEqual(at(table, 180).slice(3), [0], 'flat ground is transparent');
+    assert.deepStrictEqual(at(table, 172).slice(3), [0], 'and so is the tone just under it');
+    assert.deepStrictEqual(at(table, 0), [...SHADOW, 128], "the deepest shadow is the shadow colour, at the row's opacity");
+    assert.deepStrictEqual(at(table, 255), [...HIGHLIGHT, 128], 'the brightest slope is the highlight colour');
+    assert.deepStrictEqual(at(table, 86).slice(0, 3), SHADOW, 'below the flat tone it is the shadow colour');
+    assert.deepStrictEqual(at(table, 221).slice(0, 3), HIGHLIGHT, 'above it the highlight colour');
+    assert(at(table, 86)[3] > 60 && at(table, 86)[3] < 68 && at(table, 221)[3] > 60 && at(table, 221)[3] < 68, 'half way is half the strength');
+    assert(at(table, 90)[3] < at(table, 60)[3] && at(table, 60)[3] < at(table, 30)[3], 'the darker the tone, the stronger the shadow');
+    assert(at(table, 210)[3] < at(table, 230)[3] && at(table, 230)[3] < at(table, 250)[3], 'the lighter the tone, the stronger the highlight');
+    // The light is not in the paint: the same tile under another azimuth and altitude.
+    assert.deepStrictEqual(H.lut(H.params({ ...shade, azimuth: 20, altitude: 80 }, 0.5), 180 / 255, NONE), table);
+    // Exaggeration scales the strength; at 0 nothing is drawn.
+    const half = H.lut(H.params({ ...shade, exaggeration: 0.5 }, 0.5), 180 / 255, NONE);
+    assert.deepStrictEqual(at(half, 0), [...SHADOW, 64]);
+    assert.deepStrictEqual(at(half, 90).slice(0, 3), SHADOW);
+    assert(at(half, 90)[3] > 26 && at(half, 90)[3] < 34);
+    assert.strictEqual(at(H.lut(H.params({ ...shade, exaggeration: 0 }, 1), 180 / 255, NONE), 0)[3], 0);
+    // Standard: the accent colour eases in with the slope.
+    const standard = H.lut(H.params({ ...shade, method: 'standard' }, 1), 180 / 255, NONE);
+    assert.deepStrictEqual(at(standard, 180), [0, 0, 0, 0], 'flat ground is transparent in every method');
+    const mid = at(standard, 86);
+    assert(mid[3] > 180 && mid[3] < 215 && mid[0] > 16 && mid[0] < 127, 'a half slope is partly the accent colour: ' + mid);
+    assert.deepStrictEqual(at(standard, 0), [...SHADOW, 255], 'and the steepest shadow is the shadow colour');
+    // The two presets carry their own colours and, as on the row's own hillshade, ignore the opacity.
+    const aspect = H.params({ ...shade, method: 'aspect' }, 0.25);
+    assert.strictEqual(aspect.opacity, 1);
+    assert.deepStrictEqual(aspect.shadow, [112, 48, 223], "the mean of the aspect palette's shadows");
+    assert.deepStrictEqual(aspect.highlight, [144, 207, 32], 'and of its highlights');
+    assert.deepStrictEqual(at(H.lut(H.params({ ...shade, method: 'duotone' }, 0.25), 180 / 255, NONE), 0), [92, 53, 23, 255]);
+    // A backdrop (white where there is no data) is left transparent whatever the flat tone is.
+    const white = H.lut(p1, 180 / 255, [[253, 255]]);
+    assert.deepStrictEqual(at(white, 255), [0, 0, 0, 0]);
+    assert.deepStrictEqual(at(white, 250), [...HIGHLIGHT, 118]);
+    assert.deepStrictEqual(at(H.lut(p1, 180 / 255), 255), [0, 0, 0, 0], 'until a layer has been read, white is taken for its backdrop');
+    // paint(): the tile's own alpha is kept, and the tile as published is not touched.
+    // black, white, the flat tone, and a half-transparent dark pixel
+    const published = new Uint8ClampedArray([0, 0, 0, 255, 255, 255, 255, 255, 180, 180, 180, 255, 60, 60, 60, 128]);
+    const source = { data: new Uint8ClampedArray(published), width: 2, height: 2 };
+    const copy = { data: new Uint8ClampedArray(source.data), width: 2, height: 2 };
+    H.paint(copy, p1, 180 / 255, NONE);
+    assert.deepStrictEqual(Array.from(copy.data.slice(0, 4)), [...SHADOW, 128], 'a black pixel becomes the shadow colour at the row\'s opacity');
+    assert.deepStrictEqual(Array.from(copy.data.slice(4, 8)), [...HIGHLIGHT, 128]);
+    assert.strictEqual(copy.data[11], 0, 'a flat pixel is transparent');
+    assert.deepStrictEqual(Array.from(copy.data.slice(12, 16)).slice(0, 3), SHADOW);
+    assert(copy.data[15] > 40 && copy.data[15] < 45, 'a half-transparent pixel stays half-transparent: ' + copy.data[15]);
+    assert.deepStrictEqual(Array.from(source.data), Array.from(published), 'the pixels as published are not modified (the caller paints a copy)');
+    // isBlank(): what a service answers where it has nothing.
+    assert.strictEqual(H.isBlank({ data: new Uint8ClampedArray(4 * 16) }), true, 'nothing opaque');
+    assert.strictEqual(H.isBlank({ data: new Uint8ClampedArray(4 * 16).fill(255) }), true, 'one single tone');
+    const twoTones = new Uint8ClampedArray(4 * 16).fill(255);
+    twoTones.set([0, 0, 0, 255], 40);
+    assert.strictEqual(H.isBlank({ data: twoTones }), false);
+
+    /* ── 4. the flat tone: what the tiles of a layer say about it ───────── */
+    const SIZE = 256;
+    /* A tile from a list of [share, lo, hi] bands: a tone uniform in each band. */
+    const tile = (bands) => {
+        const data = new Uint8ClampedArray(SIZE * SIZE * 4);
+        let seed = 12345;
+        const random = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+        const total = bands.reduce((s, b) => s + b[0], 0);
+        for (let i = 0; i < SIZE * SIZE; i++) {
+            let pick = random() * total,
+                tone = bands[bands.length - 1][1];
+            for (const [share, lo, hi] of bands) {
+                if (pick < share) {
+                    tone = lo + Math.floor(random() * (hi - lo + 1));
+                    break;
+                }
+                pick -= share;
+            }
+            data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = tone;
+            data[i * 4 + 3] = 255;
+        }
+        return { data, width: SIZE, height: SIZE };
+    };
+    const readLayer = (key, def, bands) => {
+        H._reset();
+        for (let i = 0; i < 4; i++) H.neutral(key, def, { z: def.maxzoom, x: 100 + i, y: 200 }, tile(bands));
+        return { tone: H.neutralOf(key), backdrop: H.backdropOf(key), version: H.neutralVersion(key) };
+    };
+    const def = H.layer('cs917');
+    const level = (v) => Math.round(v * 255);
+    // A standard hillshade over plains: flat ground at 180 is the tone that holds the layer.
+    let reading = readLayer('cs917', def, [[60, 177, 183], [20, 100, 140], [20, 215, 250]]);
+    assert(Math.abs(level(reading.tone) - 180) <= 4 && reading.backdrop.length === 0, 'plains: flat ground at 180, no backdrop: ' + JSON.stringify(reading));
+    // The same hillshade on a white backdrop: white is not data, the relief is read on its own.
+    reading = readLayer('cs917', def, [[50, 255, 255], [30, 177, 183], [10, 100, 140], [10, 215, 250]]);
+    assert.deepStrictEqual(reading.backdrop, [[253, 255]], 'a white backdrop is recognised');
+    assert(Math.abs(level(reading.tone) - 180) <= 4, 'and the relief still has its flat ground at 180: ' + JSON.stringify(reading));
+    assert.strictEqual(reading.version, 1, 'the reading moved once');
+    // On a black backdrop.
+    reading = readLayer('cs917', def, [[50, 0, 0], [30, 177, 183], [10, 100, 140], [10, 215, 250]]);
+    assert.deepStrictEqual(reading.backdrop, [[0, 2]], 'a black backdrop is recognised');
+    assert(Math.abs(level(reading.tone) - 180) <= 4);
+    // Mountains: two humps of slopes and little flat ground. No tone holds the layer: 180 stands.
+    reading = readLayer('cs917', def, [[45, 90, 140], [45, 200, 250], [10, 176, 184]]);
+    assert.deepStrictEqual(reading, { tone: 180 / 255, backdrop: [], version: 1 }, 'mountains keep the standard flat tone: ' + JSON.stringify(reading));
+    // Relief drawn dark on white (flat is white, the slopes are darker): its flat tone is its lightest end.
+    reading = readLayer('cs917', def, [[50, 255, 255], [45, 200, 252], [5, 60, 200]]);
+    assert.deepStrictEqual(reading.backdrop, [[253, 255]]);
+    assert.strictEqual(reading.tone, 0.97, 'dark on white: the flat tone is the lightest end: ' + JSON.stringify(reading));
+    const darkOnWhite = H.lut(p1, reading.tone, reading.backdrop);
+    assert.deepStrictEqual(at(darkOnWhite, 255), [0, 0, 0, 0], 'white stays transparent');
+    assert.strictEqual(at(darkOnWhite, 245)[3], 0, 'and so does the gentlest slope');
+    assert.deepStrictEqual(at(darkOnWhite, 128).slice(0, 3), SHADOW, 'a steep slope is shadow');
+    assert(at(darkOnWhite, 128)[3] > 50 && at(darkOnWhite, 128)[3] < 70);
+    // The reading is per layer; a tile that was read once is not read twice.
+    H._reset();
+    const dark = tile([[50, 255, 255], [45, 200, 252], [5, 60, 200]]);
+    for (let i = 0; i < 3; i++) H.neutral('cs917', def, { z: 17, x: 1 + i, y: 1 }, dark);
+    assert.strictEqual(H.neutralVersion('cs917'), 0, 'four tiles are needed before a layer is read');
+    assert.strictEqual(H.neutralOf('cs917'), 180 / 255);
+    H.neutral('cs917', def, { z: 17, x: 4, y: 1 }, dark);
+    assert.strictEqual(H.neutralVersion('cs917'), 1);
+    assert.strictEqual(H.neutralOf('cs917'), 0.97);
+    H.neutral('cs917', def, { z: 17, x: 4, y: 1 }, tile([[100, 100, 100]]));
+    assert.strictEqual(H.neutralVersion('cs917'), 1, 'a tile already read does not move the reading');
+    assert.strictEqual(H.neutral('cs917', def, { z: 8, x: 1, y: 1 }, tile([[100, 0, 0]])), 0.97, 'a tile of a level under 9 is not read');
+    H._reset();
+
+    /* ── 5. the tiles: fetched once, kept for the next paint ────────────── */
+    const asked = [];
+    let answer = null;
+    global.fetch = (url) => {
+        asked.push(url);
+        return Promise.resolve(answer(url));
+    };
+    const bitmapOf = (frame) => ({ frame, close() { this.closed = true; } });
+    global.createImageBitmap = (source) => (source && source.frame ? Promise.resolve(bitmapOf(source.frame)) : Promise.reject(Error('not an image')));
+    global.document = {
+        createElement: () => {
+            const ctx = {
+                imageSmoothingEnabled: true,
+                bitmap: null,
+                drawImage(bitmap) {
+                    ctx.bitmap = bitmap;
+                },
+                getImageData: () => ctx.bitmap.frame
+            };
+            return { width: 0, height: 0, getContext: () => ctx };
+        }
+    };
+    const ok = (frame) => ({ status: 200, ok: true, blob: async () => ({ frame }) });
+    const relief = tile([[60, 177, 183], [20, 100, 140], [20, 215, 250]]);
+    answer = () => ok(relief);
+    const coords = { z: 14, x: 9202, y: 5877 };
+    const first = await H.frame(def, coords, null);
+    assert.strictEqual(first, relief, 'the tile as published');
+    assert.deepStrictEqual(await H.frame(def, coords, null), relief);
+    assert.deepStrictEqual(asked, [H.tileUrl(def, 14, 9202, 5877)], 'asked for once, kept for the next paint');
+    // Nothing published there: an answer, not a failure.
+    answer = () => ({ status: 404, ok: false });
+    assert.strictEqual(await H.frame(def, { z: 14, x: 1, y: 1 }, null), null);
+    // One single tone (what a service answers where it has no data) is nothing either.
+    answer = () => ok({ data: new Uint8ClampedArray(SIZE * SIZE * 4).fill(255), width: SIZE, height: SIZE });
+    assert.strictEqual(await H.frame(def, { z: 14, x: 2, y: 1 }, null), null);
+    // A tile nobody waits for any more is not kept as "nothing".
+    answer = () => ok(relief);
+    const controller = new AbortController();
+    const cancelled = H.frame(def, { z: 14, x: 3, y: 1 }, controller.signal);
+    controller.abort();
+    assert.strictEqual(await cancelled, null);
+    assert.strictEqual(await H.frame(def, { z: 14, x: 3, y: 1 }, null), relief, 'and is asked for again when it is needed');
+    // A failing tile is not kept either.
+    answer = () => ({ status: 500, ok: false });
+    const failing = H.tileUrl(def, 14, 4, 1);
+    await assert.rejects(H.frame(def, { z: 14, x: 4, y: 1 }, null), /LiDAR tile 500 \(cs917\)/);
+    await assert.rejects(H.frame(def, { z: 14, x: 4, y: 1 }, null), /LiDAR tile 500/);
+    assert.strictEqual(asked.filter((url) => url === failing).length, 2, 'and is asked for again next time');
+    // A MIXED cache also answers with LERC: js/vendor/lerc-3.min.js reads it.
+    global.createImageBitmap = () => Promise.reject(Error('not an image'));
+    global.Lerc = {
+        decode: (buffer) => {
+            assert(buffer instanceof ArrayBuffer);
+            const pixels = new Float32Array(SIZE * SIZE);
+            for (let i = 0; i < pixels.length; i++) pixels[i] = i % 3 === 0 ? 40 : i % 3 === 1 ? 180 : 255;
+            const mask = new Uint8Array(SIZE * SIZE).fill(1);
+            mask[0] = 0;
+            return { width: SIZE, height: SIZE, pixels: [pixels], mask, noDataValues: [-9999] };
+        }
+    };
+    answer = () => ({ status: 200, ok: true, blob: async () => ({ arrayBuffer: async () => new ArrayBuffer(8) }) });
+    const lerc = await H.frame(def, { z: 14, x: 5, y: 1 }, null);
+    assert.strictEqual(lerc.data[3], 0, 'a masked cell is transparent');
+    assert.deepStrictEqual(Array.from(lerc.data.slice(4, 8)), [180, 180, 180, 255], 'the band is the grey level');
+    assert.deepStrictEqual(Array.from(lerc.data.slice(8, 12)), [255, 255, 255, 255]);
+    delete global.Lerc;
+    H._reset();
+
+    /* ── 6. the layers js/terrain-gl.js stacks over the hillshade ───────── */
+    new Function('window', 'location', read('js/terrain-tiles.js'))(global.window, global.location);
+    const GL = require('./js/terrain-gl.js');
+    const T = global.DLTerrainTiles;
+    assert(T.order.indexOf('lidar') > T.order.indexOf('shade') && T.order.indexOf('lidar') < T.order.indexOf('matcap'), 'the LiDAR slot is over the hillshade, under the light');
+    assert(GL.ORDER.indexOf('lidar') > GL.ORDER.indexOf('shade') && GL.ORDER.indexOf('lidar') < GL.ORDER.indexOf('matcap'));
+    const protocols = {};
+    assert.strictEqual(GL.registerProtocols({ addProtocol: (name, fn) => (protocols[name] = fn) }), true);
+    assert(typeof protocols['dl-lidar'] === 'function', 'the dl-lidar:// protocol is registered');
+    assert(gl.includes("if (mode === 'lidar') stack.lidar(settings.shade, keys, layer.options.opacity);"), "the row's layer is drawn by the stack");
+    assert(gl.includes("else if (slot === 'lidar') lidar(null);"), 'and cleared with the row');
+
+    const fakeMap = () => {
+        const layers = new Map(),
+            sources = new Map(),
+            calls = [];
+        return {
+            layers,
+            sources,
+            calls,
+            isStyleLoaded: () => true,
+            on() {},
+            getLayer: (id) => layers.get(id) || null,
+            getSource: (id) => sources.get(id) || null,
+            addSource(id, spec) {
+                calls.push(['addSource', id]);
+                sources.set(id, {
+                    id,
+                    ...spec,
+                    setTiles(tiles) {
+                        calls.push(['setTiles', id, tiles]);
+                        this.tiles = tiles;
+                    }
+                });
+            },
+            removeSource(id) {
+                calls.push(['removeSource', id]);
+                sources.delete(id);
+            },
+            addLayer(spec, before) {
+                calls.push(['addLayer', spec.id, before]);
+                layers.set(spec.id, { ...spec, before });
+            },
+            removeLayer(id) {
+                calls.push(['removeLayer', id]);
+                layers.delete(id);
+            },
+            getLayersOrder: () => [...layers.keys()],
+            moveLayer() {}
+        };
+    };
+    let synced = 0;
+    global.DetectLabMap3D = { syncLayers: () => synced++ };
+    const map = fakeMap();
+    const stack = GL.stackFor(map);
+    const assertSync = async (n) => {
+        await new Promise((resolve) => setTimeout(resolve, 120));
+        assert.strictEqual(synced, n, 'the 3D deck is told to re-stack');
+    };
+    const setTiles = () => map.calls.filter((call) => call[0] === 'setTiles');
+    assert.strictEqual(stack.lidar(shade, ['cs917', 'dj917'], 0.5), true);
+    assert.deepStrictEqual([...map.layers.keys()], ['dl-gl-lidar-cs917', 'dl-gl-lidar-dj917'], 'one raster layer per LiDAR layer, in the order they were ticked');
+    const source917 = map.getSource('dl-gl-lidar-cs917-src');
+    assert.deepStrictEqual(source917.tiles, ['dl-lidar://cs917/1/{z}/{x}/{y}']);
+    assert.deepStrictEqual(source917.bounds, H.BOUNDS.cs917, 'the extent the service publishes');
+    assert.strictEqual(source917.minzoom, 9);
+    assert.strictEqual(source917.maxzoom, 17);
+    assert.strictEqual(source917.tileSize, 256);
+    assert.deepStrictEqual(map.getLayer('dl-gl-lidar-cs917').paint, { 'raster-opacity': 1, 'raster-resampling': 'linear', 'raster-fade-duration': 0 });
+    assert.deepStrictEqual(stack.stats().lidar, ['cs917', 'dj917']);
+    assert.deepStrictEqual(stack.below(), ['dl-gl-lidar-cs917', 'dl-gl-lidar-dj917'], 'the deck stacks them under the live lighting layers');
+    await assertSync(1);
+
+    // A tile: the row's colours on the pixels the layer holds.
+    class FakeImageData {
+        constructor(data, width, height) {
+            this.data = new Uint8ClampedArray(data);
+            this.width = width;
+            this.height = height;
+        }
+    }
+    global.ImageData = FakeImageData;
+    const realFrame = H.frame;
+    const realVersion = H.neutralVersion;
+    const small = { data: new Uint8ClampedArray(published), width: 2, height: 2 };
+    // The layer has been read: plains, flat ground at 180, no backdrop.
+    for (let i = 0; i < 4; i++) H.neutral('cs917', def, { z: 17, x: 9000 + i, y: 5800 }, relief);
+    assert.deepStrictEqual(H.backdropOf('cs917'), []);
+    assert.strictEqual(H.neutralOf('cs917'), 180 / 255);
+    H.frame = async () => small;
+    global.createImageBitmap = async (data, opts) => ({ data: data.data, options: opts });
+    const painted1 = await protocols['dl-lidar']({ url: 'dl-lidar://cs917/1/14/9202/5877' }, null);
+    assert.deepStrictEqual(painted1.data.options, { premultiplyAlpha: 'premultiply', colorSpaceConversion: 'none' }, 'the raster shader reads premultiplied pixels');
+    const drawn = [16, 32, 48, 128, 240, 224, 208, 128, 240, 224, 208, 0, 16, 32, 48, 42];
+    assert.deepStrictEqual(Array.from(painted1.data.data), drawn, 'black, white, flat and a half-transparent dark pixel, in the row\'s colours');
+    assert.deepStrictEqual(Array.from(small.data), Array.from(published), 'the tile as published is kept for the next paint');
+    // The same tile under another light is the same picture: the light is in the tiles.
+    stack.lidar({ ...shade, azimuth: 10, altitude: 80 }, ['cs917', 'dj917'], 0.5);
+    assert.strictEqual(setTiles().length, 0, 'the light does not repaint the LiDAR layers');
+    // The colours, the exaggeration and the opacity do.
+    stack.lidar({ ...shade, shadow: '#ff0000' }, ['cs917', 'dj917'], 0.5);
+    assert.deepStrictEqual(setTiles().map((call) => [call[1], call[2]]), [
+        ['dl-gl-lidar-cs917-src', ['dl-lidar://cs917/2/{z}/{x}/{y}']],
+        ['dl-gl-lidar-dj917-src', ['dl-lidar://dj917/2/{z}/{x}/{y}']]
+    ]);
+    assert.deepStrictEqual(await protocols['dl-lidar']({ url: 'dl-lidar://cs917/1/14/9202/5877' }, null), { data: null }, 'a tile of the settings that have moved on is not drawn');
+    const painted2 = await protocols['dl-lidar']({ url: 'dl-lidar://cs917/2/14/9202/5877' }, null);
+    assert.deepStrictEqual(Array.from(painted2.data.data.slice(0, 4)), [255, 0, 0, 128], 'the new shadow colour is on the tile');
+    stack.lidar({ ...shade, exaggeration: 0.5 }, ['cs917', 'dj917'], 0.5);
+    assert.strictEqual(setTiles().length, 4, 'the exaggeration repaints');
+    stack.lidar(shade, ['cs917', 'dj917'], 0.25);
+    assert.strictEqual(setTiles().length, 6, "the row's opacity repaints");
+    // A tile that told the row what its flat tone is: the layer is asked for its tiles again.
+    const versions = [0, 1];
+    H.neutralVersion = () => (versions.length ? versions.shift() : 1);
+    // (the layer is at its fourth set of settings by now)
+    await protocols['dl-lidar']({ url: 'dl-lidar://cs917/4/14/9202/5877' }, null);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.strictEqual(setTiles().length, 7, 'the layer is restamped when the reading moved');
+    H.neutralVersion = realVersion;
+    // A layer that is unticked is taken off the map, and the deck is told.
+    stack.lidar(shade, ['cs917'], 0.25);
+    assert.deepStrictEqual([...map.layers.keys()], ['dl-gl-lidar-cs917']);
+    assert.strictEqual(map.getSource('dl-gl-lidar-dj917-src'), null, 'and its source with it');
+    await assertSync(2);
+    // Unknown layers, and the row switched off.
+    assert.deepStrictEqual(await protocols['dl-lidar']({ url: 'dl-lidar://dj917/2/14/9202/5877' }, null), { data: null });
+    assert.deepStrictEqual(await protocols['dl-lidar']({ url: 'dl-lidar://bh/1/14/9202/5877' }, null), { data: null });
+    await assert.rejects(protocols['dl-lidar']({ url: 'nonsense' }, null), /malformed/);
+    stack.clear('lidar');
+    assert.deepStrictEqual([...map.layers.keys()], []);
+    assert.deepStrictEqual([...map.sources.keys()], []);
+    assert.deepStrictEqual(stack.below(), []);
+    await assertSync(3);
+    assert.strictEqual(stack.lidar(shade, ['bh', 'ar', 'ab', 'hd'], 1), true, 'the four counties are not layers of this row');
+    assert.deepStrictEqual([...map.layers.keys()], []);
+
+    /* ── 7. the row: its fold, and where the layers come from ───────────── */
+    assert(options.includes("fold('LiDAR Romania|LiDAR România', false)"), 'the Hillshade settings have a LiDAR Romania fold');
+    assert(
+        options.includes("for (const key of lidar.KEYS) check(key, lidar.NAMES[key], false, '', { data: settings.shade.lidar });"),
+        'with a switch per layer, bound to settings.shade.lidar'
+    );
+    assert(options.includes('so the light (direction and altitude) is already in them and does not change them'), 'and says that the light is in the tiles');
+    assert(modes.includes('const picked = options.settings.shade.lidar || {};'), 'the row reads the layers it includes from its own settings');
+    assert(modes.includes("gl.layer(map, 'lidar', snapshot, picked, row.name)"), 'and draws them with MapLibre when it is there');
+    assert(modes.includes('H.leafletLayer(map, snapshot, picked, row.name)'), 'or as Leaflet overlays without it');
+    assert(!/localStorage[^\n]*lidar/i.test(modes) && !/localStorage[^\n]*lidar/i.test(options), 'a tick is a decision for this visit: nothing is remembered');
+
+    /* ── 8. without MapLibre: the same tiles as a Leaflet overlay ───────── */
+    const grids = [];
+    const put = [];
+    const ctx2d = {
+        bitmap: null,
+        clearRect() {},
+        drawImage(bitmap) {
+            ctx2d.bitmap = bitmap;
+        },
+        getImageData: () => ctx2d.bitmap.frame,
+        putImageData: (image) => put.push(Array.from(image.data.slice(0, 8)))
+    };
+    global.document = { createElement: () => ({ width: 0, height: 0, getContext: () => ctx2d }) };
+    global.createImageBitmap = (source) => Promise.resolve({ frame: source.frame, close() {} });
+    let fetched = 0;
+    global.fetch = () => {
+        fetched += 1;
+        return Promise.resolve({ status: 200, ok: true, blob: async () => ({ frame: small }) });
+    };
+    global.L = {
+        layerGroup() {
+            const list = [];
+            return {
+                addLayer(layer) {
+                    list.push(layer);
+                    return this;
+                },
+                clearLayers() {
+                    list.length = 0;
+                },
+                eachLayer(fn) {
+                    list.forEach(fn);
+                },
+                addTo() {
+                    return this;
+                }
+            };
+        },
+        gridLayer(options) {
+            const grid = {
+                options,
+                createTile: null,
+                on() {
+                    return grid;
+                }
+            };
+            grids.push(grid);
+            return grid;
+        }
+    };
+    const panes = {};
+    const lmap = { getPane: (name) => panes[name] || null, createPane: (name) => (panes[name] = { style: {} }) };
+    const overlay = H.leafletLayer(lmap, { shade }, ['cs917'], 'Hillshade');
+    assert.strictEqual(panes['dl-viz-lidar'].style.zIndex, '400', 'the overlay sits where the terrain panes are');
+    assert.strictEqual(grids.length, 1);
+    assert.strictEqual(grids[0].options.maxNativeZoom, 17);
+    assert.strictEqual(grids[0].options.minZoom, 9);
+    assert.strictEqual(grids[0].options.attribution, '© LIDAR CS - LAKI III');
+    overlay.setOpacity(0.5); // the row sets its opacity on the layer it created
+    let finished = null;
+    const canvas = grids[0].createTile({ z: 14, x: 9202, y: 5877 }, (error, tile) => (finished = [error, tile]));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.strictEqual(finished[0], null);
+    assert.strictEqual(finished[1], canvas);
+    assert.deepStrictEqual(put, [drawn.slice(0, 8)], "the tile is painted once, in the row's colours");
+    assert.deepStrictEqual(overlay.relight(), { changed: false, tiles: 0 }, 'the light is in the tiles');
+    overlay.setOpacity(0.25);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.strictEqual(put.length, 2, 'the opacity repaints the tile it already has');
+    assert.deepStrictEqual(put[1].slice(0, 3), SHADOW);
+    assert(put[1][3] > 60 && put[1][3] < 68);
+    assert.strictEqual(fetched, 1, 'and the tile is not asked for again');
+    overlay.remove();
+
+    console.log('PASS: the Romanian LiDAR layers in the Hillshade row (layers, paint, flat tone, tiles, stack, row, Leaflet fallback)');
+}
+
+main().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+});

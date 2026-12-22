@@ -217,7 +217,32 @@
     const demUrl = (sourceId) => 'dl-dem://' + encodeURIComponent(sourceId) + '/{z}/{x}/{y}';
     const tileUrl = (id, rev) => 'dl-tile://' + id + '/' + rev + '/{z}/{x}/{y}';
 
-    // ── protocols: the DEM, and the tiles the kernels draw ──────────────────
+    /* ── the Romanian LiDAR layers of the Hillshade row ─────────────────────
+     * Their tiles are hillshades the providers rendered, so the row's light
+     * is already in them: what the row's settings do to a tile is painted
+     * here, on its pixels (js/lidar-hillshade.js). */
+    const lidarTiles = new Map(); // layer key → { def, params, rev, stamp, restamp }
+    const lidarUrl = (key, rev) => 'dl-lidar://' + key + '/' + rev + '/{z}/{x}/{y}';
+    async function lidarBitmap(record, coords, abortController) {
+        const H = root.DLLidarHillshade;
+        const frame = await H.frame(record.def, coords, abortController && abortController.signal);
+        if (!frame) return null;
+        const version = H.neutralVersion(record.def.key);
+        const tone = H.neutral(record.def.key, record.def, coords, frame);
+        const out = new ImageData(new Uint8ClampedArray(frame.data), frame.width, frame.height);
+        H.paint(out, record.params, tone, H.backdropOf(record.def.key));
+        // The tiles told the row what their flat tone is: once this tile is
+        // loaded, the layer is asked for its tiles again and painted with it.
+        if (H.neutralVersion(record.def.key) !== version && record.restamp) setTimeout(record.restamp, 0);
+        // The raster shader un-premultiplies what it reads: the bitmap is premultiplied.
+        try {
+            return await createImageBitmap(out, { premultiplyAlpha: 'premultiply', colorSpaceConversion: 'none' });
+        } catch {
+            return createImageBitmap(out);
+        }
+    }
+
+    // ── protocols: the DEM, the tiles the kernels draw, the LiDAR tiles ─────
     const tiles = new Map(); // layer id → { spec, rev, stamp }
     let protocols = false;
     function registerProtocols(maplibre) {
@@ -243,6 +268,15 @@
             if (abortController && abortController.signal && abortController.signal.aborted) return { data: null };
             return { data: await T.tileBitmap(record.spec, { x: Number(m[4]), y: Number(m[5]), z: Number(m[3]) }) };
         });
+        maplibre.addProtocol('dl-lidar', async ({ url }, abortController) => {
+            const m = /^dl-lidar:\/\/([^/]+)\/(\d+)\/(\d+)\/(\d+)\/(\d+)$/.exec(String(url || ''));
+            if (!m) throw Error('malformed dl-lidar:// URL');
+            const record = lidarTiles.get(m[1]);
+            // The layer is gone, or this tile belongs to settings that have moved on.
+            if (!record || Number(m[2]) !== record.rev) return { data: null };
+            if (abortController && abortController.signal && abortController.signal.aborted) return { data: null };
+            return { data: await lidarBitmap(record, { x: Number(m[4]), y: Number(m[5]), z: Number(m[3]) }, abortController) };
+        });
         return true;
     }
 
@@ -252,6 +286,7 @@
         const o = opts || {};
         const prefix = o.prefix || 'dl-gl-';
         const slots = Object.create(null); // slot → { id, kind, shape?, live? }
+        const lidarLayers = new Map(); // LiDAR key → { id, sourceId }
         const listeners = [];
         let demKey = null;
         let live = null,
@@ -272,10 +307,16 @@
                 check();
             });
         }
+        /** The layers a slot holds, bottom → top: one, or the LiDAR layers. */
+        function slotIds(slot) {
+            if (slot === 'lidar') return [...lidarLayers.values()].map((entry) => entry.id).filter((id) => map.getLayer(id));
+            const entry = slots[slot];
+            return entry && map.getLayer(entry.id) ? [entry.id] : [];
+        }
         function beforeIdOf(slot) {
             for (let i = ORDER.indexOf(slot) + 1; i < ORDER.length; i++) {
-                const entry = slots[ORDER[i]];
-                if (entry && map.getLayer(entry.id)) return entry.id;
+                const first = slotIds(ORDER[i])[0];
+                if (first) return first;
             }
             return undefined;
         }
@@ -293,7 +334,7 @@
          *  the stacking (it owns every layer), so nothing moves here. */
         function reorder() {
             if (o.external) return;
-            const ids = ORDER.map((slot) => slots[slot] && map.getLayer(slots[slot].id) && slots[slot].id).filter(Boolean);
+            const ids = ORDER.flatMap(slotIds);
             if (!ids.length) return;
             const current = typeof map.getLayersOrder === 'function' ? map.getLayersOrder() : null;
             if (current && current.filter((id) => ids.includes(id)).join() === ids.join()) return;
@@ -397,6 +438,88 @@
             changed();
             return true;
         }
+        /** One raster layer per selected Romanian LiDAR layer, in the slot
+         *  above the hillshade: its own tiles, painted with the row's colours,
+         *  exaggeration and opacity (js/lidar-hillshade.js). A layer whose
+         *  settings did not move keeps its tiles; one whose settings moved is
+         *  asked for them again and painted from the pixels already held. */
+        function removeLidar(key) {
+            const entry = lidarLayers.get(key);
+            if (!entry) return;
+            lidarLayers.delete(key);
+            if (map.getLayer(entry.id)) map.removeLayer(entry.id);
+            if (map.getSource(entry.sourceId)) map.removeSource(entry.sourceId);
+            lidarTiles.delete(key);
+            const top = [...lidarLayers.values()].pop();
+            if (top) slots.lidar = { id: top.id, kind: 'lidar' };
+            else delete slots.lidar;
+        }
+        function lidar(shade, keys, opacity) {
+            const H = root.DLLidarHillshade;
+            const wanted = H ? (keys || []).filter((key) => H.layer(key)) : [];
+            let removed = false;
+            for (const key of [...lidarLayers.keys()])
+                if (!wanted.includes(key)) {
+                    removeLidar(key);
+                    removed = true;
+                }
+            if (removed) {
+                reorder();
+                changed();
+            }
+            for (const key of wanted) {
+                const def = H.layer(key);
+                const params = H.params(shade, opacity);
+                // The layer's own reading (flat tone, backdrop) is not part of
+                // it: a tile that moves the reading asks for a restamp itself.
+                const stamp = JSON.stringify(params);
+                const entry = lidarLayers.get(key);
+                const record = lidarTiles.get(key);
+                if (entry && record && map.getLayer(entry.id) && map.getSource(entry.sourceId)) {
+                    record.params = params;
+                    if (record.stamp !== stamp) {
+                        record.stamp = stamp;
+                        record.rev += 1;
+                        map.getSource(entry.sourceId).setTiles([lidarUrl(key, record.rev)]);
+                    }
+                    continue;
+                }
+                removeLidar(key);
+                const id = idOf('lidar') + '-' + key,
+                    sourceId = id + '-src';
+                const fresh = { def, params, rev: 1, stamp, restamp: null };
+                lidarTiles.set(key, fresh);
+                fresh.restamp = () => {
+                    const source = map.getSource(sourceId);
+                    if (source && lidarTiles.get(key) === fresh) source.setTiles([lidarUrl(key, fresh.rev)]);
+                };
+                const source = {
+                    type: 'raster',
+                    tiles: [lidarUrl(key, 1)],
+                    tileSize: 256,
+                    minzoom: def.minzoom,
+                    maxzoom: def.maxzoom,
+                    attribution: def.attribution
+                };
+                if (def.bounds) source.bounds = def.bounds;
+                map.addSource(sourceId, source);
+                map.addLayer(
+                    {
+                        id,
+                        type: 'raster',
+                        source: sourceId,
+                        /* As the viewer's raster layers: no cross-fade, linear resampling. */
+                        paint: { 'raster-opacity': 1, 'raster-resampling': 'linear', 'raster-fade-duration': 0 }
+                    },
+                    beforeIdOf('lidar')
+                );
+                lidarLayers.set(key, { id, sourceId });
+                slots.lidar = { id, kind: 'lidar' };
+                reorder();
+                changed();
+            }
+            return true;
+        }
         /** Matcap / Phong / terrain shadows as live GL layers. On the 3D map
          *  the viewer module owns them (externalLighting). */
         function lighting(snapshot, sourceId) {
@@ -448,12 +571,10 @@
             if (slot === 'shade') native(slot, 'hillshade', null);
             else if (slot === 'hypsometry') native(slot, 'color-relief', null);
             else if (slot === 'lighting') lighting(null);
+            else if (slot === 'lidar') lidar(null);
             else raster(slot, null);
         };
-        const ids = (from, to) =>
-            ORDER.slice(ORDER.indexOf(from), to == null ? undefined : ORDER.indexOf(to))
-                .map((slot) => slots[slot] && map.getLayer(slots[slot].id) && slots[slot].id)
-                .filter(Boolean);
+        const ids = (from, to) => ORDER.slice(ORDER.indexOf(from), to == null ? undefined : ORDER.indexOf(to)).flatMap(slotIds);
         if (typeof map.on === 'function')
             map.on('error', (event) => {
                 const error = (event && event.error) || event;
@@ -466,6 +587,7 @@
             hillshade: (paint) => native('shade', 'hillshade', paint),
             colorRelief: (paint) => native('hypsometry', 'color-relief', paint),
             raster,
+            lidar,
             lighting,
             clear,
             /* For the 3D deck: what sits below the live lighting layers
@@ -473,7 +595,7 @@
             below: () => ids('local', 'matcap'),
             above: () => ids('materials'),
             onError: (fn) => listeners.push(fn),
-            stats: () => ({ dem: demKey, slots: Object.keys(slots), live: live ? live.stats() : null })
+            stats: () => ({ dem: demKey, slots: Object.keys(slots), lidar: [...lidarLayers.keys()], live: live ? live.stats() : null })
         };
     }
     function stackFor(map) {
@@ -689,6 +811,7 @@
          * Leaflet overlays that drew it before: they read every kind of
          * source. */
         if (mode === 'lighting' && !canLight(settings, lmap)) return null;
+        if (mode === 'lidar' && !root.DLLidarHillshade) return null;
         const keys = Array.isArray(active) ? active.slice() : [];
         const listeners = {};
         let attached = false,
@@ -739,6 +862,7 @@
                         stack.setDem(settings.shade.source);
                         stack.colorRelief(colorReliefPaint(settings.elevation, layer.options.opacity));
                     } else if (mode === 'lighting') stack.lighting(snapshot(), settings.shade.source);
+                    else if (mode === 'lidar') stack.lidar(settings.shade, keys, layer.options.opacity);
                     else stack.raster(mode, T.overlaySpec(mode, settings, keys.slice(), files, pass), layer.options.opacity);
                 })
                 .catch((error) => layer.fire('tileerror', { error }));
@@ -795,7 +919,7 @@
     }
 
     const api = {
-        VERSION: '2026-12-20-terrain-gl-v2',
+        VERSION: '2026-12-22-terrain-gl-v3',
         ORDER,
         hillshadePaint,
         colorReliefPaint,

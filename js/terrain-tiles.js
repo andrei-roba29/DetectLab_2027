@@ -25,6 +25,9 @@
         'openness',
         'dominance',
         'shade',
+        // The Romanian LiDAR layers of the Hillshade row (js/lidar-hillshade.js),
+        // drawn over the row's own hillshade.
+        'lidar',
         'matcap',
         'lighting',
         'highlights',

@@ -242,7 +242,11 @@ function workerRace() {
     for (const file of ['js/map-app.js', 'js/visualization-modes.js', 'js/terrain-sources-ui.js', 'js/other-maps.js',
         'js/offline-maps.js', 'js/danish-layers.js', 'js/danish-layers.config.js', 'js/finland-layers.js',
         'js/asig-albania-layers.js', 'js/apm-next/apm-ui.js']) {
-        const tag = file + '?v=20261221-layers-off';
+        // map-app.js and visualization-modes.js were re-tagged by v484 (the
+        // Romanian LiDAR layers in the Hillshade row); the file is the same.
+        const tag = file + ((file === 'js/map-app.js' || file === 'js/visualization-modes.js')
+            ? '?v=20261222-lidar-hillshade'
+            : '?v=20261221-layers-off');
         ok(tag + ' is tagged in index.html and precached',
             html.includes('src="' + tag + '"') && sw.includes("'" + tag + "'"));
     }

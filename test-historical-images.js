@@ -99,8 +99,8 @@ const ASSETS = [
     'css/historical-imagery.css?v=20261221-historical-images',
     'css/styles.css?v=20261221-historical-images',
     'css/terrain-sheet.css?v=9',
-    'js/visualization-modes.js?v=20261221-layers-off',
-    'js/map-app.js?v=20261221-layers-off',
+    'js/visualization-modes.js?v=20261222-lidar-hillshade',
+    'js/map-app.js?v=20261222-lidar-hillshade',
     'js/vertical-opacity-control.js?v=20261221-historical-images'
 ];
 ASSETS.forEach((asset) => ok(html.includes(asset) && sw.includes("'" + asset + "'"),
