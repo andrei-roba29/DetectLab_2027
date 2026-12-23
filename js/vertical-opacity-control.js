@@ -886,6 +886,13 @@
             return;
         }
         var toggleId = LAYER_TOGGLE_MAP[sliderId];
+        /* The historical-world PMTiles catalogue (js/historical-world-maps.js)
+         * renders 171 switches at runtime; their slider/toggle pairs follow
+         * one naming pattern, so the mirror resolves them without a static
+         * 171-entry table here. */
+        if (!toggleId && sliderId.indexOf('histWorldOpacity_') === 0) {
+            toggleId = sliderId.replace('histWorldOpacity_', 'histWorldToggle_');
+        }
         if (!toggleId) return; // Satellite: strat de bază, permanent aprins
         var toggle = null;
         try { toggle = document.getElementById(toggleId); } catch (e) { toggle = null; }

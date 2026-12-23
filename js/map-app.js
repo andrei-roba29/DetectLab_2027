@@ -13295,6 +13295,31 @@
                 }
             };
 
+            // The historical-world PMTiles catalogue (premium.hist-* in the
+            // registry, HIST_WORLD_MAPS.md) has no hand-written entry above:
+            // register each archive here so its red coverage rectangle follows
+            // the same rule — shown only while the sheet is on and the view is
+            // coarser than the archive's own first zoom (the pmtilesId branch
+            // of updatePremiumMapCoverageVisibility reads the header, so no
+            // fixed zoom window is declared).
+            try {
+                var _dlRegistry = window.DetectLabLayers;
+                if (_dlRegistry && typeof _dlRegistry.list === 'function') {
+                    _dlRegistry.list().forEach(function (def) {
+                        if (!def || def.kind !== 'pmtiles' || !def.bounds ||
+                            String(def.id).indexOf('premium.hist-') !== 0) return;
+                        var key = 'histworld_' + String(def.slug || def.id).replace(/[^A-Za-z0-9]+/g, '_');
+                        if (premiumMapCoverageBounds[key]) return;
+                        premiumMapCoverageBounds[key] = {
+                            bounds: def.bounds,
+                            label: (def.title && (def.title.en || def.title.ro)) || def.id,
+                            layerVar: def.ui && def.ui.var2d,
+                            pmtilesId: def.id
+                        };
+                    });
+                }
+            } catch (e) { /* no coverage rectangles for the catalogue */ }
+
             // Create coverage polygons for each premium map
             var premiumMapCoveragePolygons = {};
             Object.keys(premiumMapCoverageBounds).forEach(function(mapKey) {
@@ -14111,6 +14136,19 @@
                     }
                     if (euCount) groupVisible.histPremium = true;
 
+                    // The historical-world PMTiles catalogue is rendered at
+                    // runtime (js/historical-world-maps.js), so use each
+                    // archive's own extent, lent this pass's row marking.
+                    var histWorldCatalog = window.DetectLabHistWorldMaps;
+                    if (histWorldCatalog && typeof histWorldCatalog.viewportPass === 'function') {
+                        var histWorldCount = histWorldCatalog.viewportPass(mapBounds, {
+                            toBounds: toBounds,
+                            isIntersecting: isIntersecting,
+                            setAvailable: setViewportAvailability
+                        });
+                        if (histWorldCount) groupVisible.histPremium = true;
+                    }
+
                     // Parent rows disappear when no child layer is available in
                     // this viewport. The arrows remain ordinary controls, never
                     // availability indicators.
@@ -14389,6 +14427,14 @@
                         euCatalog.filterForCountry(iso, countryExtent);
                     }
 
+                    // The historical-world PMTiles catalogue rows are rendered
+                    // at runtime (js/historical-world-maps.js) and filtered by
+                    // their own curated country lists there.
+                    var histWorldMaps = window.DetectLabHistWorldMaps;
+                    if (histWorldMaps && typeof histWorldMaps.filterForCountry === 'function') {
+                        try { histWorldMaps.filterForCountry(iso, countryExtent); } catch (e) {}
+                    }
+
                     // A group row disappears too when none of its sublayers
                     // covers the selected country. The European (international)
                     // LiDAR rows carry no group key but live inside the LiDAR
@@ -14414,6 +14460,10 @@
                             typeof window.DetectLabEuMaps.hasAvailableMaps === 'function') {
                             anyAvailable = window.DetectLabEuMaps.hasAvailableMaps();
                         }
+                        if (!anyAvailable && gKey === 'histPremium' && window.DetectLabHistWorldMaps &&
+                            typeof window.DetectLabHistWorldMaps.hasAvailableMaps === 'function') {
+                            anyAvailable = window.DetectLabHistWorldMaps.hasAvailableMaps();
+                        }
                         groupRow.classList.toggle('country-layer-unavailable', !anyAvailable);
                         var viewportUnavailable = groupRow.classList.contains('viewport-layer-unavailable');
                         groupRow.setAttribute('aria-hidden', anyAvailable && !viewportUnavailable ? 'false' : 'true');
@@ -14436,6 +14486,9 @@
                 window.unfilterLayersForCountry = function () {
                     if (window.DetectLabEuMaps && typeof window.DetectLabEuMaps.filterForCountry === 'function') {
                         window.DetectLabEuMaps.filterForCountry(null, null);
+                    }
+                    if (window.DetectLabHistWorldMaps && typeof window.DetectLabHistWorldMaps.filterForCountry === 'function') {
+                        window.DetectLabHistWorldMaps.filterForCountry(null, null);
                     }
                     if (window.DetectLabDanishLayers &&
                         typeof window.DetectLabDanishLayers.filterForCountry === 'function') {
@@ -15706,6 +15759,9 @@
                     });
                     if (window.DetectLabEuMaps && typeof window.DetectLabEuMaps.toggleHistEuLayer === 'function') {
                         window.DetectLabEuMaps.toggleHistEuLayer(false);
+                    }
+                    if (window.DetectLabHistWorldMaps && typeof window.DetectLabHistWorldMaps.toggleAll === 'function') {
+                        window.DetectLabHistWorldMaps.toggleAll(false);
                     }
                 }
 

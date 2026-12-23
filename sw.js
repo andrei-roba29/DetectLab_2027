@@ -1237,7 +1237,14 @@
 //   js/lidar-source.js, js/terrain-gl.js, js/terrain-options.js,
 //   js/visualization-modes.js, js/map3d-live-lighting.js and
 //   js/map3d-terrain.js changed. Installed PWAs must refetch them.
-const CACHE_NAME = 'detectlab-v487-lidar-relight';
+// v488: the historical-world catalogue — 171 PMTiles historical archives as
+// premium sublayers of „Hărți istorice”, each offered for every country its
+// real extent intersects (js/historical-world-maps.js renders the grouped,
+// searchable rows; js/layer-registry.js defines them; no attribution is
+// carried). js/layer-registry.js, js/map-app.js, js/historical-pmtiles.js,
+// js/layer-panel-rows.js, js/vertical-opacity-control.js, js/subscriptions.js
+// and css/styles.css changed. Installed PWAs must refetch them.
+const CACHE_NAME = 'detectlab-v488-hist-world-maps';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1319,7 +1326,9 @@ const PROTECTED_SITES_CACHE_KEY = 'protected-sites';
 // ── Static assets to pre-cache on install ──
 const PRECACHE_URLS = [
   // v486: „Austro-Ungaria sec XIX” (PMTiles) — see the CACHE_NAME note.
-  'js/historical-pmtiles.js?v=20261222-austro-hungary-19',
+  'js/historical-pmtiles.js?v=20261223-hist-world-maps',
+  // v488: the historical-world catalogue's panel rows (see the CACHE_NAME note).
+  'js/historical-world-maps.js?v=20261223-hist-world-maps',
   // v487: the LiDAR relief lit live, the live lighting layers' lifecycle (see the CACHE_NAME note).
   'js/lidar-source.js?v=20261223-lidar-relight',
   'js/terrain-gl.js?v=5',
@@ -1327,12 +1336,12 @@ const PRECACHE_URLS = [
   'js/visualization-modes.js?v=20261223-lidar-relight',
   'js/map3d-live-lighting.js?v=5',
   'js/map3d-terrain.js?v=20261223-lidar-relight',
-  'js/layer-registry.js?v=20261222-austro-hungary-19',
+  'js/layer-registry.js?v=20261223-hist-world-maps',
   'js/translations.js?v=20261222-austro-hungary-19',
-  'js/map-app.js?v=20261222-austro-hungary-19',
-  'js/layer-panel-rows.js?v=20261222-austro-hungary-19',
-  'js/vertical-opacity-control.js?v=20261222-austro-hungary-19',
-  'js/subscriptions.js?v=20261222-austro-hungary-19',
+  'js/map-app.js?v=20261223-hist-world-maps',
+  'js/layer-panel-rows.js?v=20261223-hist-world-maps',
+  'js/vertical-opacity-control.js?v=20261223-hist-world-maps',
+  'js/subscriptions.js?v=20261223-hist-world-maps',
   'js/terrain-export.js?v=4',
   // v485: the LiDAR layers in the elevation select (see the CACHE_NAME note).
   'js/visualization-modes.js?v=20261222-lidar-source',
@@ -1362,7 +1371,7 @@ const PRECACHE_URLS = [
   'js/historical-imagery.js?v=20261221-historical-images',
   'js/historical-imagery-ui.js?v=20261221-historical-images',
   'css/historical-imagery.css?v=20261221-historical-images',
-  'css/styles.css?v=20261221-historical-images',
+  'css/styles.css?v=20261223-hist-world-maps',
   'css/terrain-sheet.css?v=9',
   'js/visualization-modes.js?v=16',
   'js/map-app.js?v=20261221-historical-images',

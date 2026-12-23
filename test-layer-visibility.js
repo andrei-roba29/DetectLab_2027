@@ -183,7 +183,7 @@ function assertGroupsUnoutlined(h) {
 }
 
 function premiumRows(h) {
-    return h.document.elements.filter(el => el.parentElement?.id === 'histPremiumSubLayers' && el.id !== 'histEuMapsSection' && !el.classList.contains(ROW_CLASS))
+    return h.document.elements.filter(el => el.parentElement?.id === 'histPremiumSubLayers' && el.id !== 'histEuMapsSection' && el.id !== 'histWorldMapsSection' && !el.classList.contains(ROW_CLASS))
         .map(el => el.id).sort();
 }
 

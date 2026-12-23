@@ -444,7 +444,7 @@ console.log('  ✓ previews load only for visible rows, once, and fail soft');
 }
 
 /* ── 6. Wiring: cache-busting, precache, shell version ─────────────────── */
-const TAG = '20261222-austro-hungary-19';
+const TAG = '20261223-hist-world-maps';
 /* css/styles.css is re-tagged by every release that touches it, so pin the
  * live tag instead of a copy: the copy went stale twice while this suite was
  * red for an unrelated reason, and a stale copy says nothing about the page. */

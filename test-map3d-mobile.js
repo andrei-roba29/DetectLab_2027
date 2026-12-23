@@ -290,7 +290,7 @@ assert(shellVersion >= 196,
  * Mapterhorn DEM becoming the default, and the viewer by the MapLibre 6.22
  * upgrade with the live lighting layers. */
 const TAGS = {
-    'js/layer-registry.js': '20261222-austro-hungary-19',
+    'js/layer-registry.js': '20261223-hist-world-maps',
     'js/map3d-terrain.js': '20261223-lidar-relight',
     'css/map3d-terrain.css': '20261220-lidar-globe',
     // Re-tagged whenever the catalogue changes: take the live one.
