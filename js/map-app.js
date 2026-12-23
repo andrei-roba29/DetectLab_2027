@@ -9420,7 +9420,8 @@
                 var JOSEPHINE_TILE_SIZE = 256;
 
                 var _jCloudflareLayer = L.tileLayer(JOSEPHINE_CLOUDFLARE_TILE_URL, {
-                    minZoom: 8,
+                    minZoom: 0,
+                    minNativeZoom: 8,
                     maxZoom: 20,
                     maxNativeZoom: 15,
                     tileSize: JOSEPHINE_TILE_SIZE,
@@ -9429,7 +9430,7 @@
                 });
 
                 var _jSupabaseLayer = L.tileLayer(JOSEPHINE_SUPABASE_TILE_URL, {
-                    minZoom: 8,
+                    minZoom: 0,
                     maxZoom: 20,
                     minNativeZoom: JOSEPHINE_SUPABASE_MIN_NATIVE_Z,
                     maxNativeZoom: JOSEPHINE_SUPABASE_MAX_NATIVE_Z,
@@ -11751,8 +11752,10 @@
                         pane: 'pane_apm20',
                         attribution: '© DetectLab APM 2.0',
                         tms: false,
-                        minZoom: 4,
-                        maxZoom: 15,
+                        minZoom: 0,
+                        minNativeZoom: 4,
+                        maxZoom: 20,
+                        maxNativeZoom: 15,
                         bounds: _apm20Bounds
                     });
                 }
@@ -13369,8 +13372,15 @@
                         tilesBeginZoom = pmtilesHeader ? pmtilesHeader.minzoom : 0;
                         tilesEndZoom = undefined;
                     }
-                    var outsideRange = currentZoom < tilesBeginZoom ||
-                        (tilesEndZoom !== undefined && currentZoom > tilesEndZoom);
+                    /* The historical maps now extend over every zoom: their
+                     * Leaflet layers clamp to the native range (minNativeZoom
+                     * / maxNativeZoom — js/layer-registry.js tile2dOptions,
+                     * the PMTiles header in js/historical-pmtiles.js), so
+                     * their tiles are visible, scaled, at any view zoom and
+                     * there is no out-of-range zoom left for this rectangle
+                     * to mark. It never shows; the polygons stay built only
+                     * because other code still reads them. */
+                    var outsideRange = false;
                     var shouldShow = outsideRange && !!sourceLayer && map.hasLayer(sourceLayer);
                     if (shouldShow) {
                         if (!map.hasLayer(polygon)) {

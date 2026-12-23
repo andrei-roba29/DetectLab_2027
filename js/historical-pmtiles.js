@@ -377,7 +377,12 @@
         var L = root.L;
         var box = headerBox(h);
         var changed = false;
-        if (layer.options.minZoom !== h.minZoom) { layer.options.minZoom = h.minZoom; changed = true; }
+        /* The layer shows at every zoom: below the archive's first level
+         * Leaflet scales that level down (minNativeZoom), above its last
+         * it scales up (maxNativeZoom) — the archive's own window is the
+         * native range, not the layer's visibility range. */
+        if (layer.options.minZoom !== 0) { layer.options.minZoom = 0; changed = true; }
+        if (layer.options.minNativeZoom !== h.minZoom) { layer.options.minNativeZoom = h.minZoom; changed = true; }
         if (layer.options.maxNativeZoom !== h.maxZoom) { layer.options.maxNativeZoom = h.maxZoom; changed = true; }
         if (L && typeof L.latLngBounds === 'function' && box) {
             var next = L.latLngBounds([[box[1], box[0]], [box[3], box[2]]]);
@@ -486,7 +491,8 @@
         var options = {
             pane: name,
             tileSize: def.tileSize || TILE_SIZE,
-            minZoom: def.minZoom == null ? 0 : def.minZoom,
+            minZoom: 0,
+            minNativeZoom: def.minNativeZoom == null ? (def.minZoom == null ? 0 : def.minZoom) : def.minNativeZoom,
             maxZoom: def.maxZoom == null ? 20 : def.maxZoom,
             maxNativeZoom: def.maxNativeZoom == null ? 14 : def.maxNativeZoom,
             keepBuffer: 2,

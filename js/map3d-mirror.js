@@ -1553,7 +1553,8 @@
                 render: (layer.getTileUrl || layer._url) ? 'url' : 'canvas',
                 blend: blendOf(layer),
                 tileSize: size,
-                minzoom: layer.options && layer.options.minZoom != null ? Number(layer.options.minZoom) : 0,
+                minzoom: layer.options && (layer.options.minNativeZoom ?? layer.options.minZoom) != null
+                    ? Number(layer.options.minNativeZoom ?? layer.options.minZoom) : 0,
                 maxzoom: layer.options && (layer.options.maxNativeZoom || layer.options.maxZoom) != null
                     ? Number(layer.options.maxNativeZoom || layer.options.maxZoom) : 22,
                 bounds: bounds,

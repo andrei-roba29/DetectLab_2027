@@ -5413,7 +5413,7 @@
          depend on. -->
     <script src="js/finland-tm35.js?v=20261019-finland-filter"></script>
     <script src="js/finland-layers.config.js?v=20261213-ro-country-titles"></script>
-    <script src="js/layer-registry.js?v=20261223-hist-world-maps"></script>
+    <script src="js/layer-registry.js?v=20261223-hist-zoom-clamp"></script>
     <!-- Historical images (js/historical-imagery.js): the engine behind the
          "Historical images" switch of the Raster Basemap row and the year bar
          under the map. Its catalog is generated from Iconem's terrain-viewer
@@ -5434,7 +5434,7 @@
          its dates. Must load before map-app.js. -->
     <script src="js/basemap-ge-historical.js?v=20261219-default-basemaps"></script>
     <script src="js/basemap-sources.js?v=20261219-default-basemaps"></script>
-    <script src="js/map-app.js?v=20261223-hist-world-maps"></script>
+    <script src="js/map-app.js?v=20261223-hist-zoom-clamp"></script>
     <script src="js/romania-heritage.js?v=20261213-legacy-hover"></script>
     <link rel="stylesheet" href="css/romania-heritage.css?v=20261102-ro-heritage">
     <link rel="stylesheet" href="css/rvt-panel.css?v=20261101-robust-train">
@@ -5472,7 +5472,7 @@
          2D layer that reads the archive with HTTP range requests, the row's
          status line and its tile photo. Loads after the registry and the
          pmtiles library, and before the row chrome that asks it for photos. -->
-    <script src="js/historical-pmtiles.js?v=20261223-hist-world-maps"></script>
+    <script src="js/historical-pmtiles.js?v=20261223-hist-zoom-clamp"></script>
     <!-- The historical-world PMTiles catalogue's panel rows (grouped by region,
          with search), built on the registry definitions and the reader above.
          Loads before the row chrome, which photographs its rows. -->
@@ -5494,7 +5494,7 @@
          GeoJSON, markers, clusters and heatmaps included (js/map3d-mirror.js)
          — so nothing can be visible in 2D and missing in 3D. MapLibre GL
          itself is downloaded only when 3D is opened (js/map3d-terrain.js). -->
-    <script src="js/map3d-mirror.js?v=20261216-bitmap-tiles"></script>
+    <script src="js/map3d-mirror.js?v=20261223-hist-zoom-clamp"></script>
     <script src="js/map3d-live-lighting.js?v=5"></script>
     <script src="js/map3d-terrain.js?v=20261223-lidar-light-fix"></script>
     <script src="js/vendor/lerc-3.min.js?v=1"></script>

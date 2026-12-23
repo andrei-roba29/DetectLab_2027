@@ -1266,7 +1266,7 @@
 // large settings group (js/terrain-options.js). js/lidar-hillshade.js,
 // js/terrain-gl.js, js/terrain-options.js and css/terrain-sheet.css changed.
 // Installed PWAs must refetch them.
-const CACHE_NAME = 'detectlab-v496-lidar-coverage-veil';
+const CACHE_NAME = 'detectlab-v497-hist-zoom-clamp';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1360,7 +1360,7 @@ const PRECACHE_URLS = [
   'js/visualization-modes.js?v=20261223-shade-info',
   'js/map3d-terrain.js?v=20261223-lidar-light-fix',
   // v486: „Austro-Ungaria sec XIX” (PMTiles) — see the CACHE_NAME note.
-  'js/historical-pmtiles.js?v=20261223-hist-world-maps',
+  'js/historical-pmtiles.js?v=20261223-hist-zoom-clamp',
   // v488: the historical-world catalogue's panel rows (see the CACHE_NAME note).
   'js/historical-world-maps.js?v=20261223-hist-world-maps',
   // v487: the LiDAR relief lit live, the live lighting layers' lifecycle (see the CACHE_NAME note).
@@ -1370,9 +1370,9 @@ const PRECACHE_URLS = [
   'js/visualization-modes.js?v=20261223-lidar-relight',
   'js/map3d-live-lighting.js?v=5',
   'js/map3d-terrain.js?v=20261223-lidar-relight',
-  'js/layer-registry.js?v=20261223-hist-world-maps',
+  'js/layer-registry.js?v=20261223-hist-zoom-clamp',
   'js/translations.js?v=20261222-austro-hungary-19',
-  'js/map-app.js?v=20261223-hist-world-maps',
+  'js/map-app.js?v=20261223-hist-zoom-clamp',
   'js/layer-panel-rows.js?v=20261223-hist-world-maps',
   'js/vertical-opacity-control.js?v=20261223-hist-world-maps',
   'js/subscriptions.js?v=20261223-hist-world-maps',
@@ -1768,7 +1768,7 @@ const PRECACHE_URLS = [
   'js/terrain-options.js?v=6', 'js/terrain-tiles.js?v=8', 'js/visualization-modes.js?v=7', 'js/map3d-mirror.js?v=20261216-live-light',
   'js/visualization-modes.js?v=8',
   // v470: bitmaps instead of PNG, CPU tile canvases, a cache of finished tiles.
-  'js/map3d-mirror.js?v=20261216-bitmap-tiles', 'js/map3d-terrain.js?v=20261216-bitmap-tiles',
+  'js/map3d-mirror.js?v=20261223-hist-zoom-clamp', 'js/map3d-terrain.js?v=20261216-bitmap-tiles',
   'js/terrain-kernels.js?v=5', 'js/terrain-tiles.js?v=9',
   // v471: the Tools section (js/tools.js loads the tools-*.js files below when
   // one of the four folds is first opened; Terra Draw, its adapters and
