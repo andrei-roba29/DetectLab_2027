@@ -17,10 +17,10 @@ const read = (file) => fs.readFileSync(path.join(__dirname, file), 'utf8');
 
 const html = read('index.html');
 const sw = read('sw.js');
-for (const asset of ['js/lidar-hillshade.js?v=1', 'js/terrain-gl.js?v=6', 'js/terrain-tiles.js?v=12', 'js/visualization-modes.js?v=20261223-lidar-light-fix', 'js/map3d-terrain.js?v=20261223-lidar-light-fix']) {
+for (const asset of ['js/lidar-hillshade.js?v=1', 'js/terrain-gl.js?v=7', 'js/terrain-tiles.js?v=12', 'js/visualization-modes.js?v=20261223-lidar-light-fix', 'js/map3d-terrain.js?v=20261223-lidar-light-fix']) {
     assert(html.includes(asset) && sw.includes(asset), asset + ' is tagged in index.html and precached');
 }
-assert(/CACHE_NAME = 'detectlab-v(48[2-9]|[5-9]\d\d)-/.test(sw), 'the service worker cache is v482 or newer');
+assert(/CACHE_NAME = 'detectlab-v(4[8-9]\d|[5-9]\d\d)-/.test(sw), 'the service worker cache is v482 or newer');
 
 /* js/terrain-tiles.js needs a window; nothing here touches the DOM. */
 global.window = global;

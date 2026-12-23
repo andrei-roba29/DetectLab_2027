@@ -65,23 +65,31 @@ from it**, the way terrain-viewer draws its hillshade from its DEM:
 
 | Setting | With the archive | Without a readable archive |
 |---|---|---|
-| **Light direction** | the light of the native hillshade over the archive's DEM | the light of the native hillshade over the row's elevation source (see below) |
+| **Light direction** | the light of the native hillshade over the archive's DEM | translucent live shading over the row's elevation source, over the provider's tile (see below) |
 | **Light altitude** | idem (Combined and Basic methods) | idem |
-| **Exaggeration** | `hillshade-exaggeration` of that hillshade | idem |
-| Shadow / Highlight colours | the hillshade's two colours | idem |
-| Accent (Standard method) | `hillshade-accent-color` | idem |
-| Aspect / Duotone presets | the preset's palette, each with its own direction | idem |
-| Opacity (the row's slider) | the alpha of the row's colours | idem |
+| **Exaggeration** | `hillshade-exaggeration` of that hillshade | idem, of the shading |
+| Shadow / Highlight colours | the hillshade's two colours | idem, translucent |
+| Accent (Standard method) | `hillshade-accent-color` | idem, translucent |
+| Aspect / Duotone presets | the preset's palette, each with its own direction | idem, translucent |
+| Opacity (the row's slider) | the alpha of the row's colours | the baked tile's opacity, and the shading's alpha scaled |
 
-**v489 — the fallback DEM.** The archive depends on a signed URL generated at
-build time (`SUPABASE_PMTILES_URL` → `js/lidar-source.generated.js`); an absent
-or expired one leaves the row with no DEM at all, and the light was dead — the
-reported bug. So when the archive cannot be read (not configured, or its header
-fails), the elevation source the row keeps for the other modes
-(`settings.shade.source`) stands in as the live DEM over the LiDAR extent:
-coarser than the archive, but direction and altitude move the relief again. A
-source that cannot stand in (LERC, protocol- or loader-backed, keyless-tiled)
-leaves the baked tiles, provider light and all, as they were before v487.
+**v489/v490 — the fallback DEM, composited.** The archive depends on a signed
+URL generated at build time (`SUPABASE_PMTILES_URL` →
+`js/lidar-source.generated.js`); an absent or expired one leaves the row with
+no DEM at all, and the light was dead — the reported bug. So when the archive
+cannot be read (not configured, or its header fails), the elevation source the
+row keeps for the other modes (`settings.shade.source`) stands in as the live
+DEM over the LiDAR extent. A source that cannot stand in (LERC, protocol- or
+loader-backed, keyless-tiled) leaves the baked tiles, provider light and all,
+as they were before v487.
+
+v490 corrected the first form of this (v489): burying the provider's fine
+tiles under the coarse stand-in relief read as that source cropped to the
+layer's extent, with the LiDAR layer nowhere to be seen. Now the provider's
+tiles are never held back in fallback mode — they stay as the base relief —
+and the live hillshade over the stand-in DEM is shaded **translucently** over
+them (`scaledAlphaPaint`, alpha scaled by `LIDAR_COMPOSITE_ALPHA` 0.45), so
+direction and altitude visibly move the shading while the LiDAR detail remains.
 
 The note under the select says which DEM applies: *„the relief is lit live from
 the LiDAR elevation archive”* when the archive is configured, otherwise *„the
@@ -111,9 +119,11 @@ relief is lit live from the elevation source above”*.
   same source id, bounds and zoom window carry the fallback DEM instead:
   `dl-dem://<elevation source>/{z}/{x}/{y}`, 256 px, through the same protocol
   the row's own DEM is decoded by. `lidarDemMode` records which DEM is
-  installed; where it is the fallback, a baked tile is held back where
-  `DLTerrainTiles.elevation` of that source has any finite height — the same
-  grids the DEM source is drawn from, so no tile is fetched twice.
+  installed. In that mode no baked tile is ever held back (they are far finer
+  than the stand-in DEM); instead `lidarShade` scales the paint's alpha by
+  `LIDAR_COMPOSITE_ALPHA` (0.45, `scaledAlphaPaint`: hex/rgb count as opaque,
+  arrays element-wise), so the row's light shades translucidly over the
+  provider's relief.
 
 ### In 3D (`js/map3d-terrain.js`)
 
@@ -188,11 +198,11 @@ held — nothing is downloaded twice.
 - **The light needs a DEM — the archive, or failing that the row's elevation
   source.** When the archive cannot be read (no signed URL in the deployment,
   an expired one, `js/lidar-source.generated.js` absent), the row's elevation
-  source stands in over the LiDAR extent (v489), so direction and altitude
-  still work — at that source's resolution, not the archive's centimetric
-  detail. The baked tiles (provider light and all) show only where that
-  source has no elevation, or when it cannot stand in at all (LERC,
-  protocol/loader source). Fixing the deployment's signed URL remains the way
+  source stands in over the LiDAR extent (v489), composited over the provider's
+  tiles (v490): direction and altitude still move the shading — at that
+  source's resolution, not the archive's centimetric detail. When the stand-in
+  cannot be had at all (LERC, protocol/loader source) the baked tiles remain,
+  provider light and all. Fixing the deployment's signed URL remains the way
   to get the archive's own heights; the note under the select says which DEM
   is in use.
 - The content of `CS_MDH_tif`, `Ro2m`, `Ro5m` and `1m` could not be verified:
@@ -207,7 +217,8 @@ held — nothing is downloaded twice.
   archive was not read.** The behaviour is checked with
   `test-lidar-hillshade.js` (§6, §6b and §6c: the stack, the DEM source, the
   protocol, the paint writes, the rebuild, the `covers` hand-over, and the
-  v489 fallback DEM when the archive is absent or unreadable — Node, with
+  v489/v490 fallback DEM when the archive is absent or unreadable — the
+  composite translucency included — Node, with
   a stand-in for MapLibre and for the network, and the real settings panel
   against a small DOM of its own) and with `test-map3d-lidar-hillshade.js`
   (the viewer opened on a recording stand-in for the map), not on the live
@@ -216,11 +227,13 @@ held — nothing is downloaded twice.
 
 ## Cache
 
-`CACHE_NAME = 'detectlab-v489-lidar-light-fix'`; re-tagged
-`js/terrain-gl.js?v=6`, `js/terrain-tiles.js?v=12`, `js/terrain-options.js?v=13`,
+`CACHE_NAME = 'detectlab-v490-lidar-composite'`; re-tagged
+`js/terrain-gl.js?v=7`, `js/terrain-options.js?v=14`. The previous URLs stay
+precached for installed PWAs. (v489: `CACHE_NAME =
+'detectlab-v489-lidar-light-fix'`; `js/terrain-gl.js?v=6`,
+`js/terrain-tiles.js?v=12`, `js/terrain-options.js?v=13`,
 `js/visualization-modes.js?v=20261223-lidar-light-fix`,
-`js/map3d-terrain.js?v=20261223-lidar-light-fix`. The previous URLs stay
-precached for installed PWAs. (v487: `CACHE_NAME =
+`js/map3d-terrain.js?v=20261223-lidar-light-fix`. v487: `CACHE_NAME =
 'detectlab-v487-lidar-relight'`; `js/lidar-source.js?v=20261223-lidar-relight`,
 `js/terrain-gl.js?v=5`, `js/terrain-options.js?v=12`,
 `js/visualization-modes.js?v=20261223-lidar-relight`,
@@ -243,3 +256,8 @@ new in v484.)
   for the session, sparse DEM tiles stand in with their parent instead of
   erroring the row, and a tile that arrives clears the row's message. Fixes
   the reported „Date de elevație indisponibile” with LiDAR Romania selected.
+- **v490** composites that fallback: the provider's tiles are no longer held
+  back under the coarse stand-in relief (which read as the stand-in source
+  cropped to the layer's extent, the LiDAR layer nowhere to be seen); they
+  stay as the base relief, with the live hillshade shaded translucently
+  (alpha × 0.45) over them.

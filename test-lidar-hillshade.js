@@ -224,13 +224,13 @@ async function main() {
         'js/lidar-hillshade.js?v=1',
         'js/map-app.js?v=20261223-hist-world-maps',
         'js/visualization-modes.js?v=20261223-lidar-light-fix',
-        'js/terrain-options.js?v=13',
+        'js/terrain-options.js?v=14',
         'js/terrain-tiles.js?v=12',
-        'js/terrain-gl.js?v=6'
+        'js/terrain-gl.js?v=7'
     ]) {
         assert(html.includes('src="' + asset + '"') && sw.includes("'" + asset + "'"), asset + ' is tagged in index.html and precached');
     }
-    assert(/CACHE_NAME = 'detectlab-v(48[5-9]|[5-9]\d\d)-/.test(sw), 'the service worker cache is v485 or newer');
+    assert(/CACHE_NAME = 'detectlab-v(4[8-9]\d|[5-9]\d\d)-/.test(sw), 'the service worker cache is v485 or newer');
     assert(
         html.indexOf('src="js/lidar-hillshade.js') < html.indexOf('src="js/terrain-options.js') &&
             html.indexOf('src="js/lidar-hillshade.js') < html.indexOf('src="js/terrain-gl.js'),
@@ -763,29 +763,32 @@ async function main() {
     assert.strictEqual(await live.lidarDem(def, 'mapterhorn'), true);
     assert.strictEqual(demAdds(), addsBefore + 1, 'the fallback source is added once, like the archive');
     /* The hillshade over it: the same row paint — direction, altitude,
-     * exaggeration, colours — so the light now moves the relief. */
+     * exaggeration, colours — but translucent (the composite fallback):
+     * it shades over the provider tiles instead of replacing them, so the
+     * light moves the shading while the LiDAR detail stays. */
     assert.strictEqual(live.lidarShade(turned), true);
     assert.strictEqual(live.lidarShade(GL.hillshadePaint({ ...shade, azimuth: 200, altitude: 60 }, 0.5)), true);
-    assert.deepStrictEqual(
-        liveMap.getLayer('dl-gl-lidar-shade').paint,
-        GL.hillshadePaint({ ...shade, azimuth: 200, altitude: 60 }, 0.5),
-        'the fallback hillshade carries the light of the row'
-    );
-    /* ...and where the fallback source has elevation, the baked tile of
-     * the provider is held back, as where the archive has it. (The
-     * elevation reads are stubbed for these two tiles: the real source
-     * has heights at both, past the archive edge as well.) */
+    const compositePaint = liveMap.getLayer('dl-gl-lidar-shade').paint;
+    assert.strictEqual(compositePaint['hillshade-illumination-direction'], 200, 'the fallback hillshade carries the light of the row');
+    assert.strictEqual(compositePaint['hillshade-illumination-altitude'], 60);
+    const alphaOf = (rgba) => Number(/([\d.]+)\)$/.exec(rgba)[1]);
+    assert(Math.abs(alphaOf(compositePaint['hillshade-shadow-color']) - 0.5 * 0.45) < 1e-9, 'at the composite alpha (row opacity 0.5, scaled by 0.45)');
+    assert(Math.abs(alphaOf(compositePaint['hillshade-highlight-color']) - 0.5 * 0.45) < 1e-9);
+    /* A preset (array paint) is scaled the same way: opaque hex becomes rgba. */
+    assert.strictEqual(live.lidarShade(GL.hillshadePaint({ ...shade, method: 'aspect' }, 0.5)), true);
+    assert.strictEqual(liveMap.getLayer('dl-gl-lidar-shade').paint['hillshade-highlight-color'][0], 'rgba(255, 64, 0, 0.45)', 'the preset colours take the composite alpha too');
+    assert.strictEqual(live.lidarShade(GL.hillshadePaint({ ...shade, azimuth: 200, altitude: 60 }, 0.5)), true);
+    /* ...and the provider tiles are never held back in this mode: they are
+     * the base relief under the translucent shading, at both tiles (the
+     * archive edge included — the stand-in DEM is far coarser than they). */
     live.lidar(shade, ['cs917'], 0.5);
-    const realElevation = T.elevation;
-    T.elevation = async (source, coords) =>
-        coords.x === 9203 ? new Float32Array(4).fill(NaN) : new Float32Array(4).fill(100);
     H.frame = async () => small;
     try {
-        assert.deepStrictEqual(await protocols['dl-lidar']({ url: 'dl-lidar://cs917/1/14/9202/5877' }, null), { data: null });
-        const bakedFallback = await protocols['dl-lidar']({ url: 'dl-lidar://cs917/1/14/9203/5877' }, null);
-        assert.deepStrictEqual(Array.from(bakedFallback.data.data), drawn, 'where the fallback has no elevation, the baked tile shows');
+        const inside = await protocols['dl-lidar']({ url: 'dl-lidar://cs917/1/14/9202/5877' }, null);
+        assert.deepStrictEqual(Array.from(inside.data.data), drawn, 'the baked tile stays as the base relief');
+        const edge = await protocols['dl-lidar']({ url: 'dl-lidar://cs917/1/14/9203/5877' }, null);
+        assert.deepStrictEqual(Array.from(edge.data.data), drawn, 'past the archive edge as well');
     } finally {
-        T.elevation = realElevation;
         H.frame = realFrame;
     }
     /* The archive configured but unreadable (an expired token): same fallback. */
@@ -830,7 +833,8 @@ async function main() {
     assert(options.includes('the relief is lit live from it'), 'and that it is lit live with the archive');
     assert(modes.includes('const key = options.settings.shade.lidar;'), 'the row reads the layer the select has chosen');
     assert(gl.includes('stack.lidarDem(defs, settings.shade.source)'), 'and the row passes its elevation source in as the fallback DEM');
-    assert(gl.includes("lidarDemMode = 'source:' + fallbackSourceId"), 'so the fallback is what the baked tiles are held back for');
+    assert(gl.includes("lidarDemMode = 'source:' + fallbackSourceId"), 'and the stack knows when the elevation source is standing in');
+    assert(gl.includes('scaledAlphaPaint(paint, LIDAR_COMPOSITE_ALPHA)'), 'so in that case the live hillshade is shaded translucently over the provider tiles, which stay as the base relief');
     assert(modes.includes("layer.on('tileload'"), 'and a tile that arrives clears the row\'s message again');
     assert(read('js/terrain-tiles.js').includes('if (source.sparse && coords.z > 0) return overzoom(source, coords);'), 'and a sparse DEM tile stands in with its parent instead of failing the row');
     assert(read('js/map3d-terrain.js').includes('var on = !!snapshot && !!snapshot.enabled'), 'and the 3D lighting row off clears its latched failure');

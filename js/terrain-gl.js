@@ -116,6 +116,33 @@
         paint['hillshade-illumination-anchor'] = 'map';
         return paint;
     }
+    /** The same hillshade paint, its colours' alpha scaled by `scale`
+     *  (hex and rgb() count as opaque). For the composite fallback of the
+     *  LiDAR row: the live hillshade stands over the provider's baked
+     *  tiles, and only a translucent shading can sit over a base relief
+     *  without burying it. Values it cannot parse are left alone. */
+    function scaledAlphaPaint(paint, scale) {
+        const factor = clamp01(Number(scale));
+        const one = (value) => {
+            if (Array.isArray(value)) return value.map(one);
+            if (typeof value !== 'string') return value;
+            const text = value.trim();
+            let m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(text);
+            if (m) {
+                let hex = m[1];
+                if (hex.length === 3) hex = hex.replace(/./g, (c) => c + c);
+                const n = parseInt(hex, 16);
+                return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${factor})`;
+            }
+            m = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)$/i.exec(text);
+            if (m) return `rgba(${m[1]}, ${m[2]}, ${m[3]}, ${clamp01(Number(m[4] == null ? 1 : m[4]) * factor)})`;
+            return value;
+        };
+        const out = { ...paint };
+        for (const key of ['hillshade-shadow-color', 'hillshade-highlight-color', 'hillshade-accent-color'])
+            if (key in out) out[key] = one(out[key]);
+        return out;
+    }
 
     const css = (color) => {
         const m = /^#([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})?$/i.exec(String(color));
@@ -237,8 +264,10 @@
      * elevation source the row keeps for the other modes stands in as the
      * live DEM over the LiDAR extent: coarser than the archive, but the
      * row's light (direction and altitude) still moves the relief instead of
-     * doing nothing. The provider's tiles are then held back where that
-     * source has data, as they are where the archive has. */
+     * doing nothing. In that case the provider's tiles stay as the base
+     * relief (they are far finer than the stand-in DEM) and the live
+     * hillshade is shaded translucently over them, so direction and
+     * altitude move the shading without hiding the LiDAR detail. */
     const LIDAR_DEM = 'lidar-pmtiles';
     const LIDAR_DEM_ID = 'dl-gl-lidar-dem';
     const LIDAR_SHADE_ID = 'dl-gl-lidar-shade';
@@ -542,8 +571,15 @@
         /* Which DEM the live hillshade reads: 'archive', or 'source:<id>' for
          * the elevation source standing in while the archive cannot be read
          * (see lidarDem). Null before either is installed. lidar() asks it
-         * where the provider's baked tiles are held back. */
+         * whether the provider's baked tiles are held back at all (only the
+         * archive holds them back); lidarShade() asks it whether the live
+         * hillshade is shaded translucently over them instead of replacing
+         * them. */
         let lidarDemMode = null;
+        /* The alpha the live hillshade keeps in that composite case: strong
+         * enough that direction and altitude visibly move the shading,
+         * weak enough that the provider's own relief shows through. */
+        const LIDAR_COMPOSITE_ALPHA = 0.45;
         function removeLidarShade() {
             if (!map.getLayer(LIDAR_SHADE_ID)) return false;
             map.removeLayer(LIDAR_SHADE_ID);
@@ -564,9 +600,12 @@
          *  their extents). When the archive is not configured or its header
          *  cannot be read, `fallbackSourceId` (the elevation source the row
          *  keeps for the other modes) is installed over the same extent
-         *  instead, so the row's light still moves the relief. Resolves
+         *  instead. The row's light then shades translucently over the
+         *  provider's tiles (see lidarShade), which stay as the base relief:
+         *  the stand-in DEM is far coarser than they are, and burying them
+         *  under it hid the very layers the row was asked to draw. Resolves
          *  false only when neither DEM can be had — the baked tiles are then
-         *  all there is. */
+         *  all there is, with the provider's light in them. */
         function lidarDem(def, fallbackSourceId) {
             const defs = (Array.isArray(def) ? def : [def]).filter((d) => d && Array.isArray(d.bounds) && d.bounds.length === 4);
             const bounds = defs.length
@@ -672,6 +711,10 @@
                 return true;
             }
             if (!map.getSource(LIDAR_DEM_ID)) return false;
+            /* Composite fallback: the live hillshade stands over the
+             * provider's baked tiles, shaded translucently (the baked
+             * layer is stacked below it, see lidar()). */
+            if (lidarDemMode && lidarDemMode.indexOf('source:') === 0) paint = scaledAlphaPaint(paint, LIDAR_COMPOSITE_ALPHA);
             const shape =
                 JSON.stringify(
                     [paint['hillshade-highlight-color'], paint['hillshade-shadow-color'], paint['hillshade-method'] || ''].map((v) =>
@@ -691,7 +734,8 @@
             /* No zoom window: the archive's last level is overzoomed by
              * MapLibre, so the row's light is at work at every zoom — and
              * the provider's tiles, which carry their own light, are hidden
-             * wherever the archive has elevation (see lidar()). */
+             * wherever the archive has elevation (see lidar()). Over the
+             * fallback DEM they stay, under this translucent shading. */
             map.addLayer({ id: LIDAR_SHADE_ID, type: 'hillshade', source: LIDAR_DEM_ID, paint }, beforeIdOf('lidar'));
             slots.lidarShade = { id: LIDAR_SHADE_ID, kind: 'hillshade', shape, paint };
             reorder();
@@ -703,9 +747,11 @@
          *  exaggeration and opacity (js/lidar-hillshade.js). A layer whose
          *  settings did not move keeps its tiles; one whose settings moved is
          *  asked for them again and painted from the pixels already held.
-         *  Where the live hillshade's DEM (the archive, or the elevation
-         *  source standing in for it) has elevation for a tile, the tile is
-         *  not drawn: the live hillshade above it is that ground's relief. */
+         *  Where the archive has elevation for a tile, the tile is not drawn:
+         *  the live hillshade above it is that ground's relief. With the
+         *  elevation source standing in for an unreadable archive the tile
+         *  is always drawn, and the live hillshade is shaded translucently
+         *  over it (see lidarShade). */
         function removeLidar(key) {
             const entry = lidarLayers.get(key);
             if (!entry) return;
@@ -727,34 +773,19 @@
                 changed();
             }
             const L = root.DetectLabLidar;
-            /* Where the provider's baked tile is held back: where the DEM the
-             * live hillshade reads has elevation. With the archive that is its
-             * coverage question; with the elevation source standing in for an
-             * unreadable archive, whether that source reads heights here (the
-             * same grids the dl-dem source is drawn from, so no tile is
-             * fetched twice). */
-            let fallbackSource = null;
-            if (lidarDemMode && lidarDemMode.indexOf('source:') === 0) {
-                try {
-                    fallbackSource = T ? T.sources()[lidarDemMode.slice('source:'.length)] : null;
-                } catch {
-                    fallbackSource = null;
-                }
-            }
-            const live = fallbackSource
-                ? async (coords) => {
-                      try {
-                          const grid = await T.elevation(fallbackSource, coords);
-                          if (!grid || !grid.length) return false;
-                          for (let i = 0; i < grid.length; i++) if (Number.isFinite(grid[i])) return true;
-                          return false;
-                      } catch {
-                          return false;
-                      }
-                  }
-                : H && L && typeof L.covers === 'function'
-                  ? (coords, signal) => L.covers(coords.z, coords.x, coords.y, signal)
-                  : null;
+            /* Where the provider's baked tile is held back: only where the
+             * archive itself has elevation (`DetectLabLidar.covers`) — there
+             * the live hillshade over the archive's heights is that ground's
+             * relief. With the elevation source standing in for an unreadable
+             * archive the tile is never held back: the stand-in DEM is far
+             * coarser than the tile, so the tile stays as the base relief and
+             * the live hillshade is shaded translucently over it (see
+             * lidarShade). Burying the fine tile under the coarse relief was
+             * the v489 behaviour; it read as the stand-in source cropped to
+             * the layer's extent, with the LiDAR layer nowhere to be seen. */
+            const viaFallback = lidarDemMode && lidarDemMode.indexOf('source:') === 0;
+            const live =
+                viaFallback || !H || !L || typeof L.covers !== 'function' ? null : (coords, signal) => L.covers(coords.z, coords.x, coords.y, signal);
             let removed = false;
             for (const key of [...lidarLayers.keys()])
                 if (!wanted.includes(key)) {
@@ -1269,7 +1300,7 @@
     }
 
     const api = {
-        VERSION: '2026-12-23-terrain-gl-v6',
+        VERSION: '2026-12-23-terrain-gl-v7',
         ORDER,
         hillshadePaint,
         colorReliefPaint,
