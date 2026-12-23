@@ -2054,13 +2054,31 @@ window.buildTerrainOptions = function (rows, panels, refresh) {
         });
         lidarOptions(sourceInput);
         sourceSelects.push({ input: sourceInput, data: pick, lidar: true });
+        /* Two notes, one per situation. With the LiDAR elevation archive
+         * (js/lidar-source.js) the relief is lit live from it, so the row's
+         * light is at work; without it the tiles are hillshades the provider
+         * rendered and the light is already in them. */
+        const lidarArchive = () => {
+            try {
+                return !!window.DetectLabLidar?.isConfigured?.();
+            } catch {
+                return false;
+            }
+        };
         const lidarNote = node(
+            parent,
+            'p',
+            'A LiDAR layer is drawn as the hillshade, in the row\'s colours, with its light (direction and altitude), exaggeration and opacity: the relief is lit live from the LiDAR elevation archive. Where the archive has no elevation for the ground, the provider\'s own hillshade is drawn instead, with its light already in it. The other modes keep the elevation source you had.|Un strat LiDAR este desenat ca hillshade, în culorile rândului, cu lumina lui (direcție și altitudine), exagerarea și opacitatea lui: relieful este luminat live din arhiva de elevație LiDAR. Acolo unde arhiva nu are elevație pentru teren, se desenează hillshade-ul furnizorului, cu lumina deja în el. Celelalte moduri păstrează sursa de elevație pe care o aveați.',
+            'vm-note'
+        );
+        vis(lidarNote, () => !!settings.shade.lidar && lidarArchive());
+        const lidarBakedNote = node(
             parent,
             'p',
             'A LiDAR layer is drawn as the hillshade, in the row\'s colours, with its exaggeration and opacity. Its tiles are hillshades the provider rendered, so the light (direction and altitude) is already in them and does not change them. The other modes keep the elevation source you had.|Un strat LiDAR este desenat ca hillshade, în culorile rândului, cu exagerarea și opacitatea lui. Tile-urile sale sunt hillshade-uri randate de furnizor, deci lumina (direcția și altitudinea) este deja în ele și nu le schimbă. Celelalte moduri păstrează sursa de elevație pe care o aveați.',
             'vm-note'
         );
-        vis(lidarNote, () => !!settings.shade.lidar);
+        vis(lidarBakedNote, () => !!settings.shade.lidar && !lidarArchive());
         credit = node(parent, 'small', null, 'vm-credit');
         const s = settings.shade;
         const supports = {

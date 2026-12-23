@@ -123,6 +123,40 @@ the site opens, so a tick lasts for the visit and nothing is written to
 dock checkbox (`detectlab_world_hillshade_v1`) brings the row back — both keys
 are deleted at startup.
 
+### The live lighting layers, and the LiDAR relief (v487)
+
+`js/map3d-live-lighting.js` draws Matcap, Phong and terrain shadows as MapLibre
+custom layers that read the DEM tiles themselves and shade them per fragment —
+the mechanism of Iconem's terrain-viewer (`lib/live-dem-gl-layer.ts`,
+`lib/matcap-live-gl-layer.ts`, `lib/phong-live-gl-layer.ts`,
+`lib/shadow-live-gl-layer.ts`). Since v487 its lifecycle is the reference's:
+
+- **a layer exists only while its effect is on.** It is mounted when the effect
+  is switched on and removed when it is switched off; a style reload that
+  dropped a layer that is still wanted puts it back, with what it was told.
+- **what the layers hold decoded is bounded in bytes** (64 MB, 32 MB on a
+  phone). A 512 px LiDAR tile is 1 MB of `Float32Array`; the old bound of 400
+  tiles was up to 400 MB of heap on a phone.
+- **a renderer this GPU cannot run** (the shadow's shader refused, a map
+  without `createTileMesh`) is reported once (`onUnsupported`), its layer is
+  removed, and the Lighting Effects row is drawn by the Leaflet overlays that
+  drew it before — what the reference's wrappers do when a live layer is not
+  supported.
+- **the caller is told when, and only when, a layer was added or removed**
+  (`onChange`), and stacks its layers again. A pass that changes a parameter
+  (the light slider, 20 times a second) wakes nobody.
+
+`applyLighting(snapshot)` (`js/visualization-modes.js` → `lighting3D()`)
+creates the controller with `decodedBytes`, `onUnsupported` and `onChange`; on
+the 2D host the same controller is created by `js/terrain-gl.js`, which answers
+`false` when an effect that is on could not be drawn, so the row falls back to
+its overlays.
+
+The **LiDAR relief** of the Hillshade row — `m3d-lidar-hillshade` over
+`m3d-lidar-dem`, lit live from the LiDAR elevation archive with the row's
+direction, altitude, exaggeration and colours — is described in
+`LIDAR_HILLSHADE_ROW.md`.
+
 The base map is chosen in the terrain sheet — Visualization ▸ **Raster
 Basemap**, or Sources ▸ **Basemaps** — and the deck follows the 2D basemap
 through the mirror (`window.setArcgisBasemap` / `window.getArcgisBasemap` in
@@ -915,6 +949,18 @@ cache).
   (a near z17 tile must sort before a far z13 one, and the order must be
   monotonic in true distance across z12–z18), plus the SDK tag and shell-cache
   bump. See `MAP3D_TILE_ORDER.md`.
+* `node test-map3d-live-lighting.js` — the live lighting layers: they draw
+  without reading the GL state back, stand in with the nearest ancestor the DEM
+  serves, are mounted while their effect is on and removed when it is off, are
+  retried when the style was not ready, report a renderer this GPU cannot run
+  once, keep what they decoded inside a byte budget, and tell the caller when —
+  and only when — a layer was added or removed.
+* `node test-map3d-lidar-hillshade.js` — the Hillshade row on the 3D LiDAR
+  relief: the viewer opened on a recording stand-in for the map; the row's
+  method, direction, altitude, exaggeration and colours are the layer's paint
+  (the reference's rules, `js/terrain-gl.js` `hillshadePaint`); a parameter
+  change is a paint write that drops the draped textures, a change of shape
+  rebuilds the layer in its place, the row off or an opacity of 0 hides it.
 * `node test-map3d-mobile.js` — the phone/WebGL path: device profile, constructor options,
   safe-mode retry, failures that stay visible, touch targets, the context-loss watch.
 * `node test-map3d-terrain.js` — wiring, registry integrity, “defined once” guards, a

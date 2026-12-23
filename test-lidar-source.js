@@ -390,10 +390,10 @@ const OTHER = buildArchive([{ z: 0, x: 0, y: 0, data: Buffer.from('mvt') }], { t
         const builder = read('tools/build-lidar-source.mjs');
         const at = (needle) => { const i = html.indexOf(needle); assert.notStrictEqual(i, -1, 'index.html has ' + needle); return i; };
         assert.ok(at('js/vendor/pmtiles.js') < at('js/lidar-source.generated.js'), 'the library loads first');
-        assert.ok(at('js/lidar-source.generated.js') < at('js/lidar-source.js?v=20261220-lidar-source'), 'then the signed URL');
-        assert.ok(at('js/lidar-source.js?v=20261220-lidar-source') < at('js/heritage-global.js'), 'Global Heritage reuses the registration');
+        assert.ok(at('js/lidar-source.generated.js') < at('js/lidar-source.js?v=20261223-lidar-relight'), 'then the signed URL');
+        assert.ok(at('js/lidar-source.js?v=20261223-lidar-relight') < at('js/heritage-global.js'), 'Global Heritage reuses the registration');
         assert.ok(at('js/heritage-global.js') < at('js/map3d-terrain.js'), 'and the 3D view comes last');
-        assert.ok(sw.includes("'js/lidar-source.js?v=20261220-lidar-source'"), 'the module is in the app shell');
+        assert.ok(sw.includes("'js/lidar-source.js?v=20261223-lidar-relight'"), 'the module is in the app shell');
         assert.ok(sw.includes("'data/lidar-attribution.json'"), 'so is the attribution list');
         /* (sw.js mentions the file in a comment — what must not exist is a
          * precache ENTRY, so the list itself is what is searched.) */

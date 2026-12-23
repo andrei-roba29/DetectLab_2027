@@ -1230,7 +1230,14 @@
 //   js/layer-panel-rows.js, js/vertical-opacity-control.js,
 //   js/subscriptions.js and js/terrain-export.js changed. Installed PWAs must
 //   refetch them.
-const CACHE_NAME = 'detectlab-v486-austro-hungary-19';
+// v487: the Hillshade row's Romanian LiDAR layers are lit live from the LiDAR
+//   elevation archive (direction, altitude and exaggeration now move them, in
+//   2D and in 3D), and the live lighting layers of the 3D view exist only
+//   while their effect is on, with what they hold decoded bounded in bytes.
+//   js/lidar-source.js, js/terrain-gl.js, js/terrain-options.js,
+//   js/visualization-modes.js, js/map3d-live-lighting.js and
+//   js/map3d-terrain.js changed. Installed PWAs must refetch them.
+const CACHE_NAME = 'detectlab-v487-lidar-relight';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1313,6 +1320,13 @@ const PROTECTED_SITES_CACHE_KEY = 'protected-sites';
 const PRECACHE_URLS = [
   // v486: „Austro-Ungaria sec XIX” (PMTiles) — see the CACHE_NAME note.
   'js/historical-pmtiles.js?v=20261222-austro-hungary-19',
+  // v487: the LiDAR relief lit live, the live lighting layers' lifecycle (see the CACHE_NAME note).
+  'js/lidar-source.js?v=20261223-lidar-relight',
+  'js/terrain-gl.js?v=5',
+  'js/terrain-options.js?v=12',
+  'js/visualization-modes.js?v=20261223-lidar-relight',
+  'js/map3d-live-lighting.js?v=5',
+  'js/map3d-terrain.js?v=20261223-lidar-relight',
   'js/layer-registry.js?v=20261222-austro-hungary-19',
   'js/translations.js?v=20261222-austro-hungary-19',
   'js/map-app.js?v=20261222-austro-hungary-19',

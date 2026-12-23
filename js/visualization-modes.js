@@ -142,11 +142,11 @@ window.initVisualizationModes = function (host) {
             if (!row.box.checked) continue;
             for (const layer of [row.layer, ...(row.extra || [])]) {
                 if (!layer?.relight) continue;
-                const { changed, tiles } = layer.relight(next);
+                const { changed, tiles, deck } = layer.relight(next);
                 // The deck's copy of a repainted layer has to be asked for again,
                 // whether or not the 2D map holds tiles of it right now.
                 if (changed) layer._dlRev = (layer._dlRev | 0) + 1;
-                moved ||= changed;
+                moved ||= changed && deck !== false;
                 redrawn += tiles;
             }
         }
@@ -323,7 +323,18 @@ window.initVisualizationModes = function (host) {
             row.extra = created.slice(1);
             for (const layer of created) {
                 layer.on('tileerror', () => {
-                    if (row.layer === created[0]) report(key, true);
+                    if (row.layer !== created[0]) return;
+                    /* The live GL layers cannot draw what the row asked for on
+                     * this GPU (js/terrain-gl.js): the row is drawn again by
+                     * the overlays that drew it before — what the reference
+                     * does when a live layer is not supported. */
+                    if (key === 'lighting' && layer._dlGl && gl && typeof gl.canLight === 'function' && !gl.canLight(settings, map)) {
+                        queueMicrotask(() => {
+                            if (row.layer === created[0]) apply(key, true, map, automatic);
+                        });
+                        return;
+                    }
+                    report(key, true);
                 });
                 layer.setOpacity(opacity(row)).addTo(map);
             }
