@@ -336,6 +336,13 @@ window.initVisualizationModes = function (host) {
                     }
                     report(key, true);
                 });
+                /* One sparse tile failing at the first paint is not the row
+                 * failing: a tile that arrives clears the message again
+                 * (the GL layers never fire this, so they are unaffected). */
+                if (typeof layer.on === 'function')
+                    layer.on('tileload', () => {
+                        if (row.layer === created[0]) report(key, false);
+                    });
                 layer.setOpacity(opacity(row)).addTo(map);
             }
         } catch {

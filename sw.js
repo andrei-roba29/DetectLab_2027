@@ -1244,7 +1244,16 @@
 // carried). js/layer-registry.js, js/map-app.js, js/historical-pmtiles.js,
 // js/layer-panel-rows.js, js/vertical-opacity-control.js, js/subscriptions.js
 // and css/styles.css changed. Installed PWAs must refetch them.
-const CACHE_NAME = 'detectlab-v488-hist-world-maps';
+// v489: the LiDAR Romania hillshade lit live even when the LiDAR elevation
+// archive cannot be read (the row's elevation source stands in as its DEM in
+// js/terrain-gl.js), the 3D Lighting Effects row no longer latches its
+// failure for the session (js/map3d-terrain.js), sparse DEM tiles stand in
+// with their parent instead of erroring the row (js/terrain-tiles.js), and
+// the row's message clears when a tile arrives (js/visualization-modes.js).
+// js/terrain-gl.js, js/terrain-tiles.js, js/terrain-options.js,
+// js/visualization-modes.js and js/map3d-terrain.js changed. Installed PWAs
+// must refetch them.
+const CACHE_NAME = 'detectlab-v489-lidar-light-fix';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1325,6 +1334,12 @@ const PROTECTED_SITES_CACHE_KEY = 'protected-sites';
 //   archeo-report-pdf.js and translations.js.
 // ── Static assets to pre-cache on install ──
 const PRECACHE_URLS = [
+  // v489: the LiDAR hillshade lit live without a readable archive (see the CACHE_NAME note).
+  'js/terrain-gl.js?v=6',
+  'js/terrain-tiles.js?v=12',
+  'js/terrain-options.js?v=13',
+  'js/visualization-modes.js?v=20261223-lidar-light-fix',
+  'js/map3d-terrain.js?v=20261223-lidar-light-fix',
   // v486: „Austro-Ungaria sec XIX” (PMTiles) — see the CACHE_NAME note.
   'js/historical-pmtiles.js?v=20261223-hist-world-maps',
   // v488: the historical-world catalogue's panel rows (see the CACHE_NAME note).

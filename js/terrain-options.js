@@ -2055,9 +2055,12 @@ window.buildTerrainOptions = function (rows, panels, refresh) {
         lidarOptions(sourceInput);
         sourceSelects.push({ input: sourceInput, data: pick, lidar: true });
         /* Two notes, one per situation. With the LiDAR elevation archive
-         * (js/lidar-source.js) the relief is lit live from it, so the row's
-         * light is at work; without it the tiles are hillshades the provider
-         * rendered and the light is already in them. */
+         * (js/lidar-source.js) the relief is lit live from it; without a
+         * readable archive (no signed URL in the deployment, or its header
+         * cannot be read) the elevation source above is lit live instead
+         * (js/terrain-gl.js), so the row's light is at work either way. The
+         * provider's own hillshade shows only where that source has no
+         * elevation for the ground. */
         const lidarArchive = () => {
             try {
                 return !!window.DetectLabLidar?.isConfigured?.();
@@ -2075,7 +2078,7 @@ window.buildTerrainOptions = function (rows, panels, refresh) {
         const lidarBakedNote = node(
             parent,
             'p',
-            'A LiDAR layer is drawn as the hillshade, in the row\'s colours, with its exaggeration and opacity. Its tiles are hillshades the provider rendered, so the light (direction and altitude) is already in them and does not change them. The other modes keep the elevation source you had.|Un strat LiDAR este desenat ca hillshade, în culorile rândului, cu exagerarea și opacitatea lui. Tile-urile sale sunt hillshade-uri randate de furnizor, deci lumina (direcția și altitudinea) este deja în ele și nu le schimbă. Celelalte moduri păstrează sursa de elevație pe care o aveați.',
+            'A LiDAR layer is drawn as the hillshade, in the row\'s colours, with its light (direction and altitude), exaggeration and opacity: with no readable LiDAR elevation archive, the relief is lit live from the elevation source above, and the provider\'s own hillshade (its light already in it) is drawn only where that source has no elevation. The other modes keep the elevation source you had.|Un strat LiDAR este desenat ca hillshade, în culorile rândului, cu lumina lui (direcție și altitudine), exagerarea și opacitatea lui: fără o arhivă de elevație LiDAR care poate fi citită, relieful este luminat live din sursa de elevație de mai sus, iar hillshade-ul furnizorului (cu lumina lui deja în el) se desenează numai acolo unde acea sursă nu are elevație. Celelalte moduri păstrează sursa de elevație pe care o aveați.',
             'vm-note'
         );
         vis(lidarBakedNote, () => !!settings.shade.lidar && !lidarArchive());

@@ -191,7 +191,7 @@ console.log('[Test] PWA 3D buttons: 38×38 squares, centred group while 3D is on
         'the previous skin URL stays precached for already-installed PWAs');
     /* The viewer JS has moved on since (v476, the default basemaps): the page
      * asks for its new tag, the shell still carries the old one. */
-    assert(html.includes('js/map3d-terrain.js?v=20261223-lidar-relight'),
+    assert(html.includes('js/map3d-terrain.js?v=20261223-lidar-light-fix'),
         'the viewer JS carries the tag of its latest change');
     assert(sw.includes("'js/map3d-terrain.js?v=20261218-terrain-viewer-only'"),
         'the previous viewer URL stays precached for already-installed PWAs');
