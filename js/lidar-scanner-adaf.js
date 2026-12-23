@@ -15,6 +15,12 @@
  * them for the network's output; the paper is Čož et al. 2026,
  * doi:10.1016/j.jasrep.2026.105733.
  *
+ * Detection thresholds adapt to the scene's own relief noise (robust σ of
+ * the SLRM field), and every accepted candidate is segmented: the mound's
+ * footprint is contoured at a low relief level and a bank/ditch band is
+ * traced ray by ray, so downstream drawing outlines the feature itself
+ * instead of a disc around its centre.
+ *
  * Both DEMs, separately, then cross-checked: the detector runs once on the
  * World hillshade terrarium tiles and once on the Esri World Elevation LERC
  * tiles (the tile engine of js/terrain-tiles.js decodes both), and only
@@ -112,6 +118,268 @@
         return { mean: ok ? sum / ok : NaN, ok: ok, range: ok ? hi - lo : NaN };
     }
 
+    /* Ring sampling with angular consistency: a real bank or ditch stands
+     * off the relief all the way around; noise on flat ground does not.
+     * `pos`/`neg` are the shares of samples above/below zero. */
+    function ringStats(grid, w, h, cx, cy, rCells, samples) {
+        var sum = 0, ok = 0, pos = 0, neg = 0;
+        for (var k = 0; k < samples; k++) {
+            var a = (k / samples) * Math.PI * 2;
+            var v = bilinear(grid, w, h, cx + Math.cos(a) * rCells, cy + Math.sin(a) * rCells);
+            if (!isNum(v)) continue;
+            sum += v; ok++;
+            if (v > 0) pos++; else if (v < 0) neg++;
+        }
+        return {
+            mean: ok ? sum / ok : NaN, ok: ok,
+            pos: ok ? pos / ok : 0, neg: ok ? neg / ok : 0
+        };
+    }
+
+    /* Robust relief-noise scale (MAD-based σ of the SLRM field). Detection
+     * thresholds are floored at multiples of this, so a noisy mosaic DEM
+     * raises the bar instead of producing candidates on flat ground — the
+     * absolute thresholds were calibrated on LiDAR-grade relief, and these
+     * DEMs (30 m-class, mosaicked) carry ~1 m of structured noise. */
+    function robustSigma(grid, w, h) {
+        var step = Math.max(1, Math.floor((w * h) / 20000));
+        var vals = [];
+        for (var i = 0; i < w * h; i += step) if (isNum(grid[i])) vals.push(grid[i]);
+        if (vals.length < 32) return 0;
+        vals.sort(function (a, b) { return a - b; });
+        var med = vals[Math.floor(vals.length / 2)];
+        var devs = vals.map(function (v) { return Math.abs(v - med); });
+        devs.sort(function (a, b) { return a - b; });
+        return 1.4826 * devs[Math.floor(devs.length / 2)];
+    }
+
+    /* ── segmentation: level-set contours of the relief field ────────────
+     * Marching squares over the SLRM grid (values at cell centres,
+     * crossings linearly interpolated, so boundaries sit between cells).
+     * Segments are joined end to end — a shared edge's crossing is computed
+     * identically from both neighbouring cells, so rounded endpoint keys
+     * meet exactly — and open chains that run off the region of interest
+     * are dropped. This is the semantic-segmentation step: instead of a
+     * disc of the estimated diameter, the feature's own footprint (a
+     * mound's ground, a ditch's band) is contoured from the relief. */
+
+    var MS_PAIRS = {
+        1: [[3, 2]], 2: [[2, 1]], 3: [[3, 1]], 4: [[0, 1]], 6: [[0, 2]],
+        7: [[0, 3]], 8: [[0, 3]], 9: [[0, 2]], 11: [[0, 1]], 12: [[3, 1]],
+        13: [[2, 1]], 14: [[3, 2]]
+    };
+    function contourRings(grid, w, h, x0, y0, x1, y1, level) {
+        var segs = [];
+        function cross(ax, ay, av, bx, by, bv) {
+            var t = bv === av ? 0.5 : clamp((level - av) / (bv - av), 0, 1);
+            return [ax + (bx - ax) * t, ay + (by - ay) * t];
+        }
+        x0 = Math.max(0, x0); y0 = Math.max(0, y0);
+        x1 = Math.min(w - 1, x1); y1 = Math.min(h - 1, y1);
+        for (var y = y0; y < y1; y++) {
+            for (var x = x0; x < x1; x++) {
+                var tl = grid[y * w + x], tr = grid[y * w + x + 1];
+                var br = grid[(y + 1) * w + x + 1], bl = grid[(y + 1) * w + x];
+                if (!isNum(tl) || !isNum(tr) || !isNum(br) || !isNum(bl)) continue;
+                var idx = (tl > level ? 8 : 0) | (tr > level ? 4 : 0) | (br > level ? 2 : 0) | (bl > level ? 1 : 0);
+                if (idx === 0 || idx === 15) continue;
+                var edges = [
+                    (tl > level) !== (tr > level) ? cross(x, y, tl, x + 1, y, tr) : null,
+                    (tr > level) !== (br > level) ? cross(x + 1, y, tr, x + 1, y + 1, br) : null,
+                    (bl > level) !== (br > level) ? cross(x, y + 1, bl, x + 1, y + 1, br) : null,
+                    (tl > level) !== (bl > level) ? cross(x, y, tl, x, y + 1, bl) : null
+                ];
+                var pairs;
+                if (idx === 5 || idx === 10) {
+                    var joined = (tl + tr + br + bl) / 4 > level;
+                    pairs = (idx === 5) === joined ? [[0, 3], [1, 2]] : [[0, 1], [2, 3]];
+                } else pairs = MS_PAIRS[idx];
+                if (!pairs) continue;
+                for (var pi = 0; pi < pairs.length; pi++) {
+                    var a = edges[pairs[pi][0]], b = edges[pairs[pi][1]];
+                    if (a && b) segs.push([a, b]);
+                }
+            }
+        }
+        function key(p) { return Math.round(p[0] * 4096) + ',' + Math.round(p[1] * 4096); }
+        var byKey = new Map();
+        segs.forEach(function (s, i) {
+            [s[0], s[1]].forEach(function (p) {
+                var k = key(p);
+                if (!byKey.has(k)) byKey.set(k, []);
+                byKey.get(k).push(i);
+            });
+        });
+        var used = new Uint8Array(segs.length);
+        var rings = [];
+        for (var si = 0; si < segs.length; si++) {
+            if (used[si]) continue;
+            used[si] = 1;
+            var ring = [segs[si][0], segs[si][1]];
+            var closed = false;
+            var guard = 0;
+            while (guard++ <= segs.length + 1) {
+                var head = ring[ring.length - 1];
+                if (ring.length > 2 && key(head) === key(ring[0])) { ring.pop(); closed = true; break; }
+                var cands = byKey.get(key(head)) || [];
+                var nxt = -1;
+                for (var ci = 0; ci < cands.length; ci++) if (!used[cands[ci]]) { nxt = cands[ci]; break; }
+                if (nxt < 0) break;
+                used[nxt] = 1;
+                var s2 = segs[nxt];
+                ring.push(key(s2[0]) === key(head) ? s2[1] : s2[0]);
+            }
+            if (!closed && ring.length > 2 && key(ring[ring.length - 1]) === key(ring[0])) {
+                ring.pop(); closed = true;
+            }
+            if (closed && ring.length >= 4) rings.push(ring);
+        }
+        return rings;
+    }
+
+    function ringAreaAbs(ring) {
+        var a = 0;
+        for (var i = 0; i < ring.length; i++) {
+            var p = ring[i], q = ring[(i + 1) % ring.length];
+            a += p[0] * q[1] - q[0] * p[1];
+        }
+        return Math.abs(a) / 2;
+    }
+
+    function pointInRing(px, py, ring) {
+        var inside = false;
+        for (var i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+            var xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1];
+            if ((yi > py) !== (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi) inside = !inside;
+        }
+        return inside;
+    }
+
+    /* Douglas–Peucker on a closed ring (run open from the first point). */
+    function simplifyClosed(ring, epsilon) {
+        if (ring.length < 8) return ring;
+        var pts = ring.concat([ring[0]]);
+        var keep = new Uint8Array(pts.length);
+        keep[0] = keep[pts.length - 1] = 1;
+        var stack = [[0, pts.length - 1]];
+        while (stack.length) {
+            var span = stack.pop();
+            var a = pts[span[0]], b = pts[span[1]];
+            var dx = b[0] - a[0], dy = b[1] - a[1];
+            var len = Math.hypot(dx, dy) || 1;
+            var maxD = -1, maxI = -1;
+            for (var i = span[0] + 1; i < span[1]; i++) {
+                var d = Math.abs((pts[i][0] - a[0]) * dy - (pts[i][1] - a[1]) * dx) / len;
+                if (d > maxD) { maxD = d; maxI = i; }
+            }
+            if (maxD > epsilon && maxI > 0) {
+                keep[maxI] = 1;
+                stack.push([span[0], maxI], [maxI, span[1]]);
+            }
+        }
+        var out = [];
+        for (var k = 0; k < pts.length - 1; k++) if (keep[k]) out.push(pts[k]);
+        return out.length >= 4 ? out : ring;
+    }
+
+    /* Trace a bank/ditch band around a ring centre: on each ray from the
+     * centre, find the strongest relief extremum in the expected direction
+     * near the nominal radius (that is the feature's own centreline, which
+     * may wander well away from a perfect circle), then walk outward and
+     * inward along the ray to where the relief falls to half the extremum.
+     * Returns { outer, inner, coverage } in cell coordinates, or null when
+     * the band cannot be traced on most rays. */
+    function traceRingBand(grid, w, h, cx, cy, rM, cellSizeM, mode) {
+        var bank = mode === 'bank';
+        var rCells = rM / cellSizeM;
+        var STEPS = 72;
+        var STEP = 0.75;                       /* radial sampling, cells */
+        var lo = rCells * 0.55, hi = rCells * 1.45;
+        var capCells = clamp(clamp(rM * 0.22, 6, 14) / cellSizeM, 1.5, 9);
+        var centres = new Array(STEPS).fill(NaN);
+        var extrema = new Array(STEPS).fill(NaN);
+        var strong = 0;
+        for (var k = 0; k < STEPS; k++) {
+            var a = (k / STEPS) * Math.PI * 2;
+            var ca = Math.cos(a), sa = Math.sin(a);
+            var bestR = NaN, bestV = bank ? -Infinity : Infinity;
+            for (var r = lo; r <= hi; r += STEP) {
+                var v = bilinear(grid, w, h, cx + ca * r, cy + sa * r);
+                if (!isNum(v)) continue;
+                if (bank ? v > bestV : v < bestV) { bestV = v; bestR = r; }
+            }
+            if (isNum(bestR)) { centres[k] = bestR; extrema[k] = bestV; }
+        }
+        var found = centres.filter(isNum).length;
+        if (found < STEPS * 0.7) return null;
+        /* Fill missing rays from their nearest found neighbours, then take
+         * a circular median so single-ray spikes cannot kink the band. */
+        for (var m = 0; m < STEPS; m++) {
+            if (isNum(centres[m])) continue;
+            for (var d = 1; d < STEPS; d++) {
+                var pa = centres[(m - d + STEPS) % STEPS], pb = centres[(m + d) % STEPS];
+                if (isNum(pa) || isNum(pb)) {
+                    centres[m] = isNum(pa) && isNum(pb) ? (pa + pb) / 2 : (isNum(pa) ? pa : pb);
+                    extrema[m] = NaN;
+                    break;
+                }
+            }
+        }
+        var smoothed = centres.slice();
+        for (var s = 0; s < STEPS; s++) {
+            var win = [];
+            for (var e = -2; e <= 2; e++) win.push(centres[(s + e + STEPS) % STEPS]);
+            win.sort(function (p, q) { return p - q; });
+            smoothed[s] = win[2];
+        }
+        centres = smoothed;
+
+        function edgeRadius(ca, sa, centreR, dir, halfLevel) {
+            var edgeR = centreR, prevR = centreR;
+            var prevV = bilinear(grid, w, h, cx + ca * centreR, cy + sa * centreR);
+            for (var d = STEP; d <= capCells + STEP; d += STEP) {
+                var rr = centreR + dir * d;
+                var v = bilinear(grid, w, h, cx + ca * rr, cy + sa * rr);
+                if (!isNum(v)) break;
+                var inside = bank ? v >= halfLevel : v <= halfLevel;
+                if (!inside) {
+                    if (isNum(prevV) && v !== prevV) {
+                        var t = clamp((halfLevel - prevV) / (v - prevV), 0, 1);
+                        edgeR = prevR + (rr - prevR) * t;
+                    } else edgeR = prevR;
+                    return edgeR;
+                }
+                edgeR = rr; prevR = rr; prevV = v;
+                if (d >= capCells) break;
+            }
+            return edgeR;
+        }
+
+        var outer = [], inner = [];
+        for (var k2 = 0; k2 < STEPS; k2++) {
+            var a2 = (k2 / STEPS) * Math.PI * 2;
+            var ca2 = Math.cos(a2), sa2 = Math.sin(a2);
+            var cR = centres[k2];
+            var ex = extrema[k2];
+            if (!isNum(ex)) {
+                var nn = bilinear(grid, w, h, cx + ca2 * cR, cy + sa2 * cR);
+                ex = isNum(nn) ? nn : (bank ? 1 : -1);
+            }
+            if (Math.abs(ex) >= 0.4) strong++;
+            var halfLevel = ex * 0.5;
+            var oR = edgeRadius(ca2, sa2, cR, 1, halfLevel);
+            var iR = edgeRadius(ca2, sa2, cR, -1, halfLevel);
+            if (iR >= oR) { iR = cR - STEP; oR = cR + STEP; }
+            outer.push([cx + ca2 * oR, cy + sa2 * oR]);
+            inner.push([cx + ca2 * iR, cy + sa2 * iR]);
+        }
+        return {
+            outer: simplifyClosed(outer, 0.6),
+            inner: simplifyClosed(inner, 0.6),
+            coverage: strong / STEPS
+        };
+    }
+
     /* ── the detector (one DEM grid in, ADAF-class candidates out) ────── */
 
     function detectFeatures(dem, w, h, cellSizeM, opts) {
@@ -125,6 +393,22 @@
         var reliefS = boxBlur(relief, w, h, smR);       /* filled + smoothed */
         var demS = boxBlur(dem, w, h, smR);
         var pref = prefixSums(reliefS, w, h);
+
+        /* Noise-adaptive floors. The absolute thresholds below were set for
+         * LiDAR-grade relief, but these DEMs carry ~1 m of structured
+         * mosaic/posting noise, so on flat noisy ground they fired on
+         * nothing at all. Every floor is therefore also raised to a
+         * multiple of the scene's own robust relief σ — the noisier the
+         * DEM, the bigger a feature must be to be believed. On clean
+         * relief σ ≈ 0 and the historical absolute floors apply unchanged. */
+        var sigma = robustSigma(reliefS, w, h);
+        var peakFloor = Math.max(0.9, Math.min(4.0, 3.5 * sigma));
+        var promFloor = Math.max(1.0, Math.min(4.5, 3.8 * sigma));
+        var ringFloor = Math.max(0.55, Math.min(2.6, 2.2 * sigma));
+        var scoreFloor = Math.max(0.65, Math.min(3.2, 2.8 * sigma));
+        /* The caps keep the detector alive in genuinely rough terrain
+         * (where an uncapped multiple would silence it entirely); the
+         * cross-source confirmation remains the outer guard there. */
 
         /* Candidates need their full feature neighbourhood inside the grid
          * (the widest ring looked for is 120 m in radius). */
@@ -140,7 +424,7 @@
             for (var y = margin; y < h - margin; y++) {
                 for (var x = margin; x < w - margin; x++) {
                     var v = reliefS[y * w + x];
-                    if (!isNum(v) || v < 0.9) continue;
+                    if (!isNum(v) || v < peakFloor) continue;
                     var isMax = true;
                     for (var dy = -winR; dy <= winR && isMax; dy++) {
                         var row = (y + dy) * w;
@@ -173,10 +457,13 @@
                 var stack = [p.y * w + p.x];
                 seen[p.y * w + p.x] = 1;
                 var areaCells = 0, touched = false;
+                var minX = p.x, maxX = p.x, minY = p.y, maxY = p.y;
                 while (stack.length) {
                     var idx = stack.pop();
                     areaCells++;
                     var cx = idx % w, cy = (idx - cx) / w;
+                    if (cx < minX) minX = cx; else if (cx > maxX) maxX = cx;
+                    if (cy < minY) minY = cy; else if (cy > maxY) maxY = cy;
                     if (Math.abs(cx - p.x) >= bound || Math.abs(cy - p.y) >= bound) touched = true;
                     var nb = [idx - 1, idx + 1, idx - w, idx + w];
                     for (var ni = 0; ni < 4; ni++) {
@@ -192,6 +479,10 @@
                 if (touched) continue;
                 var diameterM = 2 * Math.sqrt((areaCells * cellSizeM * cellSizeM) / Math.PI);
                 if (diameterM < 8 || diameterM > 95) continue;
+                /* A barrow is a compact dome: an elongated footprint is a
+                 * ridge, a ditch bank edge or a terrace lip, not a mound. */
+                var bwCells = Math.max(1, maxX - minX + 1), bhCells = Math.max(1, maxY - minY + 1);
+                if (Math.max(bwCells, bhCells) / Math.min(bwCells, bhCells) > 2.3) continue;
 
                 /* Prominence against the ground just outside the mound. */
                 var annR = (diameterM / 2 + Math.max(10, diameterM * 0.35)) / cellSizeM;
@@ -199,15 +490,45 @@
                 var centre = demS[p.y * w + p.x];
                 if (!isNum(ann.mean) || !isNum(centre)) continue;
                 var prominence = centre - ann.mean;
-                if (prominence < 1.0) continue;
+                if (prominence < promFloor) continue;
                 /* A hillside shoulder has a wild annulus; a mound does not. */
-                if (isNum(ann.range) && ann.range > Math.max(14, prominence * 7)) continue;
+                if (isNum(ann.range) && ann.range > Math.max(10, prominence * 5.5)) continue;
+
+                /* Radial fall-off: strong part-way up the mound, back near
+                 * the ordinary relief just outside it. A broad plateau or
+                 * a noise dome keeps its height at the outer ring. */
+                var inStats = ringStats(reliefS, w, h, p.x, p.y, Math.max(1.5, (diameterM * 0.25) / cellSizeM), 24);
+                var outStats = ringStats(reliefS, w, h, p.x, p.y, Math.max(2, (diameterM * 0.8) / cellSizeM), 24);
+                if (!isNum(inStats.mean) || !isNum(outStats.mean)) continue;
+                if (inStats.mean < 0.38 * p.v) continue;
+                if (outStats.mean > 0.45 * p.v) continue;
+
+                /* Segmentation: contour the mound's own footprint at a low
+                 * relief level (near its ground line), not a disc. */
+                var footprintCells = null;
+                (function contourMound() {
+                    var level = p.v * 0.3;
+                    var ext = Math.ceil((diameterM * 1.05) / cellSizeM) + 4;
+                    var rings = contourRings(reliefS, w, h,
+                        p.x - ext, p.y - ext, p.x + ext, p.y + ext, level);
+                    var best = null, bestArea = 0;
+                    for (var ri2 = 0; ri2 < rings.length; ri2++) {
+                        if (!pointInRing(p.x, p.y, rings[ri2])) continue;
+                        var a2 = ringAreaAbs(rings[ri2]);
+                        if (a2 > bestArea) { bestArea = a2; best = rings[ri2]; }
+                    }
+                    if (!best) return;
+                    if (bestArea < areaCells * 0.45 || bestArea > areaCells * 4.5) return;
+                    footprintCells = simplifyClosed(best, 0.75);
+                }());
 
                 accepted.push({ x: p.x, y: p.y });
                 out.push({
                     kind: 'barrow', col: p.x, row: p.y,
                     diameterM: diameterM, reliefM: prominence,
-                    ringM: 0, mode: 'mound', score: prominence
+                    ringM: 0, mode: 'mound', score: prominence,
+                    footprintCells: footprintCells, footprintHoleCells: null,
+                    noiseSigma: sigma
                 });
             }
         }());
@@ -236,11 +557,11 @@
                         if (!isNum(inner) || !isNum(outer)) continue;
                         var idx = y * w + x;
                         var bank = ring.mean - 0.5 * (inner + outer);
-                        if (ring.mean >= 0.55 && bank > bankScore[idx]) {
+                        if (ring.mean >= ringFloor && bank > bankScore[idx]) {
                             bankScore[idx] = bank; bankR[idx] = radiiM[ri];
                         }
                         var ditch = (-ring.mean) - 0.5 * ((-inner) + (-outer));
-                        if (ring.mean <= -0.55 && ditch > ditchScore[idx]) {
+                        if (ring.mean <= -ringFloor && ditch > ditchScore[idx]) {
                             ditchScore[idx] = ditch; ditchR[idx] = radiiM[ri];
                         }
                     }
@@ -252,7 +573,7 @@
                 for (var y = margin; y < h - margin; y++) {
                     for (var x = margin; x < w - margin; x++) {
                         var v = score[y * w + x];
-                        if (!isFinite(v) || v < 0.65) continue;
+                        if (!isFinite(v) || v < scoreFloor) continue;
                         var isMax = true;
                         for (var dy = -1; dy <= 1 && isMax; dy++)
                             for (var dx = -1; dx <= 1; dx++) {
@@ -277,12 +598,31 @@
                     if (sep < 0.8 * Math.max(f.rM, g.rM)) { suppressed = true; break; }
                 }
                 if (suppressed) continue;
+
+                /* Angular consistency: a real bank/ditch stands off the
+                 * relief most of the way around. On flat noisy ground a
+                 * chance ring mean is carried by a few sectors only. */
+                var cs = ringStats(reliefS, w, h, f.x, f.y, f.rM / cellSizeM, 36);
+                if (f.mode === 'bank') {
+                    if (cs.pos < 0.62 || !(cs.mean >= ringFloor)) continue;
+                } else {
+                    if (cs.neg < 0.62 || !(cs.mean <= -ringFloor)) continue;
+                }
+
+                /* Segmentation: trace the band itself — outer and inner
+                 * edges of the bank/ditch as it actually runs. */
+                var band = traceRingBand(reliefS, w, h, f.x, f.y, f.rM, cellSizeM, f.mode);
+                if (band && band.coverage < 0.55) continue;
+
                 acceptedRings.push(f);
                 var diameter = 2 * f.rM;
                 out.push({
                     kind: diameter < 70 ? 'ringfort' : 'enclosure',
                     col: f.x, row: f.y, diameterM: diameter,
-                    reliefM: f.score, ringM: f.rM, mode: f.mode, score: f.score
+                    reliefM: f.score, ringM: f.rM, mode: f.mode, score: f.score,
+                    footprintCells: band ? band.outer : null,
+                    footprintHoleCells: band ? band.inner : null,
+                    noiseSigma: sigma
                 });
             }
         }());
@@ -329,15 +669,34 @@
             var kind;
             if (p.a.kind === 'barrow' && p.b.kind === 'barrow') kind = 'barrow';
             else kind = diameterM < 70 ? 'ringfort' : 'enclosure';
+            var lat = (p.a.lat + p.b.lat) / 2;
+            var lng = (p.a.lng + p.b.lng) / 2;
+            /* Carry one source's segmented footprint (the stronger
+             * detection's), translated onto the confirmed midpoint so the
+             * outline sits on the reported centre. */
+            var chosen = (p.a.footprint && p.a.footprint.length >= 4) ? p.a :
+                (p.b.footprint && p.b.footprint.length >= 4) ? p.b : null;
+            var footprint = null, footprintHoles = null;
+            if (chosen) {
+                var dLat = lat - chosen.lat, dLng = lng - chosen.lng;
+                var shift = function (ring) {
+                    return ring.map(function (pt) { return [pt[0] + dLat, pt[1] + dLng]; });
+                };
+                footprint = shift(chosen.footprint);
+                footprintHoles = (chosen.footprintHoles && chosen.footprintHoles.length)
+                    ? chosen.footprintHoles.map(shift) : null;
+            }
             out.push({
-                lat: (p.a.lat + p.b.lat) / 2,
-                lng: (p.a.lng + p.b.lng) / 2,
+                lat: lat,
+                lng: lng,
                 kind: kind,
                 diameterM: diameterM,
                 reliefM: ((p.a.reliefM || 0) + (p.b.reliefM || 0)) / 2,
                 score: Math.min(p.a.score || 0, p.b.score || 0),
                 matchDistM: p.d,
                 mode: p.a.mode,
+                footprint: footprint,
+                footprintHoles: footprintHoles,
                 a: p.a, b: p.b
             });
         });
@@ -440,16 +799,31 @@
             var cellM = (tileGroundM(z, lat) / TILE_PX) * stride;
             var found = detectFeatures(grid, w, h, cellM, {});
             var centre = { lat: lat, lng: lng };
+            /* Segmented footprint cells -> [lat, lng] rings on the same
+             * pixel geography as the candidate centre. */
+            function cellsToLatLng(ring) {
+                if (!ring || ring.length < 4) return null;
+                return ring.map(function (pt) {
+                    var ll2 = latLngFromPixel(range.x0 * TILE_PX + pt[0] * stride,
+                        range.y0 * TILE_PX + pt[1] * stride, z);
+                    return [ll2.lat, ll2.lng];
+                });
+            }
             var candidates = [];
             found.forEach(function (f) {
                 var px = range.x0 * TILE_PX + f.col * stride;
                 var py = range.y0 * TILE_PX + f.row * stride;
                 var ll = latLngFromPixel(px, py, z);
                 if (distM(centre, ll) > radiusM * 1.05) return;
+                var footprint = cellsToLatLng(f.footprintCells);
+                var hole = cellsToLatLng(f.footprintHoleCells);
                 candidates.push({
                     source: sourceId, kind: f.kind, lat: ll.lat, lng: ll.lng,
                     diameterM: f.diameterM, reliefM: f.reliefM, ringM: f.ringM,
-                    mode: f.mode, score: f.score
+                    mode: f.mode, score: f.score,
+                    footprint: footprint,
+                    footprintHoles: hole ? [hole] : null,
+                    noiseSigma: f.noiseSigma
                 });
             });
 
@@ -524,7 +898,11 @@
         detectForPoint: detectForPoint,
         _prefixSums: prefixSums,
         _boxMean: boxMean,
-        _bilinear: bilinear
+        _bilinear: bilinear,
+        _robustSigma: robustSigma,
+        _ringStats: ringStats,
+        _contourRings: contourRings,
+        _traceRingBand: traceRingBand
     };
 
     root.DetectLabAdaf = api;
