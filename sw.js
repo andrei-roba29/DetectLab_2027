@@ -1266,7 +1266,7 @@
 // large settings group (js/terrain-options.js). js/lidar-hillshade.js,
 // js/terrain-gl.js, js/terrain-options.js and css/terrain-sheet.css changed.
 // Installed PWAs must refetch them.
-const CACHE_NAME = 'detectlab-v493-adaf-scanner';
+const CACHE_NAME = 'detectlab-v494-lidar-default-arcgis';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1347,10 +1347,12 @@ const PROTECTED_SITES_CACHE_KEY = 'protected-sites';
 //   archeo-report-pdf.js and translations.js.
 // ── Static assets to pre-cache on install ──
 const PRECACHE_URLS = [
+  // v494: the Default settings tick stays ticked and draws the LiDAR layer
+  // exactly as published on ArcGIS (see the CACHE_NAME note).
+  'js/terrain-gl.js?v=9',
+  'js/terrain-options.js?v=16',
+  'js/lidar-hillshade.js?v=3',
   // v491: the LiDAR coverage outline, Default settings tick, Reset buttons (see the CACHE_NAME note).
-  'js/terrain-gl.js?v=8',
-  'js/terrain-options.js?v=15',
-  'js/lidar-hillshade.js?v=2',
   'css/terrain-sheet.css?v=10',
   // v490: the composite fallback — LiDAR tiles as base relief (see the CACHE_NAME note).
   // v489: the LiDAR hillshade lit live without a readable archive (see the CACHE_NAME note).

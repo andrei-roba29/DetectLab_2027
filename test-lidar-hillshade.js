@@ -165,7 +165,8 @@ function panel() {
 
     /* A LiDAR layer is chosen: the elevation source the other modes read stays. */
     const notes = panels.shade.children.filter((el) => String(el.className).includes('vm-note'));
-    assert.strictEqual(notes.length, 2, 'one note without the elevation archive, one with it');
+    assert.strictEqual(notes.length, 3, 'one note without the elevation archive, one with it, plus the Default tick tip');
+    assert(notes[2].textContent.includes('exactly as published on ArcGIS'), 'the tick tip says what ticking does');
     const shown = () => notes.filter((el) => !el.hidden);
     const credit = panels.shade.querySelector('.vm-credit');
     assert.strictEqual(shown().length, 0, 'nothing is said about LiDAR while a source is chosen');
@@ -212,7 +213,17 @@ function panel() {
     defaultTick.onchange();
     assert.strictEqual(options.settings.shade.azimuth, 315, 'ticking Default settings puts the row back to its defaults');
     assert.strictEqual(options.settings.shade.exaggeration, 1);
-    assert.strictEqual(defaultTick.checked, false, 'and the tick clears itself: a one-time action');
+    assert.strictEqual(options.settings.shade.lidar, 'cs917', 'the chosen LiDAR layer is kept');
+    assert.strictEqual(options.settings.shade.lidarDefault, true, 'the tick is a setting now, not a one-time action');
+    assert.strictEqual(defaultTick.checked, true, 'and the box stays ticked');
+    /* Untick: the settings from before the tick come back. */
+    defaultTick.checked = false;
+    defaultTick.onchange();
+    assert.strictEqual(options.settings.shade.lidarDefault, false, 'unticked again');
+    assert.strictEqual(defaultTick.checked, false, 'and the box shows it');
+    assert.strictEqual(options.settings.shade.azimuth, 222, 'unticking restores the light from before the tick');
+    assert.strictEqual(options.settings.shade.exaggeration, 0.4, 'and the rest of the group with it');
+    assert.strictEqual(options.settings.shade.lidar, 'cs917', 'the layer is still the chosen one');
 
     /* An elevation source is chosen again. */
     select.value = 'dem-b';
@@ -244,12 +255,12 @@ async function main() {
 
     /* ── 1. the shell that serves the new files ─────────────────────────── */
     for (const asset of [
-        'js/lidar-hillshade.js?v=2',
+        'js/lidar-hillshade.js?v=3',
         'js/map-app.js?v=20261223-hist-world-maps',
         'js/visualization-modes.js?v=20261223-lidar-light-fix',
-        'js/terrain-options.js?v=15',
+        'js/terrain-options.js?v=16',
         'js/terrain-tiles.js?v=12',
-        'js/terrain-gl.js?v=8'
+        'js/terrain-gl.js?v=9'
     ]) {
         assert(html.includes('src="' + asset + '"') && sw.includes("'" + asset + "'"), asset + ' is tagged in index.html and precached');
     }
@@ -366,6 +377,20 @@ async function main() {
     assert.deepStrictEqual(Array.from(copy.data.slice(12, 16)).slice(0, 3), SHADOW);
     assert(copy.data[15] > 40 && copy.data[15] < 45, 'a half-transparent pixel stays half-transparent: ' + copy.data[15]);
     assert.deepStrictEqual(Array.from(source.data), Array.from(published), 'the pixels as published are not modified (the caller paints a copy)');
+    /* Default settings ticked: the tile exactly as published on ArcGIS — no
+       row colours, no exaggeration, no row opacity, backdrop included. */
+    const rawParams = H.params({ ...shade, lidarDefault: true }, 0.25);
+    assert.strictEqual(rawParams.raw, true, 'the ticked params are the raw ones');
+    assert.strictEqual(rawParams.opacity, 1, 'the row opacity does not touch a raw tile');
+    assert.strictEqual(rawParams.exaggeration, 1, 'nor does exaggeration');
+    assert.deepStrictEqual(at(H.lut(rawParams, 180 / 255, NONE), 60), [60, 60, 60, 255], 'the raw LUT is the identity: grey stays grey');
+    assert.deepStrictEqual(at(H.lut(rawParams, 180 / 255, [[253, 255]]), 255), [255, 255, 255, 255], 'even the backdrop tone stays as published (the tile alpha says where data is)');
+    const rawCopy = { data: new Uint8ClampedArray(published), width: 2, height: 2 };
+    H.paint(rawCopy, rawParams, 180 / 255, NONE);
+    assert.deepStrictEqual(Array.from(rawCopy.data), Array.from(published), 'raw paint leaves the published pixels untouched');
+    const rawTransparent = { data: new Uint8ClampedArray([200, 200, 200, 0, 90, 90, 90, 255]), width: 2, height: 1 };
+    H.paint(rawTransparent, rawParams, 180 / 255, NONE);
+    assert.deepStrictEqual(Array.from(rawTransparent.data), [0, 0, 0, 0, 90, 90, 90, 255], 'a transparent pixel is emptied, an opaque one kept verbatim');
     // isBlank(): what a service answers where it has nothing.
     assert.strictEqual(H.isBlank({ data: new Uint8ClampedArray(4 * 16) }), true, 'nothing opaque');
     assert.strictEqual(H.isBlank({ data: new Uint8ClampedArray(4 * 16).fill(255) }), true, 'one single tone');
@@ -525,8 +550,8 @@ async function main() {
     assert(typeof protocols['dl-lidar'] === 'function', 'the dl-lidar:// protocol is registered');
     assert(gl.includes('stack.lidarShade(live ? paint : null);') && gl.includes('stack.lidar(settings.shade, keys, layer.options.opacity);'),
         "the row's layer is drawn by the stack, over the hillshade the archive's DEM is lit with");
-    assert(gl.includes('root.DetectLabMap3D?.applyHillshade?.(settings.shade);'),
-        'and on the 3D map the viewer\'s own hillshade layer takes the row\'s settings');
+    assert(gl.includes('root.DetectLabMap3D?.applyHillshade?.(asPublished ? null : settings.shade);'),
+        'and on the 3D map the viewer hillshade takes the row settings — or none at all while the Default tick draws the layer as published');
     assert(gl.includes("else if (slot === 'lidar') lidar(null);"), 'and cleared with the row');
 
     const fakeMap = () => {
@@ -826,6 +851,24 @@ async function main() {
     assert.strictEqual(await live.lidarDem(def, 'esri'), false, 'a LERC source cannot stand in');
     assert.strictEqual(await live.lidarDem(def, 'custom'), false, 'a source without tiles cannot stand in');
     assert.strictEqual(liveMap.getSource('dl-gl-lidar-dem'), null, 'and nothing is left installed');
+    /* Default settings ticked: the provider tile is drawn raw — never held
+       back by the archive, pixels exactly as published. */
+    global.DetectLabLidar = archive;
+    assert.strictEqual(await live.lidarDem(def), true);
+    assert.strictEqual(live.lidarShade(paint), true, 'the live hillshade is there before the tick');
+    live.lidarShade(null);
+    assert.strictEqual(liveMap.getLayer('dl-gl-lidar-shade'), null, 'and the ticked row takes it away (applyNow calls lidarShade(null))');
+    live.lidar({ ...shade, lidarDefault: true }, ['cs917'], 0.25);
+    const rawRev = liveMap.getSource('dl-gl-lidar-cs917-src').tiles[0].split('/')[3];
+    const frameBeforeRaw = H.frame;
+    H.frame = async () => ({ data: new Uint8ClampedArray(published), width: 2, height: 2 });
+    try {
+        const rawTile = await protocols['dl-lidar']({ url: 'dl-lidar://cs917/' + rawRev + '/14/9202/5877' }, null);
+        assert.ok(rawTile && rawTile.data, 'the provider tile answers under the tick although the archive covers this ground (x < 9203)');
+        assert.deepStrictEqual(Array.from(rawTile.data.data), Array.from(published), 'and its pixels are exactly as published on ArcGIS');
+    } finally {
+        H.frame = frameBeforeRaw;
+    }
     live.clear('lidar');
     delete global.DetectLabLayers;
     global.DetectLabLidar = archive;
@@ -927,6 +970,9 @@ async function main() {
     assert(read('js/lidar-hillshade.js').includes('function outline(key)'), 'the outline traced from the tiles that answer');
     assert(options.includes('Reset to default|Resetează la valorile implicite'), 'every large settings group carries its Reset to default button');
     assert(options.includes("check('lidarDefault', 'Default settings|Setări implicite'"), 'and the LiDAR layers carry the Default settings tick');
+    assert(options.includes('lidarUserShade'), 'the tick saves the shade settings it replaced, to give them back on untick');
+    assert(gl.includes('settings.shade.lidarDefault') && gl.includes('asPublished'), 'and the GL row draws the layer as published while the tick is on');
+    assert(read('js/lidar-hillshade.js').includes("method: 'raw'"), 'the tiles paint raw under the tick');
     assert(options.includes('function resetGroup(id)'), 'which puts the group back to the settings captured when the sheet was built');
     assert(modes.includes("layer.on('tileload'"), 'and a tile that arrives clears the row\'s message again');
     assert(read('js/terrain-tiles.js').includes('if (source.sparse && coords.z > 0) return overzoom(source, coords);'), 'and a sparse DEM tile stands in with its parent instead of failing the row');

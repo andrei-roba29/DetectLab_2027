@@ -168,13 +168,20 @@ answers, the published extent rectangle is outlined instead. Drawn by the
 stack (`dl-gl-lidar-outline`, a `line` layer over the baked tiles) and by the
 Leaflet overlay alike; it goes with the layer.
 
-## Default settings, and Reset to default (v491)
+## Default settings, and Reset to default (v491, revised v494)
 
 - **„Default settings”** (the tick under the LiDAR notes in the Hillshade
   options, shown while a LiDAR layer is chosen): ticking it puts the
-  Hillshade group's settings back to their defaults — a one-time action, the
-  tick clears itself through the restore. The chosen LiDAR layer is kept:
-  the tick is asked for *that* layer's drawing, not against it.
+  Hillshade group's settings back to their defaults — and the tick *stays*
+  on (v494: it used to clear itself through the restore, which read as a
+  box that would not tick). While it is on, the layer is drawn **exactly
+  as published on ArcGIS**: the provider's own hillshade tiles raw (no
+  row colours, exaggeration or opacity — `params()` returns the raw set,
+  `paint()` leaves the published pixels alone), no live hillshade over
+  them, and the tiles are never held back for the elevation archive. The
+  settings held before the tick are saved and come back when it is
+  unticked; the chosen LiDAR layer is kept either way. A group Reset
+  clears the tick with everything else (it is part of the snapshot).
 - **„Reset to default”** heads every large settings group (Hillshade,
   Contours, Hypsometry, Relief, Analysis, Lighting Effects, Background —
   not the Raster Basemap, whose source the sheet re-syncs on show). It
@@ -260,9 +267,12 @@ held — nothing is downloaded twice.
 
 ## Cache
 
-`CACHE_NAME = 'detectlab-v491-lidar-outline-reset'`; re-tagged
+`CACHE_NAME = 'detectlab-v494-lidar-default-arcgis'`; re-tagged
+`js/terrain-gl.js?v=9`, `js/terrain-options.js?v=16`,
+`js/lidar-hillshade.js?v=3`. (v493 bumped the shell for the ADAF scanner;
+v491: `CACHE_NAME = 'detectlab-v491-lidar-outline-reset'`,
 `js/terrain-gl.js?v=8`, `js/terrain-options.js?v=15`,
-`js/lidar-hillshade.js?v=2`, `css/terrain-sheet.css?v=10`. The previous URLs
+`js/lidar-hillshade.js?v=2`, `css/terrain-sheet.css?v=10`.) The previous URLs
 stay precached for installed PWAs. (v490: `CACHE_NAME =
 'detectlab-v490-lidar-composite'`; `js/terrain-gl.js?v=7`,
 `js/terrain-options.js?v=14`. v489: `CACHE_NAME =
@@ -300,3 +310,7 @@ new in v484.)
 - **v491** outlines the activated layer's coverage, traced from its own
   tiles; adds the „Default settings” tick on the LiDAR layers and a
   „Reset to default” button to every large settings group.
+- **v494** makes the tick persistent and meaningful: while ticked, the
+  group sits at its defaults and the LiDAR layer is drawn exactly as
+  published on ArcGIS (provider tiles raw, no live shading over them, no
+  archive hold-back); unticking restores the settings from before the tick.

@@ -786,8 +786,16 @@
              * the v489 behaviour; it read as the stand-in source cropped to
              * the layer's extent, with the LiDAR layer nowhere to be seen. */
             const viaFallback = lidarDemMode && lidarDemMode.indexOf('source:') === 0;
+            /* „Default settings” ticked: the layer is drawn exactly as
+             * published on ArcGIS, so the provider tile is never held back
+             * for the live hillshade — there is no live hillshade then (the
+             * row's applyNow removes it), and the tiles paint raw
+             * (DLLidarHillshade.params reads the same tick). */
+            const asPublished = !!(shade && shade.lidarDefault);
             const live =
-                viaFallback || !H || !L || typeof L.covers !== 'function' ? null : (coords, signal) => L.covers(coords.z, coords.x, coords.y, signal);
+                asPublished || viaFallback || !H || !L || typeof L.covers !== 'function'
+                    ? null
+                    : (coords, signal) => L.covers(coords.z, coords.x, coords.y, signal);
             let removed = false;
             for (const key of [...lidarLayers.keys()])
                 if (!wanted.includes(key)) {
@@ -1309,15 +1317,24 @@
                     } else if (mode === 'lidar') {
                         /* The row's hillshade, lit from the LiDAR elevation:
                          * the paint is the row's own (direction, altitude,
-                         * exaggeration, colours, method). */
+                         * exaggeration, colours, method). With the „Default
+                         * settings” tick the layer is instead drawn exactly
+                         * as published on ArcGIS: no live hillshade at all,
+                         * the provider's own tiles raw (their params read
+                         * the tick in js/lidar-hillshade.js). */
+                        const asPublished = !!(settings.shade && settings.shade.lidarDefault);
                         const paint = hillshadePaint(settings.shade, layer.options.opacity);
                         if (stack.external) {
                             /* 3D: the viewer's own hillshade layer reads the
                              * DEM the terrain is draped on, and takes the
                              * row's settings (its own paint rules, its own
-                             * opacity). */
+                             * opacity). As published: no live shade on the
+                             * terrain either. */
                             stack.lidar(settings.shade, keys, layer.options.opacity);
-                            root.DetectLabMap3D?.applyHillshade?.(settings.shade);
+                            root.DetectLabMap3D?.applyHillshade?.(asPublished ? null : settings.shade);
+                        } else if (asPublished) {
+                            stack.lidarShade(null);
+                            stack.lidar(settings.shade, keys, layer.options.opacity);
                         } else {
                             const H = root.DLLidarHillshade;
                             const defs = H ? keys.map((key) => H.layer(key)).filter(Boolean) : [];
