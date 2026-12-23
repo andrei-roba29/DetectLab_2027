@@ -271,6 +271,8 @@
     const LIDAR_DEM = 'lidar-pmtiles';
     const LIDAR_DEM_ID = 'dl-gl-lidar-dem';
     const LIDAR_SHADE_ID = 'dl-gl-lidar-shade';
+    const LIDAR_OUTLINE_ID = 'dl-gl-lidar-outline';
+    const LIDAR_OUTLINE_SRC = 'dl-gl-lidar-outline-src';
     /** Texels a tile leaves empty take the height of the valid texels around
      *  them (a few rings), so the edge of the data is not a cliff; what is
      *  still empty becomes the DEM floor, which is never lit. */
@@ -848,7 +850,92 @@
                 reorder();
                 changed();
             }
+            /* Where the layers' data is: the dashed coverage outline,
+             * derived from the tiles (js/lidar-hillshade.js outline()). */
+            lidarOutline(wanted.map((key) => H && H.layer(key)));
             return true;
+        }
+        /* The dashed outline of the drawn layers' coverage, so the user can
+         * see where an activated LiDAR layer actually is. The geometry is
+         * walked from the tiles themselves and cached per layer in
+         * js/lidar-hillshade.js; a layer whose walk answers nothing falls
+         * back to its published extent rectangle. Each call supersedes the
+         * last (a light turn re-enters lidar()): only the newest answer is
+         * drawn. */
+        let lidarOutlineStamp = 0;
+        function removeLidarOutline() {
+            lidarOutlineStamp++;
+            if (map.getLayer(LIDAR_OUTLINE_ID)) map.removeLayer(LIDAR_OUTLINE_ID);
+            if (map.getSource(LIDAR_OUTLINE_SRC)) map.removeSource(LIDAR_OUTLINE_SRC);
+        }
+        function lidarOutline(defs) {
+            const list = (defs || []).filter(Boolean);
+            if (!list.length) {
+                removeLidarOutline();
+                return;
+            }
+            const H = root.DLLidarHillshade;
+            const stamp = ++lidarOutlineStamp;
+            const rect = (b) =>
+                b
+                    ? [
+                          [
+                              [b[0], b[1]],
+                              [b[2], b[1]],
+                              [b[2], b[3]],
+                              [b[0], b[3]],
+                              [b[0], b[1]]
+                          ]
+                      ]
+                    : [];
+            const asked = list.map((def) =>
+                H && typeof H.outline === 'function'
+                    ? H.outline(def.key).catch(() => null)
+                    : Promise.resolve(null)
+            );
+            Promise.all(asked)
+                .then((results) => {
+                    if (stamp !== lidarOutlineStamp) return;
+                    const rings = [];
+                    results.forEach((r, i) => {
+                        const use = r && r.length ? r : rect(list[i].bounds);
+                        for (const ring of use) rings.push(ring);
+                    });
+                    if (!rings.length) {
+                        removeLidarOutline();
+                        return;
+                    }
+                    const data = {
+                        type: 'FeatureCollection',
+                        features: [
+                            { type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: rings } }
+                        ]
+                    };
+                    const source = map.getSource(LIDAR_OUTLINE_SRC);
+                    if (source && typeof source.setData === 'function') source.setData(data);
+                    else {
+                        removeLidarOutline();
+                        lidarOutlineStamp = stamp;
+                        map.addSource(LIDAR_OUTLINE_SRC, { type: 'geojson', data });
+                        map.addLayer(
+                            {
+                                id: LIDAR_OUTLINE_ID,
+                                type: 'line',
+                                source: LIDAR_OUTLINE_SRC,
+                                paint: {
+                                    'line-color': '#ff5533',
+                                    'line-width': 2,
+                                    'line-dasharray': [2, 1.4],
+                                    'line-opacity': 0.95
+                                }
+                            },
+                            beforeIdOf('matcap')
+                        );
+                    }
+                    reorder();
+                    changed();
+                })
+                .catch(() => {});
         }
         /** Matcap / Phong / terrain shadows as live GL layers. On the 3D map
          *  the viewer module owns them (externalLighting). */

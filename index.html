@@ -868,7 +868,7 @@
         }
 
     </style>
-    <link rel="stylesheet" href="css/terrain-sheet.css?v=9">
+    <link rel="stylesheet" href="css/terrain-sheet.css?v=10">
     <link rel="stylesheet" href="css/historical-imagery.css?v=20261221-historical-images">
     <link rel="stylesheet" href="css/tools.css?v=1">
     <script>
@@ -5504,15 +5504,15 @@
     <!-- The Romanian LiDAR layers the Hillshade row's elevation select lists
          (js/terrain-gl.js draws the chosen one; js/lidar-hillshade.js owns the
          layers and their paint). -->
-    <script src="js/lidar-hillshade.js?v=1"></script>
-    <script src="js/terrain-options.js?v=14"></script>
+    <script src="js/lidar-hillshade.js?v=2"></script>
+    <script src="js/terrain-options.js?v=15"></script>
     <!-- The terrain layers of Iconem's terrain-viewer, drawn by MapLibre itself:
          a native hillshade and colour relief over a raster-dem source, raster
          layers over the tiles the kernels draw, live GL layers for the light —
          on a host glued to the 2D map and on the 3D map (js/terrain-gl.js).
          The Leaflet overlays above stay as the fallback without WebGL. -->
     <script src="js/terrain-tiles.js?v=12"></script>
-    <script src="js/terrain-gl.js?v=7"></script>
+    <script src="js/terrain-gl.js?v=8"></script>
     <!-- Sources section of the sheet: Terrain, Basemaps and Overlays, Sources
          Coverage. The library is generated (tools/build-source-library.mjs);
          the engine has no DOM in it; the section loads before the sheet. -->

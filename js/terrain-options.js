@@ -29,6 +29,11 @@ window.buildTerrainOptions = function (rows, panels, refresh) {
     };
     // One light for hillshade, Phong and both kinds of shadow.
     const light = { azimuth: 315, altitude: 45, mode: 'free', day: 172, hour: 12, clock: 'local' };
+    /* The sections that carry a „Reset to default” button: every large
+     * settings group but the Raster Basemap, whose source the sheet
+     * re-syncs from the basemap on show anyway. */
+    const RESET_GROUPS = ['shade', 'contours', 'hypsometry', 'relief', 'analysis', 'lighting', 'background'];
+    const LIGHT_DEFAULTS = { azimuth: 315, altitude: 45, mode: 'free', day: 172, hour: 12, clock: 'local' };
     // Session-only edits of named ramps: ramp id → { stops?, discrete?, bw? }.
     const session = {};
     const advanced = { analysis: true, relief: true, lighting: true };
@@ -79,6 +84,12 @@ window.buildTerrainOptions = function (rows, panels, refresh) {
         key = mode = id;
         settings[id] = {};
         groups[id] = [];
+        if (RESET_GROUPS.includes(id)) {
+            const bar = node(parent, 'div', null, 'vm-resetbar');
+            const btn = node(bar, 'button', 'Reset to default|Resetează la valorile implicite', 'vm-reset');
+            btn.type = 'button';
+            btn.onclick = () => resetGroup(id);
+        }
     }
     const title = (label) => node(parent, 'div', label, 'vm-group-title');
     function vis(line, show) {
@@ -111,6 +122,40 @@ window.buildTerrainOptions = function (rows, panels, refresh) {
     function changed(id, data = settings[key], target = key, group = mode) {
         update();
         refresh(group, id, target);
+    }
+    /* „Reset to default”: the section's settings (its sub-groups included)
+     * back to the ones captured when the sheet was built, controls redrawn,
+     * layers rebuilt. The shared light goes back to its defaults with
+     * Hillshade and Lighting (the two sections that own it), and both rows
+     * are refreshed then, since they read the same light. A row's on/off
+     * state is not part of its settings snapshot — it is kept. */
+    const groupDefaults = {};
+    function restoreInto(target, snap) {
+        for (const k of Object.keys(target)) if (!(k in snap)) delete target[k];
+        Object.assign(target, JSON.parse(JSON.stringify(snap)));
+    }
+    function resetGroup(id) {
+        const snap = groupDefaults[id];
+        if (!snap) return;
+        const touchesLight = id === 'shade' || id === 'lighting';
+        if (touchesLight) Object.assign(light, { ...LIGHT_DEFAULTS });
+        /* The LiDAR layer in the elevation select is a layer choice, not a
+           setting: resetting the Hillshade group (and the „Default settings”
+           tick on those layers) puts the paint back to defaults without
+           deselecting the layer it was asked for. */
+        const keepLidar = id === 'shade' ? settings.shade.lidar : undefined;
+        restoreInto(settings[id], snap.main);
+        for (const sub of Object.keys(snap.subs)) restoreInto(settings[sub], snap.subs[sub]);
+        if (id === 'shade') {
+            settings.shade.lidar = keepLidar;
+            /* The elevation select's own holder, apart from settings.shade. */
+            for (const s of sourceSelects) if (s.lidar) s.data.source = snap.main.source;
+        }
+        update();
+        if (touchesLight) {
+            refresh('shade', 'reset', 'shade');
+            refresh('lighting', 'reset', 'lighting');
+        } else refresh(id, 'reset', id);
     }
 
     // ── rows ────────────────────────────────────────────────────────────────
@@ -2083,6 +2128,16 @@ window.buildTerrainOptions = function (rows, panels, refresh) {
             'vm-note'
         );
         vis(lidarBakedNote, () => !!settings.shade.lidar && !lidarArchive());
+        /* „Default settings”: while a LiDAR layer is chosen, ticking this
+         * puts the row's settings back to their defaults (a one-time
+         * action: the tick resets the group, snapshot included, so the
+         * box clears itself again through update()). */
+        check('lidarDefault', 'Default settings|Setări implicite', false, '', {
+            show: () => !!settings.shade.lidar,
+            onChange: (v) => {
+                if (v) resetGroup('shade');
+            }
+        });
         credit = node(parent, 'small', null, 'vm-credit');
         const s = settings.shade;
         const supports = {
@@ -3064,6 +3119,15 @@ window.buildTerrainOptions = function (rows, panels, refresh) {
         return snapshot;
     }
     update();
+    /* The defaults the Reset buttons go back to: the settings as built,
+       section by section, sub-groups included (captured after the first
+       update(), so the shared light's copies are in them). */
+    for (const id of RESET_GROUPS) {
+        if (!settings[id]) continue;
+        const subs = {};
+        for (const sub of groups[id] || []) if (settings[sub]) subs[sub] = JSON.parse(JSON.stringify(settings[sub]));
+        groupDefaults[id] = { main: JSON.parse(JSON.stringify(settings[id])), subs };
+    }
     return {
         settings,
         groups,

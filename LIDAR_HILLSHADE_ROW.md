@@ -152,6 +152,38 @@ layer to retry) is true; and `liveDem()` itself falls back to the registry DEM
 when the terrain's DEM is the archive's unavailable descriptor, so the
 lighting layers shade the relief even while the draped terrain stays flat.
 
+## The coverage outline (v491)
+
+While a LiDAR layer is the row's hillshade, its coverage is outlined dashed
+(`#ff5533`) so the user can see where the layer actually is. The services
+publish no footprint polygon — a MapServer tile service names only its
+rectangular `fullExtent` (verified on `CS_917`, 2026-12-23) — so the contour
+is **derived from the tiles themselves** (`DLLidarHillshade.outline(key)` in
+`js/lidar-hillshade.js`): the extent is walked tile by tile at the finest low
+zoom whose tile count stays ≤180, through the same `frame()` the map reads
+(a tile answered with nothing — 404 or one flat tone — counts as no data),
+the boundary of the answering tiles is traced, collinear steps dropped and
+the ring smoothed once (Chaikin). Cached per layer for the visit; if no tile
+answers, the published extent rectangle is outlined instead. Drawn by the
+stack (`dl-gl-lidar-outline`, a `line` layer over the baked tiles) and by the
+Leaflet overlay alike; it goes with the layer.
+
+## Default settings, and Reset to default (v491)
+
+- **„Default settings”** (the tick under the LiDAR notes in the Hillshade
+  options, shown while a LiDAR layer is chosen): ticking it puts the
+  Hillshade group's settings back to their defaults — a one-time action, the
+  tick clears itself through the restore. The chosen LiDAR layer is kept:
+  the tick is asked for *that* layer's drawing, not against it.
+- **„Reset to default”** heads every large settings group (Hillshade,
+  Contours, Hypsometry, Relief, Analysis, Lighting Effects, Background —
+  not the Raster Basemap, whose source the sheet re-syncs on show). It
+  restores the settings captured when the sheet was built (sub-groups
+  included), redraws the controls and rebuilds the row's layers; the shared
+  light returns to 315°/45° with Hillshade and Lighting (and both rows are
+  refreshed then). A row's on/off state is not part of the snapshot and is
+  kept.
+
 ## The flat tone (baked tiles)
 
 A standard hillshade (315°, 45°) paints flat ground at 180/255, and that is
@@ -215,10 +247,11 @@ held — nothing is downloaded twice.
   diagnosed. Such a tile is not drawn and the parent tile shows through.
 - **No browser was available where this was written, and the real PMTiles
   archive was not read.** The behaviour is checked with
-  `test-lidar-hillshade.js` (§6, §6b and §6c: the stack, the DEM source, the
-  protocol, the paint writes, the rebuild, the `covers` hand-over, and the
+  `test-lidar-hillshade.js` (§6, §6b, §6c and §6d: the stack, the DEM source,
+  the protocol, the paint writes, the rebuild, the `covers` hand-over, the
   v489/v490 fallback DEM when the archive is absent or unreadable — the
-  composite translucency included — Node, with
+  composite translucency included — and the v491 tile-traced outline and
+  resets, the panel built for real included — Node, with
   a stand-in for MapLibre and for the network, and the real settings panel
   against a small DOM of its own) and with `test-map3d-lidar-hillshade.js`
   (the viewer opened on a recording stand-in for the map), not on the live
@@ -227,9 +260,12 @@ held — nothing is downloaded twice.
 
 ## Cache
 
-`CACHE_NAME = 'detectlab-v490-lidar-composite'`; re-tagged
-`js/terrain-gl.js?v=7`, `js/terrain-options.js?v=14`. The previous URLs stay
-precached for installed PWAs. (v489: `CACHE_NAME =
+`CACHE_NAME = 'detectlab-v491-lidar-outline-reset'`; re-tagged
+`js/terrain-gl.js?v=8`, `js/terrain-options.js?v=15`,
+`js/lidar-hillshade.js?v=2`, `css/terrain-sheet.css?v=10`. The previous URLs
+stay precached for installed PWAs. (v490: `CACHE_NAME =
+'detectlab-v490-lidar-composite'`; `js/terrain-gl.js?v=7`,
+`js/terrain-options.js?v=14`. v489: `CACHE_NAME =
 'detectlab-v489-lidar-light-fix'`; `js/terrain-gl.js?v=6`,
 `js/terrain-tiles.js?v=12`, `js/terrain-options.js?v=13`,
 `js/visualization-modes.js?v=20261223-lidar-light-fix`,
@@ -261,3 +297,6 @@ new in v484.)
   cropped to the layer's extent, the LiDAR layer nowhere to be seen); they
   stay as the base relief, with the live hillshade shaded translucently
   (alpha × 0.45) over them.
+- **v491** outlines the activated layer's coverage, traced from its own
+  tiles; adds the „Default settings” tick on the LiDAR layers and a
+  „Reset to default” button to every large settings group.
