@@ -33,11 +33,12 @@
  * Exposes window.DetectLabLidar:
  *   .isConfigured()  .register(maplibre)  .header()  .sourceSpec()
  *   .terrainSource() .attribution()  .decodeTile(z, x, y, signal)  .status()
+ *   .covers(z, x, y, signal)           — has the archive elevation for a 256 px tile
  * ========================================================================== */
 (function (root) {
     'use strict';
 
-    var VERSION = '2026-12-20-lidar-source-v1';
+    var VERSION = '2026-12-23-lidar-source-v2';
     var ATTRIBUTION_URL = 'data/lidar-attribution.json';
     var ATTRIBUTION_FALLBACK = 'LiDAR elevation (PMTiles)';
     var HEADER_TIMEOUT_MS = 20000;
@@ -84,6 +85,8 @@
             state.archive = new lib.PMTiles(url);
             state.header = null;
             state.headerPromise = null;
+            raw.clear();
+            coverHeader = null;
         }
         return state.archive;
     }
@@ -111,18 +114,23 @@
         var url = String((params && params.url) || '');
         var base = configuredUrl();
         /* A tile request for THIS archive: pmtiles://<signed URL>/z/x/y. */
-        var mine = !!base && url.indexOf('pmtiles://' + base) === 0 &&
-            /^\/\d+\/\d+\/\d+$/.test(url.slice(('pmtiles://' + base).length));
+        var match = base ? /^\/(\d+)\/(\d+)\/(\d+)$/.exec(url.slice(('pmtiles://' + base).length)) : null;
+        var mine = !!base && url.indexOf('pmtiles://' + base) === 0 && !!match;
         if (mine && p.tiles && typeof p.tiles.get === 'function' && !p.tiles.get(base)) p.add(archive());
-        var result = p.tile(params, abortController);
+        /* The archive's tiles come from tileBytes(): one request per tile
+         * however many readers there are — the terrain, the hillshade, the
+         * live lighting layers and the coverage question of the 2D row all
+         * read the same tile. Everything else (TileJSON, other archives)
+         * keeps the library's own behaviour. */
+        var result = mine
+            ? tileBytes(Number(match[1]), Number(match[2]), Number(match[3]), abortController && abortController.signal)
+            : p.tile(params, abortController);
         if (!mine) return result;
         return Promise.resolve(result).then(function (res) {
             var data = res && res.data;
             if (data == null || data.length === 0) {
                 state.missingTiles += 1;
-                var match = /\/(\d+)\/(\d+)\/(\d+)\s*$/.exec(url);
-                var error = new Error('LiDAR tile not found in the archive' +
-                    (match ? ': ' + match[1] + '/' + match[2] + '/' + match[3] : ''));
+                var error = new Error('LiDAR tile not found in the archive: ' + match[1] + '/' + match[2] + '/' + match[3]);
                 /* A sparse archive is normal — the parent tile stands in. The
                  * 3D view counts these instead of reporting each one. */
                 error.lidarMissingTile = true;
@@ -340,6 +348,128 @@
         return state.attributionPromise;
     }
 
+    /* ── one tile as bytes, kept for the next reader ─────────────────────── */
+    var RAW_MAX = 64;
+    var raw = new Map(); /* 'z/x/y' → { promise, controller, waiters }, least recently used first */
+    var coverHeader = null;
+
+    function abortError() {
+        var error = new Error('The operation was aborted');
+        error.name = 'AbortError';
+        return error;
+    }
+
+    /**
+     * The bytes of tile (z, x, y) as the archive has them, or null when it
+     * has no such tile. ONE request per tile however many readers there are
+     * (the 3D terrain, the hillshade, the live lighting layers, the coverage
+     * question of the 2D row). A reader that gives up takes its hand off the
+     * request; the request is cancelled only when the last one does, so one
+     * consumer's abort never cancels another's tile. A failed request is not
+     * kept.
+     */
+    function tileBytes(z, x, y, signal) {
+        var key = z + '/' + x + '/' + y;
+        var entry = raw.get(key);
+        if (entry) {
+            raw.delete(key);
+            raw.set(key, entry);
+        } else {
+            var a;
+            try {
+                a = archive();
+            } catch (error) {
+                return Promise.reject(error);
+            }
+            var controller = typeof AbortController === 'function' ? new AbortController() : null;
+            entry = { promise: null, controller: controller, waiters: 0 };
+            entry.promise = a.getHeader().then(function (header) {
+                return a.getZxy(z, x, y, controller ? controller.signal : undefined).then(function (tile) {
+                    return tile && tile.data ? { data: tile.data, type: header && header.tileType } : null;
+                });
+            });
+            entry.promise.catch(function () {
+                if (raw.get(key) === entry) raw.delete(key);
+            });
+            raw.set(key, entry);
+            if (raw.size > RAW_MAX) raw.delete(raw.keys().next().value);
+        }
+        if (!signal) return entry.promise;
+        entry.waiters += 1;
+        return new Promise(function (resolve, reject) {
+            var settled = false;
+            function leave() {
+                if (settled) return false;
+                settled = true;
+                entry.waiters -= 1;
+                if (signal.removeEventListener) signal.removeEventListener('abort', onAbort);
+                return true;
+            }
+            function onAbort() {
+                if (!leave()) return;
+                if (entry.waiters <= 0 && entry.controller) {
+                    try { entry.controller.abort(); } catch (e) { /* already finished */ }
+                }
+                reject(abortError());
+            }
+            if (signal.aborted) return onAbort();
+            if (signal.addEventListener) signal.addEventListener('abort', onAbort);
+            entry.promise.then(
+                function (tile) { if (leave()) resolve(tile); },
+                function (error) { if (leave()) reject(error); }
+            );
+        });
+    }
+
+    /** The header for the coverage question: asked once per page. A header
+     *  that cannot be read stays unread (the caller then keeps the tiles it
+     *  has) instead of being asked for again on every tile. */
+    function headerForCoverage() {
+        if (state.header) return Promise.resolve(state.header);
+        if (!coverHeader) {
+            coverHeader = header().catch(function () {
+                return null;
+            });
+        }
+        return coverHeader;
+    }
+
+    /**
+     * Has the archive elevation for the ground a 256 px tile (z, x, y) covers?
+     * A 256 px tile at z is a quarter of a 512 px archive tile at z − 1; past
+     * the archive's last level the tile at that level stands in, exactly as
+     * MapLibre overzooms it. A tile the archive does not have is not a hole
+     * on the map: the parent tile stands in, so an ancestor answers for it.
+     */
+    function covers(z, x, y, signal) {
+        if (!isConfigured()) return Promise.resolve(false);
+        return headerForCoverage()
+            .then(function (h) {
+                if (!h) return false;
+                var min = Number(h.minZoom) || 0;
+                var max = Number(h.maxZoom) || 0;
+                var level = Math.min(z - 1, max);
+                if (level < min) return false;
+                var shift = z - 1 - level;
+                var ax = x >> shift;
+                var ay = y >> shift;
+                function step() {
+                    return tileBytes(level, ax, ay, signal).then(function (tile) {
+                        if (tile) return true;
+                        level -= 1;
+                        ax >>= 1;
+                        ay >>= 1;
+                        return level < min ? false : step();
+                    });
+                }
+                return step();
+            })
+            .catch(function () {
+                /* The archive could not be read: the caller keeps what it has. */
+                return false;
+            });
+    }
+
     /* ── one tile as elevations (the live lighting layers of the 3D view) ── */
     function makeCanvas(w, h) {
         if (typeof root.OffscreenCanvas === 'function') return new root.OffscreenCanvas(w, h);
@@ -362,44 +492,36 @@
      * the header and the directories are not fetched again.
      */
     function decodeTile(z, x, y, signal) {
-        var a;
-        try {
-            a = archive();
-        } catch (error) {
-            return Promise.reject(error);
-        }
         /* The header first (cached on the shared instance): it says which
          * image type the tiles are, so the Blob handed to createImageBitmap
          * is never mislabelled. */
-        return a.getHeader().then(function (header) {
-            return a.getZxy(z, x, y, signal).then(function (tile) {
-                if (!tile || !tile.data) return null;
-                var blob = new Blob([new Uint8Array(tile.data)], { type: tileMime(header) });
-                return root.createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
-                    .then(function (bitmap) {
-                        try {
-                            var w = bitmap.width;
-                            var h = bitmap.height;
-                            var ctx = makeCanvas(w, h).getContext('2d', { willReadFrequently: true });
-                            ctx.imageSmoothingEnabled = false;
-                            ctx.drawImage(bitmap, 0, 0);
-                            var px = ctx.getImageData(0, 0, w, h).data;
-                            var data = new Float32Array(w * h);
-                            var valid = null;
-                            for (var i = 0, j = 0; i < w * h; i++, j += 4) {
-                                /* Terrarium: R·256 + G + B/256 − 32768 */
-                                data[i] = px[j] * 256 + px[j + 1] + px[j + 2] / 256 - 32768;
-                                if (px[j + 3] < 255) {
-                                    if (!valid) valid = new Uint8Array(w * h).fill(1);
-                                    valid[i] = 0;
-                                }
+        return tileBytes(z, x, y, signal).then(function (tile) {
+            if (!tile) return null;
+            var blob = new Blob([new Uint8Array(tile.data)], { type: tileMime({ tileType: tile.type }) });
+            return root.createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+                .then(function (bitmap) {
+                    try {
+                        var w = bitmap.width;
+                        var h = bitmap.height;
+                        var ctx = makeCanvas(w, h).getContext('2d', { willReadFrequently: true });
+                        ctx.imageSmoothingEnabled = false;
+                        ctx.drawImage(bitmap, 0, 0);
+                        var px = ctx.getImageData(0, 0, w, h).data;
+                        var data = new Float32Array(w * h);
+                        var valid = null;
+                        for (var i = 0, j = 0; i < w * h; i++, j += 4) {
+                            /* Terrarium: R·256 + G + B/256 − 32768 */
+                            data[i] = px[j] * 256 + px[j + 1] + px[j + 2] / 256 - 32768;
+                            if (px[j + 3] < 255) {
+                                if (!valid) valid = new Uint8Array(w * h).fill(1);
+                                valid[i] = 0;
                             }
-                            return { data: data, width: w, height: h, valid: valid };
-                        } finally {
-                            if (bitmap.close) bitmap.close();
                         }
-                    });
-            });
+                        return { data: data, width: w, height: h, valid: valid };
+                    } finally {
+                        if (bitmap.close) bitmap.close();
+                    }
+                });
         });
     }
 
@@ -432,11 +554,14 @@
         attribution: attribution,
         renderAttribution: renderAttribution,
         decodeTile: decodeTile,
+        covers: covers,
         status: status,
         /* the shared objects, for the tests and for a support session */
         _archive: function () { return state.archive; },
         _protocol: function () { return state.protocol; },
         _reset: function () {
+            raw.clear();
+            coverHeader = null;
             state.url = null;
             state.protocol = null;
             state.archive = null;

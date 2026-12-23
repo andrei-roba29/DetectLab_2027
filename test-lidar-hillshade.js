@@ -164,9 +164,11 @@ function panel() {
     assert.strictEqual(options.settings.shade.lidar, '');
 
     /* A LiDAR layer is chosen: the elevation source the other modes read stays. */
-    const note = panels.shade.children.find((el) => String(el.className).includes('vm-note'));
+    const notes = panels.shade.children.filter((el) => String(el.className).includes('vm-note'));
+    assert.strictEqual(notes.length, 2, 'one note without the elevation archive, one with it');
+    const shown = () => notes.filter((el) => !el.hidden);
     const credit = panels.shade.querySelector('.vm-credit');
-    assert.strictEqual(note.hidden, true, 'nothing is said about LiDAR while a source is chosen');
+    assert.strictEqual(shown().length, 0, 'nothing is said about LiDAR while a source is chosen');
     select.value = 'lidar:cs917';
     select.onchange();
     assert.strictEqual(options.settings.shade.lidar, 'cs917', 'the row is told which layer to draw');
@@ -174,9 +176,20 @@ function panel() {
     assert.strictEqual(select.value, 'lidar:cs917', 'the select keeps showing it');
     assert.deepStrictEqual(calls, [['shade', 'source', 'shade']], 'the row is asked to rebuild itself');
     assert.strictEqual(credit.textContent, '© LIDAR CS - LAKI III', 'the credit is the layer\'s');
-    assert.strictEqual(note.hidden, false, 'and the note says what the light does not do');
-    assert(note.textContent.includes('so the light (direction and altitude) is already in them and does not change them'));
-    assert(note.textContent.includes('The other modes keep the elevation source you had'));
+    /* No archive in this page: the tiles are the provider's own hillshades. */
+    assert.strictEqual(shown().length, 1, 'and one note says what the light does not do');
+    assert(shown()[0].textContent.includes('so the light (direction and altitude) is already in them and does not change them'));
+    assert(shown()[0].textContent.includes('The other modes keep the elevation source you had'));
+    /* With the archive, the relief is lit live from it. */
+    window.DetectLabLidar = { isConfigured: () => true };
+    options.update();
+    assert.strictEqual(shown().length, 1, 'still one note');
+    assert(shown()[0].textContent.includes('the relief is lit live from the LiDAR elevation archive'));
+    assert(shown()[0].textContent.includes('the provider\'s own hillshade is drawn instead, with its light already in it'));
+    delete window.DetectLabLidar;
+    options.update();
+    assert.strictEqual(shown().length, 1);
+    assert(shown()[0].textContent.includes('so the light (direction and altitude) is already in them'));
 
     /* An elevation source is chosen again. */
     select.value = 'dem-b';
@@ -184,7 +197,7 @@ function panel() {
     assert.strictEqual(options.settings.shade.source, 'dem-b');
     assert.strictEqual(options.settings.shade.lidar, '');
     assert.strictEqual(select.value, 'dem-b');
-    assert.strictEqual(note.hidden, true);
+    assert.strictEqual(shown().length, 0);
     assert.strictEqual(credit.textContent, '© B');
 
     /* A source of your own, added later, joins the list above the group. */
@@ -210,10 +223,10 @@ async function main() {
     for (const asset of [
         'js/lidar-hillshade.js?v=1',
         'js/map-app.js?v=20261222-austro-hungary-19',
-        'js/visualization-modes.js?v=20261222-lidar-source',
-        'js/terrain-options.js?v=11',
+        'js/visualization-modes.js?v=20261223-lidar-relight',
+        'js/terrain-options.js?v=12',
         'js/terrain-tiles.js?v=11',
-        'js/terrain-gl.js?v=4'
+        'js/terrain-gl.js?v=5'
     ]) {
         assert(html.includes('src="' + asset + '"') && sw.includes("'" + asset + "'"), asset + ' is tagged in index.html and precached');
     }
@@ -483,7 +496,10 @@ async function main() {
     const protocols = {};
     assert.strictEqual(GL.registerProtocols({ addProtocol: (name, fn) => (protocols[name] = fn) }), true);
     assert(typeof protocols['dl-lidar'] === 'function', 'the dl-lidar:// protocol is registered');
-    assert(gl.includes("if (mode === 'lidar') stack.lidar(settings.shade, keys, layer.options.opacity);"), "the row's layer is drawn by the stack");
+    assert(gl.includes('stack.lidarShade(live ? paint : null);') && gl.includes('stack.lidar(settings.shade, keys, layer.options.opacity);'),
+        "the row's layer is drawn by the stack, over the hillshade the archive's DEM is lit with");
+    assert(gl.includes('root.DetectLabMap3D?.applyHillshade?.(settings.shade);'),
+        'and on the 3D map the viewer\'s own hillshade layer takes the row\'s settings');
     assert(gl.includes("else if (slot === 'lidar') lidar(null);"), 'and cleared with the row');
 
     const fakeMap = () => {
@@ -515,7 +531,11 @@ async function main() {
             },
             addLayer(spec, before) {
                 calls.push(['addLayer', spec.id, before]);
-                layers.set(spec.id, { ...spec, before });
+                layers.set(spec.id, { ...spec, before, paint: { ...(spec.paint || {}) } });
+            },
+            setPaintProperty(id, name, value) {
+                calls.push(['setPaintProperty', id, name, value]);
+                layers.get(id).paint[name] = value;
             },
             removeLayer(id) {
                 calls.push(['removeLayer', id]);
@@ -570,7 +590,9 @@ async function main() {
     const drawn = [16, 32, 48, 128, 240, 224, 208, 128, 240, 224, 208, 0, 16, 32, 48, 42];
     assert.deepStrictEqual(Array.from(painted1.data.data), drawn, 'black, white, flat and a half-transparent dark pixel, in the row\'s colours');
     assert.deepStrictEqual(Array.from(small.data), Array.from(published), 'the tile as published is kept for the next paint');
-    // The same tile under another light is the same picture: the light is in the tiles.
+    // The same tile under another light is the same picture: the provider's
+    // light is in the tiles (the row's own light is at work on the hillshade
+    // over the archive's DEM — below).
     stack.lidar({ ...shade, azimuth: 10, altitude: 80 }, ['cs917', 'dj917'], 0.5);
     assert.strictEqual(setTiles().length, 0, 'the light does not repaint the LiDAR layers');
     // The colours, the exaggeration and the opacity do.
@@ -611,6 +633,121 @@ async function main() {
     assert.strictEqual(stack.lidar(shade, ['bh', 'ar', 'ab', 'hd'], 1), true, 'the four counties are not layers of this row');
     assert.deepStrictEqual([...map.layers.keys()], []);
 
+    /* ── 6b. the row's hillshade, lit live from the LiDAR elevation archive ── */
+    const decoded = [];
+    const archive = {
+        isConfigured: () => true,
+        header: async () => ({ minZoom: 0, maxZoom: 14 }),
+        decodeTile: async (z, x, y) => {
+            decoded.push([z, x, y]);
+            return z === 14 && x === 4601 && y === 2938 ? { data: new Float32Array(4).fill(120), width: 2, height: 2, valid: null } : null;
+        },
+        covers: async (z, x, y) => x < 9203
+    };
+    global.DetectLabLidar = archive;
+    const liveMap = fakeMap();
+    const live = GL.stackFor(liveMap);
+    const liveCalls = () => liveMap.calls.map((call) => call[0]);
+    assert.strictEqual(await live.lidarDem(def), true, 'the archive is a DEM source of the stack');
+    const demSource = liveMap.getSource('dl-gl-lidar-dem');
+    assert.deepStrictEqual(demSource.tiles, ['dl-dem://lidar-pmtiles/{z}/{x}/{y}']);
+    assert.strictEqual(demSource.type, 'raster-dem');
+    assert.strictEqual(demSource.encoding, 'terrarium');
+    assert.strictEqual(demSource.tileSize, 512, 'the archive\'s own tile size');
+    assert.strictEqual(demSource.minzoom, 0);
+    assert.strictEqual(demSource.maxzoom, 14, 'the zoom range is the header\'s');
+    assert.deepStrictEqual(demSource.bounds, H.BOUNDS.cs917, 'over the extent of the layer the row draws');
+    assert.strictEqual(await live.lidarDem(def), true);
+    assert.strictEqual(liveCalls().filter((name) => name === 'addSource').length, 1, 'the DEM source is added once');
+    // A tile of the archive: Terrarium heights for the raster-dem source.
+    global.createImageBitmap = async (data, opts) => ({ data: data.data, width: data.width, height: data.height, options: opts });
+    const demTile = await protocols['dl-dem']({ url: 'dl-dem://lidar-pmtiles/14/4601/2938' }, null);
+    assert.strictEqual(demTile.data.width, 2);
+    assert.strictEqual(demTile.data.height, 2);
+    assert.deepStrictEqual(Array.from(demTile.data.data.slice(0, 4)), [128, 120, 0, 255], '120 m as Terrarium');
+    assert.deepStrictEqual(decoded, [[14, 4601, 2938]]);
+    // A tile the archive does not have rejects, so MapLibre stands in with the parent.
+    await assert.rejects(protocols['dl-dem']({ url: 'dl-dem://lidar-pmtiles/14/1/1' }, null), (error) => error.lidarMissingTile === true);
+    // No archive: nothing is added, and the baked tiles are all there is.
+    global.DetectLabLidar = { isConfigured: () => false };
+    assert.strictEqual(await live.lidarDem(def), false);
+    assert.strictEqual(liveMap.getSource('dl-gl-lidar-dem'), null);
+    global.DetectLabLidar = archive;
+    assert.strictEqual(await live.lidarDem(def), true);
+
+    // The hillshade: the row's paint, over that DEM, above the baked layers.
+    const paint = GL.hillshadePaint({ ...shade, azimuth: 135, altitude: 20 }, 0.5);
+    assert.strictEqual(live.lidarShade(paint), true);
+    const shadeLayer = liveMap.getLayer('dl-gl-lidar-shade');
+    assert.strictEqual(shadeLayer.type, 'hillshade');
+    assert.strictEqual(shadeLayer.source, 'dl-gl-lidar-dem');
+    assert.deepStrictEqual(shadeLayer.paint, paint, 'direction, altitude, exaggeration, colours and anchor are the row\'s');
+    assert.strictEqual(shadeLayer.minzoom, undefined, 'at every zoom: the last level of the archive is overzoomed');
+    assert.strictEqual(shadeLayer.maxzoom, undefined);
+    live.lidar(shade, ['cs917'], 0.5);
+    assert.deepStrictEqual(live.below(), ['dl-gl-lidar-cs917', 'dl-gl-lidar-shade'], 'the live hillshade is over the provider\'s tiles');
+    // The light turns: a paint write, and no tile is asked for again.
+    const turned = GL.hillshadePaint({ ...shade, azimuth: 20, altitude: 80 }, 0.5);
+    assert.strictEqual(live.lidarShade(turned), true);
+    assert.deepStrictEqual(
+        liveMap.calls.filter((call) => call[0] === 'setPaintProperty').map((call) => [call[1], call[2], call[3]]),
+        [
+            ['dl-gl-lidar-shade', 'hillshade-illumination-direction', 20],
+            ['dl-gl-lidar-shade', 'hillshade-illumination-altitude', 80]
+        ],
+        'the direction and the altitude are written on the layer'
+    );
+    assert.strictEqual(liveMap.getLayer('dl-gl-lidar-shade').paint['hillshade-exaggeration'], 1);
+    assert.strictEqual(live.lidarShade(turned), true);
+    assert.strictEqual(liveMap.calls.filter((call) => call[0] === 'setPaintProperty').length, 2, 'and only when they moved');
+    // The exaggeration too.
+    assert.strictEqual(live.lidarShade(GL.hillshadePaint({ ...shade, exaggeration: 0.4 }, 0.5)), true);
+    assert.strictEqual(liveMap.getLayer('dl-gl-lidar-shade').paint['hillshade-exaggeration'], 0.4);
+    // A preset (array paint) is another shape: the layer is built again.
+    const before = liveMap.calls.length;
+    assert.strictEqual(live.lidarShade(GL.hillshadePaint({ ...shade, method: 'aspect' }, 0.5)), true);
+    assert.deepStrictEqual(liveMap.calls.slice(before).map((call) => call[0]), ['removeLayer', 'addLayer']);
+    assert.deepStrictEqual(liveMap.getLayer('dl-gl-lidar-shade').paint['hillshade-illumination-direction'], [270, 315, 0, 45]);
+    // Where the archive has elevation, the provider's tile is not drawn.
+    assert.deepStrictEqual(await protocols['dl-lidar']({ url: 'dl-lidar://cs917/1/14/9202/5877' }, null), { data: null });
+    // …and where it has none, it is.
+    H.frame = async () => small;
+    const baked = await protocols['dl-lidar']({ url: 'dl-lidar://cs917/1/14/9203/5877' }, null);
+    assert.deepStrictEqual(Array.from(baked.data.data), drawn);
+    H.frame = realFrame;
+    // Two layers ticked: one DEM source over the union of their extents.
+    const second = H.layer('dj917');
+    assert.strictEqual(await live.lidarDem([def, second]), true);
+    assert.deepStrictEqual(
+        liveMap.getSource('dl-gl-lidar-dem').bounds,
+        [
+            Math.min(def.bounds[0], second.bounds[0]),
+            Math.min(def.bounds[1], second.bounds[1]),
+            Math.max(def.bounds[2], second.bounds[2]),
+            Math.max(def.bounds[3], second.bounds[3])
+        ],
+        'the DEM source spans every layer the row draws'
+    );
+    // The row is switched off: the hillshade and the DEM go with it.
+    live.clear('lidar');
+    assert.deepStrictEqual([...liveMap.layers.keys()], []);
+    assert.deepStrictEqual([...liveMap.sources.keys()], []);
+    assert.strictEqual(live.lidarShade(paint), false, 'no DEM source, no hillshade');
+    // The hillshade alone, with no baked layer left: its removal is told too.
+    const aloneMap = fakeMap();
+    const alone = GL.stackFor(aloneMap);
+    assert.strictEqual(await alone.lidarDem(def), true);
+    assert.strictEqual(alone.lidarShade(paint), true);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const told = synced;
+    assert.strictEqual(alone.lidar(null, [], 1), true);
+    assert.deepStrictEqual([...aloneMap.layers.keys()], []);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    assert(synced > told, 'the deck is told when the hillshade goes with the last layer');
+    delete global.DetectLabLidar;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    synced = 0;
+
     /* ── 7. the row: the elevation select, and where the layers come from ── */
     assert(options.includes("say(group, 'LiDAR Romania|LiDAR România', 'label')"), 'the elevation select has a LiDAR Romania group');
     assert(options.includes("node(group, 'option', H.NAMES[key]).value = LIDAR_PREFIX + key;"), 'with one option per layer');
@@ -623,7 +760,8 @@ async function main() {
         'a LiDAR layer is kept apart from the elevation source the other modes read'
     );
     assert(!options.includes("fold('LiDAR Romania|LiDAR România', false)"), 'the layers are not in a fold of their own');
-    assert(options.includes('so the light (direction and altitude) is already in them and does not change them'), 'and the note says that the light is in the tiles');
+    assert(options.includes('so the light (direction and altitude) is already in them and does not change them'), 'and the note says that the light is in the tiles without the archive');
+    assert(options.includes('the relief is lit live from the LiDAR elevation archive'), 'and that it is lit live with it');
     assert(modes.includes('const key = options.settings.shade.lidar;'), 'the row reads the layer the select has chosen');
     assert(modes.includes("gl.layer(map, 'lidar', snapshot, picked, row.name)"), 'and draws it with MapLibre when it is there');
     assert(modes.includes('H.leafletLayer(map, snapshot, picked, row.name)'), 'or as a Leaflet overlay without it');

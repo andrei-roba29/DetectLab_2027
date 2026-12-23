@@ -136,16 +136,34 @@ function makeGl() {
 
 function makeMap(gl, options) {
     const layers = new Map();
+    const listeners = {};
     const map = {
         layers: layers,
         repaints: 0,
+        added: [],
+        removed: [],
+        /* A style that is still loading refuses addLayer, as MapLibre does. */
+        refuse: null,
         getCanvas() { return { getContext(kind) { return kind === 'webgl2' ? gl : null; } }; },
         getLayer(id) { return layers.get(id) || null; },
         addLayer(layer) {
+            if (map.refuse) throw new Error('Style is not done loading');
+            if (layers.has(layer.id)) throw new Error('Layer with id "' + layer.id + '" already exists on this map');
             layers.set(layer.id, { layer: layer, visibility: 'visible' });
+            map.added.push(layer.id);
             layer.onAdd(map, gl);
         },
-        getLayoutProperty(id) { return layers.get(id).visibility; },
+        removeLayer(id) {
+            const entry = layers.get(id);
+            if (!entry) return;
+            layers.delete(id);
+            map.removed.push(id);
+            entry.layer.onRemove(map, gl);
+        },
+        on(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
+        off(type, fn) { listeners[type] = (listeners[type] || []).filter((each) => each !== fn); },
+        fire(type) { (listeners[type] || []).slice().forEach((fn) => fn()); },
+        getLayoutProperty(id) { return layers.get(id) ? layers.get(id).visibility : undefined; },
         setLayoutProperty(id, name, value) { layers.get(id).visibility = value; },
         triggerRepaint() { map.repaints++; },
         terrain: {
@@ -196,7 +214,7 @@ async function frames(map, api, gl, done, max) {
         if (done()) return true;
         ['matcap', 'phong', 'shadow'].forEach((name) => {
             const layer = api.layers[name];
-            if (map.getLayoutProperty(layer.id, 'visibility') === 'visible') layer.prerender(gl);
+            if (layer && map.getLayer(layer.id)) layer.prerender(gl);
         });
         await flush();
     }
@@ -405,6 +423,191 @@ async function main() {
     const unexpected = warnings.filter((w) => !/unavailable/.test(w));
     assert.deepStrictEqual(unexpected, [], 'nothing but "tile unavailable" was reported');
     assert(warnings.length > 0, 'the missing tiles were reported');
+    const errors = [];
+    const error = console.error;
+    console.error = function () { errors.push(Array.prototype.join.call(arguments, ' ')); };
+    try {
+
+    /* ══════════════════════════════════════════════════════════════════════
+     * 6. A layer exists only while its effect is on
+     * ══════════════════════════════════════════════════════════════════════ */
+    {
+        const server = makeServer(256, null);
+        globalThis.fetch = server.fetch;
+        const gl = makeGl();
+        const map = makeMap(gl, { zoom: 12, tiles: [], flat: [], center: [25.5, 45.5], bounds: [25.45, 45.45, 25.55, 45.55] });
+        const api = lighting.create(maplibre, map, { dem: dem('f'), imagesBase: 'images/terrain/' });
+        assert.strictEqual(api.mounted(), '', 'nothing is mounted before an effect is on');
+        api.apply({ enabled: true, master: 1, matcap: { enabled: false }, phong: { enabled: false }, shadow: { enabled: false } });
+        assert.deepStrictEqual([...map.layers.keys()], [], 'an effect that is off is not added to the map at all');
+        api.apply(only('phong'));
+        assert.deepStrictEqual([...map.layers.keys()], ['m3d-live-phong'], 'only the effect that is on is');
+        const phong = api.layers.phong;
+        api.apply(only('shadow'));
+        assert.deepStrictEqual([...map.layers.keys()], ['m3d-live-shadow'], 'the one that was switched off is removed again');
+        assert.strictEqual(phong.disposed, true, 'and gave its GL objects back');
+        assert.strictEqual(phong.store.layers.indexOf(phong), -1, 'the texture store no longer tells it about textures');
+        assert.deepStrictEqual(map.removed, ['m3d-live-phong']);
+        api.apply(ALL);
+        /* In whatever order they were switched on: the 3D deck puts them in its
+         * own order (liveLighting.ids()) after every sync. */
+        assert.deepStrictEqual([...map.layers.keys()].sort(), ['m3d-live-matcap', 'm3d-live-phong', 'm3d-live-shadow'],
+            'a fresh layer is mounted for an effect that comes back');
+        assert.notStrictEqual(api.layers.phong, phong, 'and it is a new layer, as the reference mounts one per effect');
+        api.apply({ enabled: false, master: 1, matcap: ALL.matcap, phong: ALL.phong, shadow: ALL.shadow });
+        assert.deepStrictEqual([...map.layers.keys()], [], 'the row switched off removes every layer');
+        assert.strictEqual(api.mounted(), '');
+        /* Tiles (CPU) is the other renderer of the panel: no live shadow layer. */
+        api.apply({ enabled: true, master: 1, matcap: { enabled: false }, phong: { enabled: false }, shadow: { ...ALL.shadow, renderer: 'tiles' } });
+        assert.deepStrictEqual([...map.layers.keys()], [], 'the shadow on Tiles (CPU) is not mounted');
+        /* A style reload that dropped a layer: it is put back, with what it was told. */
+        api.apply(only('phong'));
+        const dropped = api.layers.phong;
+        map.layers.delete('m3d-live-phong');
+        map.fire('styledata');
+        assert(map.getLayer('m3d-live-phong'), 'a style reload that dropped the layer gets it back');
+        assert.notStrictEqual(api.layers.phong, dropped, 'as a new layer');
+        assert.strictEqual(api.layers.phong.options.lightAlt, 45, 'told what it was told');
+        api.dispose();
+        assert.deepStrictEqual([...map.layers.keys()], [], 'dispose() removes every layer');
+        assert.strictEqual(map.fire('styledata') || true, true);
+        console.log('  ✓ a layer is mounted while its effect is on and removed when it is off');
+    }
+
+    /* ══════════════════════════════════════════════════════════════════════
+     * 7. A style that is not ready yet: retried on the next frame
+     * ══════════════════════════════════════════════════════════════════════ */
+    {
+        const server = makeServer(256, null);
+        globalThis.fetch = server.fetch;
+        const gl = makeGl();
+        const map = makeMap(gl, { zoom: 12, tiles: [], flat: [], center: [25.5, 45.5], bounds: [25.45, 45.45, 25.55, 45.55] });
+        const framesAsked = [];
+        globalThis.requestAnimationFrame = (fn) => { framesAsked.push(fn); return framesAsked.length; };
+        globalThis.cancelAnimationFrame = () => {};
+        const api = lighting.create(maplibre, map, { dem: dem('g'), imagesBase: 'images/terrain/' });
+        map.refuse = true;
+        api.apply(only('phong'));
+        assert.deepStrictEqual([...map.layers.keys()], [], 'a style that is still loading takes no layer');
+        assert.strictEqual(api.fallback().phong, false, 'and that is not a renderer that is not supported');
+        assert.strictEqual(framesAsked.length, 1, 'a frame is booked to try again');
+        map.refuse = false;
+        framesAsked.shift()();
+        assert(map.getLayer('m3d-live-phong'), 'the next frame adds it');
+        api.dispose();
+        delete globalThis.requestAnimationFrame;
+        delete globalThis.cancelAnimationFrame;
+        console.log('  ✓ a style that is not ready yet is retried on the next frame');
+    }
+
+    /* ══════════════════════════════════════════════════════════════════════
+     * 8. A renderer this GPU cannot run: reported once, the tiles draw it
+     * ══════════════════════════════════════════════════════════════════════ */
+    {
+        const server = makeServer(256, null);
+        globalThis.fetch = server.fetch;
+        const gl = makeGl();
+        gl.getShaderParameter = () => false;
+        gl.getShaderInfoLog = () => 'precision';
+        const map = makeMap(gl, { zoom: 12, tiles: [], flat: [], center: [25.5, 45.5], bounds: [25.45, 45.45, 25.55, 45.55] });
+        const reported = [];
+        const api = lighting.create(maplibre, map, {
+            dem: dem('h'),
+            imagesBase: 'images/terrain/',
+            onUnsupported: (name, reason) => reported.push([name, reason])
+        });
+        api.apply(ALL);
+        assert.deepStrictEqual([...map.layers.keys()], [], 'no layer a GPU refused is left on the map');
+        assert.deepStrictEqual(reported.map((r) => r[0]), ['matcap', 'phong', 'shadow'], 'every effect that could not be drawn is reported');
+        assert.deepStrictEqual(api.fallback(), { matcap: true, phong: true, shadow: true });
+        assert(errors.some((line) => /not supported|falling back/.test(line)), 'and the reason is in the console');
+        api.apply(ALL);
+        assert.strictEqual(reported.length, 3, 'reported once, not on every pass');
+        api.dispose();
+        console.log('  ✓ a renderer this GPU cannot run is reported once and left to the tiles');
+    }
+
+    /* ══════════════════════════════════════════════════════════════════════
+     * 9. The decoded tiles are bounded in bytes, not in tiles
+     * ══════════════════════════════════════════════════════════════════════ */
+    {
+        /* 512 px tiles (the LiDAR archive) are 1 MB each: a bound of 400 tiles
+         * was 400 MB of heap. Twelve tiles with a 4 MB budget keep four. */
+        const server = makeServer(512, null);
+        globalThis.fetch = server.fetch;
+        const gl = makeGl();
+        const map = makeMap(gl, { zoom: 12, tiles: [], flat: [], center: [25.5, 45.5], bounds: [25.45, 45.45, 25.55, 45.55] });
+        const api = lighting.create(maplibre, map, { dem: dem('i'), imagesBase: 'images/terrain/', decodedBytes: 4 * 1024 * 1024 });
+        const asked = [];
+        for (let x = 0; x < 12; x++) asked.push(lighting._dem.fetchDecoded({ template: 'https://dem.test/i/{z}/{x}/{y}.png', encoding: 'terrarium', tileSize: 512 }, 5, x, 7, null));
+        const tiles = await Promise.all(asked);
+        assert(tiles.every(Boolean), 'every tile asked for is delivered');
+        const kept = lighting._dem.decoded.size;
+        const bytes = lighting._dem.decodedBytes;
+        assert(kept >= 4 && kept < 12, 'the cache holds what its budget allows, not every tile (' + kept + ' tiles)');
+        assert(bytes <= 4 * 1024 * 1024, 'and never more bytes than the budget (' + bytes + ')');
+        assert.strictEqual(bytes, kept * 512 * 512 * 4, 'the accounting is the tiles that are kept');
+        const again = await lighting._dem.fetchDecoded({ template: 'https://dem.test/i/{z}/{x}/{y}.png', encoding: 'terrarium', tileSize: 512 }, 5, 11, 7, null);
+        assert(again, 'a tile that was dropped is asked for again');
+        api.dispose();
+        console.log('  ✓ the decoded tiles are bounded in bytes, not in tiles');
+    }
+
+    /* ══════════════════════════════════════════════════════════════════════
+     * 10. The caller is told when — and only when — the mounted set changes
+     * ══════════════════════════════════════════════════════════════════════ */
+    {
+        const server = makeServer(256, null);
+        globalThis.fetch = server.fetch;
+        const gl = makeGl();
+        const map = makeMap(gl, { zoom: 12, tiles: [], flat: [], center: [25.5, 45.5], bounds: [25.45, 45.45, 25.55, 45.55] });
+        const told = [];
+        const api = lighting.create(maplibre, map, { dem: dem('j'), imagesBase: 'images/terrain/', onChange: (m) => told.push(m) });
+        const none = { enabled: true, master: 1, matcap: { enabled: false }, phong: { enabled: false }, shadow: { enabled: false } };
+        api.apply(none);
+        assert.deepStrictEqual(told, [], 'nothing mounted: nothing to tell');
+        api.apply(only('phong'));
+        assert.deepStrictEqual(told, ['phong'], 'an effect switched on is told once');
+        api.apply(only('phong'));
+        assert.deepStrictEqual(told, ['phong'], 'the same pass again says nothing');
+        api.apply({ ...only('phong'), phong: { ...only('phong').phong, azimuth: 10, altitude: 20 } });
+        assert.deepStrictEqual(told, ['phong'], 'and neither does a parameter change (the light slider moves 20 times a second)');
+        api.apply(ALL);
+        assert.strictEqual(told[told.length - 1], 'matcap,phong,shadow', 'every effect that is on is told');
+        assert.strictEqual(new Set(told).size, told.length, 'never the same set twice');
+        api.apply({ ...ALL, enabled: false });
+        assert.strictEqual(told[told.length - 1], '', 'and the row switched off');
+        assert.strictEqual(new Set(told).size, told.length, 'never the same set twice');
+        api.apply(only('shadow'));
+        assert.strictEqual(told[told.length - 1], 'shadow');
+        /* A style reload dropped a layer that is still wanted: it is put back
+         * at the top of the map — the same name, another place in the order —
+         * and that is told. */
+        const before = told.length;
+        map.layers.delete('m3d-live-shadow');
+        map.fire('styledata');
+        assert(map.getLayer('m3d-live-shadow'), 'put back');
+        assert.strictEqual(told.length, before + 1, 'and told once');
+        assert.strictEqual(told[told.length - 1], 'shadow');
+        map.fire('styledata');
+        assert.strictEqual(told.length, before + 1, 'a style event that dropped nothing says nothing');
+        /* A listener that throws never blocks the layers. */
+        const api2 = lighting.create(maplibre, map, {
+            dem: dem('k'),
+            imagesBase: 'images/terrain/',
+            onChange: () => { throw Error('a listener that throws'); }
+        });
+        api2.apply(only('matcap'));
+        assert(map.getLayer('m3d-live-matcap'), 'a listener that throws never blocks the layers');
+        api2.dispose();
+        api.dispose();
+        console.log('  ✓ the caller is told when, and only when, the mounted set changes');
+    }
+
+    } finally {
+        /* a failure from here on is reported by the caller, not collected */
+        console.error = error;
+    }
 
     console.log('\n✅ test-map3d-live-lighting.js passed all checks successfully.');
 }

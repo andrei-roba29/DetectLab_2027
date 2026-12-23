@@ -248,7 +248,7 @@ function workerRace() {
         // select); the files are the same.
         const RETAGGED = {
             'js/map-app.js': '?v=20261222-austro-hungary-19',
-            'js/visualization-modes.js': '?v=20261222-lidar-source',
+            'js/visualization-modes.js': '?v=20261223-lidar-relight',
             'js/terrain-sources-ui.js': '?v=20261222-lidar-source'
         };
         const tag = file + (RETAGGED[file] || '?v=20261221-layers-off');

@@ -1,9 +1,11 @@
-# The Romanian LiDAR layers in the Hillshade row (v484, v485)
+# The Romanian LiDAR layers in the Hillshade row (v484, v485, v487)
 
-Date: 2026-12-22 · Files: `js/lidar-hillshade.js` (new), `js/terrain-gl.js`,
-`js/terrain-tiles.js`, `js/terrain-options.js`, `js/visualization-modes.js`,
-`js/terrain-sources-ui.js`, `js/map-app.js`, `index.html`, `sw.js` ·
-Test: `node test-lidar-hillshade.js`
+Date: 2026-12-23 · Files: `js/lidar-hillshade.js` (new in v484),
+`js/terrain-gl.js`, `js/terrain-tiles.js`, `js/terrain-options.js`,
+`js/visualization-modes.js`, `js/terrain-sources-ui.js`, `js/map-app.js`,
+`js/lidar-source.js`, `js/map3d-terrain.js`, `js/map3d-live-lighting.js`,
+`index.html`, `sw.js` · Tests: `node test-lidar-hillshade.js`,
+`node test-map3d-lidar-hillshade.js`, `node test-lidar-source.js`
 
 ## What it is
 
@@ -48,28 +50,77 @@ goes back to the row's own hillshade.
   row draws. A note under the select says so while a LiDAR layer is chosen, and
   the credit under it is the layer's.
 
-## What the row's settings do to a LiDAR tile
+## The light (v487)
 
 Every one of these services is a cache of hillshades the provider rendered
 (ArcGIS MapServer, `TilesOnly`; no elevation behind it, no `exportImage`
-either), so a tile is one grey level per pixel and cannot be lit again.
+either), so **a tile is one grey level per pixel and cannot be lit again**.
+Until v487 that was the whole story: the row's light did nothing to a LiDAR
+layer, in 2D or in 3D.
 
-| Setting | On a LiDAR tile |
-|---|---|
-| Shadow / Highlight colours | the shade below the tile's flat tone is painted in the shadow colour, above it in the highlight colour |
-| Accent (Standard method) | eases in with the slope, as in MapLibre's Standard hillshade |
-| Aspect / Duotone presets | the mean of the preset's palette (one baked light cannot be split into several directions); they ignore the opacity, as on the row's own hillshade |
-| Exaggeration | scales the strength (0 = no relief, 1 = as published) |
-| Opacity (the row's slider) | the alpha of the row's colours |
-| **Light** (direction, altitude) | **not applied — it is baked into the tiles.** The note under the select says so. |
+The elevation behind them is the **LiDAR elevation archive**
+(`js/lidar-source.js`: a PMTiles archive of heights, the DEM the 3D terrain is
+draped on). With that archive configured, the row's hillshade is drawn **live
+from it**, the way terrain-viewer draws its hillshade from its DEM:
 
-Flat ground is left transparent, as MapLibre's own hillshade leaves it.
+| Setting | With the archive | Without it (baked tiles only) |
+|---|---|---|
+| **Light direction** | the light of the native hillshade over the archive's DEM | not applied — it is in the tiles |
+| **Light altitude** | idem (Combined and Basic methods) | idem |
+| **Exaggeration** | `hillshade-exaggeration` of that hillshade | scales the strength of the baked tile (0 = no relief, 1 = as published) |
+| Shadow / Highlight colours | the hillshade's two colours | the shade below the tile's flat tone is painted in the shadow colour, above it in the highlight colour |
+| Accent (Standard method) | `hillshade-accent-color` | eases in with the slope, as in MapLibre's Standard hillshade |
+| Aspect / Duotone presets | the preset's palette, each with its own direction | the mean of the palette (one baked light cannot be split into several directions) |
+| Opacity (the row's slider) | the alpha of the row's colours | idem |
 
-### The flat tone
+The note under the select says which of the two applies: *„the relief is lit
+live from the LiDAR elevation archive”* when the archive is configured, *„the
+light is already in them”* when it is not.
+
+### In 2D (`js/terrain-gl.js`)
+
+- The archive is a `raster-dem` source of the stack, `dl-gl-lidar-dem`
+  (`dl-dem://lidar-pmtiles/{z}/{x}/{y}`, 512 px, Terrarium, the header's zoom
+  range, the union of the extents of the chosen layers). A tile of the archive
+  is decoded by `DetectLabLidar.decodeTile`, its empty texels take the height
+  of the texels around them, and what is still empty is the DEM floor, which is
+  never lit. A tile the archive does not have **rejects**, so MapLibre stands
+  in with the parent tile.
+- The row's hillshade is a native `hillshade` layer over it, `dl-gl-lidar-shade`,
+  with the row's paint (`hillshadePaint`, the reference's
+  `computeHillshadePaint`, light anchored to the map). It has **no zoom
+  window**: the last level of the archive is overzoomed, so the light is at
+  work at every zoom. A change of paint is a `setPaintProperty`; a change of
+  shape (scalar ⇄ array, another set of properties) rebuilds the layer, as the
+  reference's layer key does.
+- The provider's tiles stay underneath, and are **not drawn where the archive
+  has elevation** for the ground (`DetectLabLidar.covers(z, x, y)`): there the
+  live hillshade is the relief. Where the archive has none, the baked tile is
+  drawn as before, with the provider's light in it.
+
+### In 3D (`js/map3d-terrain.js`)
+
+The relief is the viewer's own hillshade layer, `m3d-lidar-hillshade`, over the
+DEM the terrain is draped on (`m3d-lidar-dem`). `applyNow` hands it the row's
+settings — `DetectLabMap3D.applyHillshade(settings.shade)` — and the layer
+follows the reference's lifecycle:
+
+- it is always mounted, and hidden by `layout.visibility` when the row is off
+  or the opacity is 0;
+- a parameter change is a paint write, and the draped textures are dropped
+  (`terrain.tileManager.releaseAllRTT()`), so the relief is drawn again with
+  the new light;
+- a change of shape rebuilds the layer in the same place in the order.
+
+With the row off, the view draws its own relief as before (315°, 45°,
+exaggeration 1). The 3D view's LiDAR opacity is the alpha of the colours.
+
+## The flat tone (baked tiles)
 
 A standard hillshade (315°, 45°) paints flat ground at 180/255, and that is
-what the row assumes. A layer's own tiles can say otherwise, and the reading is
-per layer, from its first tiles (levels 9 and up, at most 24):
+what the row assumes of a baked tile. A layer's own tiles can say otherwise,
+and the reading is per layer, from its first tiles (levels 9 and up, at most
+24):
 
 1. a tone at either end of the scale (white or black) that holds a quarter of
    the layer is its **backdrop** — where it has no data — and is left
@@ -93,7 +144,8 @@ held — nothing is downloaded twice.
   or of the reading re-stamps the source, and the tiles are painted again from
   what is held.
 - Without MapLibre, `js/lidar-hillshade.js` draws the same tiles as a Leaflet
-  overlay in the pane the terrain overlays use.
+  overlay in the pane the terrain overlays use. The live hillshade needs
+  MapLibre (it is a native hillshade layer).
 - The tiles are 256 px, and a 256 px source in MapLibre is asked for one level
   above the map's zoom; the 2D host sits one level below the Leaflet zoom
   (`zoom: lmap.getZoom() - 1`), so a layer appears at the same zoom here as in
@@ -106,8 +158,10 @@ held — nothing is downloaded twice.
 
 ## Limits, and what was not verified
 
-- **The light does not apply** to these layers (see above). Exaggeration,
-  colours, method and opacity do.
+- **The light needs the elevation archive.** Without it (no signed URL in the
+  deployment, `js/lidar-source.generated.js` absent) nothing changes: the
+  tiles are the provider's hillshades, with the provider's light. The note
+  under the select says which case applies.
 - The content of `CS_MDH_tif`, `Ro2m`, `Ro5m` and `1m` could not be verified:
   the services publish single-band caches (`format: MIXED`) without a
   description, and their tiles could not be inspected. The paint reads each
@@ -116,19 +170,25 @@ held — nothing is downloaded twice.
 - On 2026-12-22 the `CS_917` service answered HTTP 500 for tiles inside its
   extent (`/tile/12/1469/2300`, `/tile/14/5877/9202`); the cause was not
   diagnosed. Such a tile is not drawn and the parent tile shows through.
-- No browser was available where this was written. The behaviour was checked
-  with `test-lidar-hillshade.js` (Node, with a stand-in for MapLibre and for
-  the network, and the real settings panel against a small DOM of its own), not
-  on the live map.
+- **No browser was available where this was written, and the real PMTiles
+  archive was not read.** The behaviour is checked with
+  `test-lidar-hillshade.js` (§6 and §6b: the stack, the DEM source, the
+  protocol, the paint writes, the rebuild, the `covers` hand-over — Node, with
+  a stand-in for MapLibre and for the network, and the real settings panel
+  against a small DOM of its own) and with `test-map3d-lidar-hillshade.js`
+  (the viewer opened on a recording stand-in for the map), not on the live
+  map. What the live map shows where the archive's last level is overzoomed
+  was not looked at.
 
 ## Cache
 
-`CACHE_NAME = 'detectlab-v485-lidar-source'`; re-tagged
-`js/visualization-modes.js?v=20261222-lidar-source`,
-`js/terrain-options.js?v=11`, `js/terrain-gl.js?v=4`,
-`js/terrain-sources-ui.js?v=20261222-lidar-source`. `js/lidar-hillshade.js?v=1`
-and `js/map-app.js?v=20261222-lidar-hillshade` are new in v484. Installed PWAs
-must refetch them.
+`CACHE_NAME = 'detectlab-v487-lidar-relight'`; re-tagged
+`js/lidar-source.js?v=20261223-lidar-relight`, `js/terrain-gl.js?v=5`,
+`js/terrain-options.js?v=12`,
+`js/visualization-modes.js?v=20261223-lidar-relight`,
+`js/map3d-live-lighting.js?v=5`, `js/map3d-terrain.js?v=20261223-lidar-relight`.
+The previous URLs stay precached for installed PWAs. `js/lidar-hillshade.js?v=1`
+and `js/map-app.js?v=20261222-lidar-hillshade` are new in v484.
 
 ## History
 
@@ -136,3 +196,6 @@ must refetch them.
   Hillshade settings, drawn over the row's own hillshade.
 - **v485** moved them into the „Elevation source · all modes” select, where
   the chosen one is the row's hillshade; the fold is gone.
+- **v487** lights them live from the LiDAR elevation archive, in 2D and in
+  3D: direction, altitude and exaggeration now move them. The baked tiles
+  remain where the archive has no elevation.

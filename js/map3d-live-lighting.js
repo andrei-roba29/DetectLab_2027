@@ -10,7 +10,11 @@
  *     into its terrain tiles through renderToTerrainTile() and redraws them
  *     when terrainTileRevision changes (which, for the view-dependent terms,
  *     is whenever bearing or pitch moved);
- *   • the layers are added ONCE and switched with layout.visibility.
+ *   • a layer exists only while its effect is on: it is mounted when the
+ *     effect is switched on and removed when it is switched off, and a
+ *     renderer that is not supported here (the shadow's shader refused by the
+ *     GPU, a map without createTileMesh) is reported so the tiles renderer
+ *     draws that effect instead — as the reference's wrappers do.
  *
  * This is the mechanism of Iconem's terrain-viewer (MIT, see
  * js/vendor/terrain-viewer-LICENSE.txt), ported to plain script code:
@@ -22,8 +26,11 @@
  *   lib/normal-derived-protocol.ts → DEM tile fetch / decode / neighbour stitching
  *
  * Exposes window.DetectLabLiveLighting:
- *   .create(maplibre, map, { dem, imagesBase, mobile }) →
- *       { ids(), apply(snapshot), hide(), dispose(), stats() }
+ *   .create(maplibre, map, { dem, imagesBase, maxTextures, maxTiles, farField,
+ *                             decodedBytes, onUnsupported(name, reason),
+ *                             onChange(mounted) }) →
+ *       { ids(), layers, apply(snapshot), hide(), dispose(), stats(),
+ *         fallback(), mounted() }
  * ========================================================================== */
 (function (root) {
     'use strict';
@@ -34,7 +41,12 @@
     var MAX_CHILD_DEPTH = 3;
     var MAX_FALLBACK_DEPTH = 8;
     var MESH_GRANULARITY = 64;
-    var DECODED_CACHE_MAX = 400;
+    /* The decoded tiles are bounded in BYTES, not in tiles: one 512 px tile
+     * (the LiDAR archive) is 1 MB of Float32Array, so a bound of 400 tiles
+     * was up to 400 MB of heap on a phone. */
+    var DECODED_CACHE_BYTES = 64 * 1024 * 1024;
+    var DECODED_CACHE_MIN = 2; /* a tile being asked for, and the one before it */
+    var decodedBudget = DECODED_CACHE_BYTES;
     var RETRY_MS = 30000;
     var NODATA = -1e7;
     var EARTH_CIRCUMFERENCE_M = 2 * Math.PI * 6378137;
@@ -145,9 +157,24 @@
 
     /* Decoded tiles are shared by every consumer (the padded grids of Matcap and
      * Phong, the mosaics of the shadows). A tile that is not there is remembered
-     * for RETRY_MS, so a sparse pyramid is not asked for again on every frame. */
-    var decoded = new Map();
+     * for RETRY_MS, so a sparse pyramid is not asked for again on every frame.
+     * What is held is bounded in bytes: the least recently used tiles go first,
+     * and a tile a consumer already holds the promise of still resolves. */
+    var decoded = new Map(); /* key → { promise, bytes }, least recently used first */
+    var decodedBytes = 0;
     var missing = new Map();
+
+    function bytesOf(tile) {
+        return tile && tile.width ? tile.width * tile.height * (tile.valid ? 5 : 4) : 0;
+    }
+    function trimDecoded() {
+        while (decoded.size > DECODED_CACHE_MIN && decodedBytes > decodedBudget) {
+            var oldest = decoded.entries().next().value;
+            if (!oldest) break;
+            decoded.delete(oldest[0]);
+            decodedBytes -= oldest[1].bytes;
+        }
+    }
 
     function fetchDecoded(dem, z, x, y, signal) {
         var url = tileUrl(dem.template, z, x, y);
@@ -157,7 +184,7 @@
         if (hit) {
             decoded.delete(key);
             decoded.set(key, hit);
-            return hit;
+            return hit.promise;
         }
         var failedAt = missing.get(key);
         if (failedAt && Date.now() - failedAt < RETRY_MS) return Promise.resolve(null);
@@ -166,24 +193,31 @@
          * the one shared PMTiles instance — answers with the same tile shape
          * (or null for a tile it does not have), without an HTTP request. */
         var request = typeof dem.load === 'function' ? dem.load(z, x, y, signal) : decodeTile(url, encoding, signal);
-        var promise = request.then(
+        var entry = { promise: null, bytes: 0 };
+        entry.promise = request.then(
             function (tile) {
                 if (!tile) {
-                    decoded.delete(key);
+                    if (decoded.get(key) === entry) decoded.delete(key);
                     missing.set(key, Date.now());
+                    return tile;
+                }
+                if (decoded.get(key) === entry) {
+                    entry.bytes = bytesOf(tile);
+                    decodedBytes += entry.bytes;
+                    trimDecoded();
                 }
                 return tile;
             },
             function (error) {
-                decoded.delete(key);
+                if (decoded.get(key) === entry) decoded.delete(key);
                 if (error && error.name === 'AbortError') throw error;
                 missing.set(key, Date.now());
                 return null;
             }
         );
-        decoded.set(key, promise);
-        if (decoded.size > DECODED_CACHE_MAX) decoded.delete(decoded.keys().next().value);
-        return promise;
+        decoded.set(key, entry);
+        trimDecoded();
+        return entry.promise;
     }
 
     /** A tile whose side is a whole multiple of n, averaged down to n. */
@@ -684,6 +718,11 @@ void main() {
                     });
                 }
             });
+    };
+    /** A layer that was removed from the map is not told about textures any more. */
+    DemTextures.prototype.forget = function (layer) {
+        var at = this.layers.indexOf(layer);
+        if (at >= 0) this.layers.splice(at, 1);
     };
     DemTextures.prototype.prune = function () {
         if (this.entries.size <= this.max) return;
@@ -1618,6 +1657,8 @@ void main() {
             this.revision = 0;
             this.loggedFetchError = false;
             this.loggedError = false;
+            /* Set by the controller: this GPU cannot run the march. */
+            this.onUnsupported = null;
         }
 
         /** Read by MapLibre once per frame: the draped terrain tiles are redrawn when it moves. */
@@ -1643,10 +1684,20 @@ void main() {
             return cache.get(name);
         }
 
-        logOnce(where, err) {
-            if (this.loggedError) return;
-            this.loggedError = true;
-            console.error('[' + this.tag + '] ' + where + ' failed — disabling further logging for this layer:', err);
+        /** The renderer cannot do its work on this GPU: once, and the caller is
+         *  told, so the tiles renderer draws the shadows instead (the
+         *  reference's fail() → onUnsupported → the shadow:// raster layer). */
+        fail(where, err) {
+            if (this.failed) return;
+            this.failed = true;
+            console.error('[' + this.tag + '] ' + where + ' failed — falling back to the shadow tiles:', err);
+            if (typeof this.onUnsupported === 'function') {
+                try {
+                    this.onUnsupported(where + ': ' + ((err && err.message) || err));
+                } catch (e) {
+                    /* a listener that throws never blocks the fallback */
+                }
+            }
         }
 
         onAdd(map, gl) {
@@ -1672,8 +1723,7 @@ void main() {
                 this.emptyVao = gl.createVertexArray();
                 this.terrainProgram = compileProgram(gl, TERRAIN_TILE_VERT, shadowFragmentShader(), this.tag);
             } catch (err) {
-                this.failed = true;
-                this.logOnce('onAdd()', err);
+                this.fail('onAdd()', err);
             }
         }
 
@@ -1884,7 +1934,7 @@ void main() {
             try {
                 this.updateMosaics(gl);
             } catch (err) {
-                this.logOnce('prerender()', err);
+                this.fail('prerender()', err);
             }
         }
 
@@ -1902,7 +1952,7 @@ void main() {
                 gl.uniform4fv(this.uniform(gl, program, 'u_uvRect'), this.uvRect(c.z, x, c.y));
                 gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
             } catch (err) {
-                this.logOnce('renderToTerrainTile()', err);
+                this.fail('renderToTerrainTile()', err);
             } finally {
                 gl.bindVertexArray(null);
                 gl.useProgram(null);
@@ -1965,7 +2015,7 @@ void main() {
                     }
                 }
             } catch (err) {
-                this.logOnce('render()', err);
+                this.fail('render()', err);
             } finally {
                 gl.bindVertexArray(null);
                 gl.useProgram(null);
@@ -2085,7 +2135,14 @@ void main() {
     }
 
     /* ═══════════════════════════════════════════════════════════════════════
-     *  CONTROLLER — three layers, added once, switched by visibility
+     *  CONTROLLER — one layer per effect, mounted while that effect is on
+     * -----------------------------------------------------------------------
+     *  The reference's wrappers (MatcapLiveGlLayer.tsx, PhongLiveGlLayer.tsx,
+     *  ShadowLiveGlLayer.tsx) mount a layer when its effect is enabled, remove
+     *  it when it is not, retry on the next frame while the map refuses
+     *  addLayer, put a layer a style reload dropped back, and — for the
+     *  shadows — hand the effect to the raster layer when the GPU cannot run
+     *  the march. That is what this does, in plain script code.
      * ═══════════════════════════════════════════════════════════════════════ */
     function matcapUrl(base, id) {
         /* images/terrain/: matcap-normal-sphere.png, matcap-duotone-sphere.png, <id>.jpg */
@@ -2100,9 +2157,10 @@ void main() {
 
     /**
      * @param {object} maplibre  the MapLibre namespace (createTileMesh)
-     * @param {object} map       the 3D MapLibre map
-     * @param {object} options   { dem: { template, encoding, tileSize, minzoom, maxzoom },
-     *                             imagesBase, maxTextures, maxTiles, farField }
+     * @param {object} map       the MapLibre map the layers are added to
+     * @param {object} options   { dem: { template, encoding, tileSize, minzoom, maxzoom, load? },
+     *                             imagesBase, maxTextures, maxTiles, farField, decodedBytes,
+     *                             onUnsupported(name, reason), onChange(mounted) }
      */
     function create(maplibre, map, options) {
         var opts = options || {};
@@ -2118,33 +2176,68 @@ void main() {
         if (!maplibre || typeof maplibre.createTileMesh !== 'function') {
             throw new Error('live lighting needs MapLibre 6.13 or newer');
         }
+        if (opts.decodedBytes) decodedBudget = opts.decodedBytes;
         var store = new DemTextures(gl, dem, opts.maxTextures);
         var base = opts.imagesBase || 'images/terrain/';
-        var layers = {
-            matcap: new MatcapLiveLayer('m3d-live-matcap', maplibre, store, {
-                matcapUrl: '',
-                rotationDeg: 0,
-                exaggeration: 1,
-                opacity: 1,
-                lightRelativeToCamera: true
-            }),
-            phong: new PhongLiveLayer('m3d-live-phong', maplibre, store, {
-                lightDir: 315,
-                lightAlt: 45,
-                lightRelativeToCamera: true,
-                lightColor: [1, 1, 1],
-                extraLights: [],
-                ambient: 0.35,
-                shininess: 32,
-                diffuseStrength: 0.8,
-                specularStrength: 0.2,
-                fresnelStrength: 0,
-                fresnelPower: 3,
-                fresnelDark: false,
-                exaggeration: 1,
-                opacity: 1
-            }),
-            shadow: new ShadowLiveLayer('m3d-live-shadow', maplibre, store, {
+        var order = ['matcap', 'phong', 'shadow'];
+        var IDS = { matcap: 'm3d-live-matcap', phong: 'm3d-live-phong', shadow: 'm3d-live-shadow' };
+        var layers = { matcap: null, phong: null, shadow: null }; /* the mounted instances */
+        var patches = { matcap: null, phong: null, shadow: null }; /* what each was last told */
+        var signatures = { matcap: null, phong: null, shadow: null };
+        var wanted = { matcap: false, phong: false, shadow: false };
+        var unsupported = { matcap: false, phong: false, shadow: false };
+        var disposed = false;
+        var raf = 0;
+        var retries = 0;
+        var MAX_RETRIES = 120;
+
+        /** A layer was added or removed: the caller stacks its layers again.
+         *  Only then — a pass that mounts and removes nothing (the light
+         *  slider moving, every 50 ms) must not wake the caller, which would
+         *  ask for another pass, and another. A layer that was dropped by a
+         *  style reload and put back is a new layer at the top of the map:
+         *  the set of names is the same, the order is not. */
+        var generation = 0;
+        var lastTold = '';
+        function notify() {
+            var stamp = generation + '|' + mounted();
+            if (stamp === lastTold) return;
+            lastTold = stamp;
+            if (typeof opts.onChange !== 'function') return;
+            try {
+                opts.onChange(mounted());
+            } catch (e) {
+                /* a listener that throws never blocks the layers */
+            }
+        }
+
+        function make(name) {
+            if (name === 'matcap')
+                return new MatcapLiveLayer(IDS.matcap, maplibre, store, {
+                    matcapUrl: '',
+                    rotationDeg: 0,
+                    exaggeration: 1,
+                    opacity: 1,
+                    lightRelativeToCamera: true
+                });
+            if (name === 'phong')
+                return new PhongLiveLayer(IDS.phong, maplibre, store, {
+                    lightDir: 315,
+                    lightAlt: 45,
+                    lightRelativeToCamera: true,
+                    lightColor: [1, 1, 1],
+                    extraLights: [],
+                    ambient: 0.35,
+                    shininess: 32,
+                    diffuseStrength: 0.8,
+                    specularStrength: 0.2,
+                    fresnelStrength: 0,
+                    fresnelPower: 3,
+                    fresnelDark: false,
+                    exaggeration: 1,
+                    opacity: 1
+                });
+            var shadow = new ShadowLiveLayer(IDS.shadow, maplibre, store, {
                 azimuthDeg: 315,
                 altitudeDeg: 45,
                 opacity: 0.6,
@@ -2153,37 +2246,140 @@ void main() {
                 farField: opts.farField !== false,
                 maxTiles: opts.maxTiles,
                 farMaxTiles: opts.farMaxTiles
-            })
-        };
-        var order = ['matcap', 'phong', 'shadow'];
-        var signatures = {};
-        var mounted = false;
-        var disposed = false;
-
-        function mount() {
-            if (mounted) return;
-            order.forEach(function (name) {
-                var layer = layers[name];
-                /* A style that is still loading refuses addLayer; the next
-                 * apply() tries again (and a layer already there is kept). */
-                if (!map.getLayer(layer.id)) map.addLayer(layer);
-                if (map.getLayoutProperty(layer.id, 'visibility') !== 'none') {
-                    map.setLayoutProperty(layer.id, 'visibility', 'none');
-                }
             });
-            mounted = order.every(function (name) {
-                return !!map.getLayer(layers[name].id);
+            shadow.onUnsupported = function (reason) {
+                giveUp('shadow', reason);
+            };
+            return shadow;
+        }
+
+        /** This GPU cannot run the effect: the layer goes, and the caller is
+         *  told once so the tiles renderer draws it instead. */
+        function giveUp(name, reason) {
+            if (unsupported[name]) return;
+            unsupported[name] = true;
+            wanted[name] = false;
+            unmount(name);
+            if (typeof opts.onUnsupported === 'function') {
+                try {
+                    opts.onUnsupported(name, String(reason || 'unsupported'));
+                } catch (e) {
+                    /* a listener that throws never blocks the fallback */
+                }
+            }
+        }
+
+        /** The layer of an effect that is on, added when it is not there yet. */
+        function mount(name) {
+            var layer = layers[name];
+            if (layer && map.getLayer(layer.id)) return layer;
+            layers[name] = null;
+            generation += 1;
+            /* A layer of that id nobody owns (one a controller before this left
+             * behind): the same id cannot be added twice. */
+            try {
+                if (map.getLayer(IDS[name])) map.removeLayer(IDS[name]);
+            } catch (e) {
+                /* the map is going away */
+            }
+            layer = make(name);
+            try {
+                map.addLayer(layer);
+            } catch (error) {
+                /* onAdd may have run half way: the style may hold the layer. */
+                try {
+                    if (map.getLayer(layer.id)) map.removeLayer(layer.id);
+                } catch (e) {
+                    /* ignore */
+                }
+                var message = String((error && error.message) || error);
+                /* A style that is still loading refuses addLayer: the next
+                 * frame tries again. Anything else is this GPU's answer. */
+                if (!/not done loading|is not loaded|style is not/i.test(message)) giveUp(name, message);
+                return null;
+            }
+            if (!map.getLayer(layer.id)) return null;
+            /* The shadow layer tells the controller itself when its shader is
+             * refused, from inside onAdd: it was added, and it goes again. */
+            if (layer.failed || layer.disposed || unsupported[name]) {
+                store.forget(layer);
+                try {
+                    map.removeLayer(layer.id);
+                } catch (e) {
+                    /* the map is going away */
+                }
+                notify();
+                return null;
+            }
+            layers[name] = layer;
+            signatures[name] = null;
+            notify();
+            return layer;
+        }
+
+        function unmount(name) {
+            var layer = layers[name];
+            layers[name] = null;
+            signatures[name] = null;
+            if (!layer) return;
+            generation += 1;
+            store.forget(layer);
+            try {
+                if (map.getLayer(layer.id)) map.removeLayer(layer.id);
+            } catch (e) {
+                /* the map is going away */
+            }
+            notify();
+        }
+
+        /** A style that was not ready yet: try again on the next frame. */
+        function retry() {
+            if (disposed || raf || retries >= MAX_RETRIES) return;
+            if (typeof root.requestAnimationFrame !== 'function') return;
+            raf = root.requestAnimationFrame(function () {
+                raf = 0;
+                retries += 1;
+                if (disposed) return;
+                order.forEach(function (name) {
+                    if (wanted[name] && !layers[name]) mount(name);
+                });
             });
         }
 
-        function show(name, visible, patch) {
-            var layer = layers[name];
-            if (!map.getLayer(layer.id)) return;
-            var wanted = visible ? 'visible' : 'none';
-            if (map.getLayoutProperty(layer.id, 'visibility') !== wanted) {
-                map.setLayoutProperty(layer.id, 'visibility', wanted);
+        /** A style reload dropped a layer that is still wanted: put it back. */
+        function reattach() {
+            if (disposed) return;
+            order.forEach(function (name) {
+                var layer = layers[name];
+                if (!wanted[name] || (layer && map.getLayer(layer.id))) return;
+                layers[name] = null;
+                layer = mount(name);
+                if (layer && patches[name]) {
+                    layer.updateOptions(patches[name]);
+                    signatures[name] = JSON.stringify(patches[name]);
+                }
+            });
+            notify();
+        }
+
+        /** One effect: on → mounted and told its parameters; off → removed. */
+        function set(name, on, patch) {
+            if (disposed) return;
+            if (!on || unsupported[name]) {
+                wanted[name] = false;
+                if (layers[name]) unmount(name);
+                return;
             }
-            if (!visible) return;
+            wanted[name] = true;
+            var layer = layers[name];
+            if (!layer || !map.getLayer(layer.id)) {
+                layer = mount(name);
+                if (!layer) {
+                    retry();
+                    return;
+                }
+            }
+            patches[name] = patch;
             var next = JSON.stringify(patch);
             if (signatures[name] === next) return;
             signatures[name] = next;
@@ -2193,7 +2389,6 @@ void main() {
         /** Applies a lighting snapshot (js/visualization-modes.js → lighting3D()). */
         function apply(snapshot) {
             if (disposed) return false;
-            mount();
             var master = snapshot && snapshot.enabled ? Math.max(0, Math.min(1, num(snapshot.master, 1))) : 0;
             var on = !!snapshot && !!snapshot.enabled && master > 0;
             var m = (snapshot && snapshot.matcap) || {};
@@ -2202,7 +2397,7 @@ void main() {
             var effect = function (v) {
                 return Math.max(0, Math.min(1, (num(v, 100) / 100) * master));
             };
-            show('matcap', on && !!m.enabled, {
+            set('matcap', on && !!m.enabled, {
                 matcapUrl: matcapUrl(base, m.material || 'clay_studio'),
                 rotationDeg: num(m.azimuth, 0),
                 exaggeration: num(m.exaggeration, 1),
@@ -2213,7 +2408,7 @@ void main() {
             var extra = [];
             if (count > 1) extra.push({ dir: num(p.azimuth2, 45), alt: num(p.altitude2, 35), color: hexToRgb(p.color2) });
             if (count > 2) extra.push({ dir: num(p.azimuth3, 135), alt: num(p.altitude3, 35), color: hexToRgb(p.color3) });
-            show('phong', on && !!p.enabled, {
+            set('phong', on && !!p.enabled, {
                 lightDir: num(p.azimuth, 315),
                 lightAlt: num(p.altitude, 45),
                 lightRelativeToCamera: !!p.camera,
@@ -2229,7 +2424,8 @@ void main() {
                 exaggeration: num(p.exaggeration, 1),
                 opacity: effect(p.opacity)
             });
-            show('shadow', on && !!s.enabled, {
+            /* Tiles (CPU) is the other renderer of the panel: no live layer. */
+            set('shadow', on && !!s.enabled && s.renderer !== 'tiles', {
                 azimuthDeg: num(s.azimuth, 315),
                 altitudeDeg: num(s.altitude, 45),
                 opacity: effect(s.opacity),
@@ -2240,59 +2436,79 @@ void main() {
         }
 
         function hide() {
-            if (disposed || !mounted) return;
+            if (disposed) return;
             order.forEach(function (name) {
-                if (map.getLayoutProperty(layers[name].id, 'visibility') !== 'none') {
-                    map.setLayoutProperty(layers[name].id, 'visibility', 'none');
-                }
+                wanted[name] = false;
+                unmount(name);
             });
         }
 
         function dispose() {
             if (disposed) return;
             disposed = true;
+            if (raf && typeof root.cancelAnimationFrame === 'function') root.cancelAnimationFrame(raf);
+            raf = 0;
+            if (typeof map.off === 'function') map.off('styledata', reattach);
             order.forEach(function (name) {
-                try {
-                    if (map.getLayer(layers[name].id)) map.removeLayer(layers[name].id);
-                } catch (e) {
-                    /* the map is going away */
-                }
+                wanted[name] = false;
+                unmount(name);
             });
             store.dispose();
         }
 
+        function mounted() {
+            return order
+                .filter(function (name) {
+                    return !!layers[name] && !!map.getLayer(layers[name].id);
+                })
+                .join(',');
+        }
+
         function stats() {
-            return {
-                mounted: mounted,
+            var s = {
+                mounted: mounted(),
                 textures: store.entries.size,
                 pending: store.pending.size,
-                shadowGrids: layers.shadow.grids.size,
-                viewMosaic: layers.shadow.view.layout,
-                farMosaic: layers.shadow.far.layout,
-                revisions: {
-                    matcap: layers.matcap.revision,
-                    phong: layers.phong.revision,
-                    shadow: layers.shadow.revision
-                }
+                shadowGrids: 0,
+                viewMosaic: null,
+                farMosaic: null,
+                revisions: { matcap: 0, phong: 0, shadow: 0 },
+                unsupported: { matcap: unsupported.matcap, phong: unsupported.phong, shadow: unsupported.shadow }
             };
+            order.forEach(function (name) {
+                if (layers[name]) s.revisions[name] = layers[name].revision;
+            });
+            if (layers.shadow) {
+                s.shadowGrids = layers.shadow.grids.size;
+                s.viewMosaic = layers.shadow.view.layout;
+                s.farMosaic = layers.shadow.far.layout;
+            }
+            return s;
         }
+
+        if (typeof map.on === 'function') map.on('styledata', reattach);
 
         return {
             ids: function () {
                 return order.map(function (name) {
-                    return layers[name].id;
+                    return IDS[name];
                 });
             },
             layers: layers,
             apply: apply,
             hide: hide,
             dispose: dispose,
-            stats: stats
+            stats: stats,
+            /** The effects this GPU could not run: the tiles renderer draws them. */
+            fallback: function () {
+                return { matcap: unsupported.matcap, phong: unsupported.phong, shadow: unsupported.shadow };
+            },
+            mounted: mounted
         };
     }
 
     var api = {
-        VERSION: '2026-12-15-live-lighting-v2',
+        VERSION: '2026-12-23-live-lighting-v3',
         create: create,
         /* exposed for the tests: the pure parts of the shadow renderer */
         _math: {
@@ -2316,7 +2532,15 @@ void main() {
             SUN_RADIUS_DEG: SUN_RADIUS_DEG,
             CURVATURE_PER_M2: CURVATURE_PER_M2
         },
-        _dem: { fetchPaddedGrid: fetchPaddedGrid, fetchTileGrid: fetchTileGrid }
+        _dem: {
+            fetchPaddedGrid: fetchPaddedGrid,
+            fetchTileGrid: fetchTileGrid,
+            fetchDecoded: fetchDecoded,
+            decoded: decoded,
+            get decodedBytes() {
+                return decodedBytes;
+            }
+        }
     };
     root.DetectLabLiveLighting = api;
     if (typeof module === 'object' && module && module.exports) module.exports = api;

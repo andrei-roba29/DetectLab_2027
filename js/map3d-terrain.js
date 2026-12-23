@@ -188,6 +188,8 @@
         basemapAlpha: 1,                 /* the basemap's opacity, 3D only       */
         lidar: null,                     /* { ready, error, missingTiles }       */
         lidarPaintKey: null,             /* what the hillshade layer was last set to */
+        lidarShape: null,                /* the shape (scalar / array) it was built with */
+        hillshade: null,                 /* the Hillshade row's settings, when the row draws LiDAR */
         lidarNotice: null                /* the LiDAR message already shown      */
     };
 
@@ -2550,6 +2552,10 @@
      * The opacity is the alpha of the shadow and highlight colours — a
      * hillshade layer has no opacity of its own — so the slider below it is an
      * independent control: 0 % draws nothing, 100 % is the full relief.
+     *
+     * This is the view's own relief, for when the Hillshade row is off. With
+     * the row on, the paint is the row's (wantedShadePaint): the same rules
+     * the reference applies to its hillshade layer.
      */
     function lidarHillshadePaint(alpha) {
         var a = Number(alpha);
@@ -2561,7 +2567,8 @@
             'hillshade-illumination-altitude': 45,
             'hillshade-exaggeration': 1,
             'hillshade-shadow-color': 'rgba(0,0,0,' + a + ')',
-            'hillshade-highlight-color': 'rgba(255,255,255,' + a + ')'
+            'hillshade-highlight-color': 'rgba(255,255,255,' + a + ')',
+            'hillshade-illumination-anchor': 'map'
         };
     }
 
@@ -2607,6 +2614,7 @@
                 paint: lidarHillshadePaint(state.lidarAlpha)
             });
             state.lidarPaintKey = null;
+            state.lidarShape = shadeShape(lidarHillshadePaint(state.lidarAlpha));
         } else if (ts.tiles.length && !ts.missingKey) {
             /* DEM — the terrain's own raster-dem source. */
             style.sources[ts.id] = {
@@ -2642,20 +2650,98 @@
         }
     }
 
+    /**
+     * The paint the LiDAR hillshade layer should have.
+     *
+     * With the Hillshade row drawing a LiDAR layer, it is the row's own:
+     * method, direction, altitude, exaggeration, colours — the reference's
+     * computeHillshadePaint over DetectLab's settings (js/terrain-gl.js
+     * hillshadePaint), with this view's opacity as the alpha of the colours.
+     * The 3D relief is then the same relief the 2D map shows, under the same
+     * light. With the row off, it is the view's own (lidarHillshadePaint).
+     */
+    function wantedShadePaint() {
+        var gl = root.DLTerrainGL;
+        if (state.hillshade && gl && typeof gl.hillshadePaint === 'function') {
+            try { return gl.hillshadePaint(state.hillshade, state.lidarAlpha); } catch (e) { /* the default below */ }
+        }
+        return lidarHillshadePaint(state.lidarAlpha);
+    }
+    /** Scalar ⇄ array paint values cannot be interpolated into each other:
+     *  the reference keys its layer on them (MapLayers.tsx) and builds it
+     *  again when they change. */
+    function shadeShape(paint) {
+        return JSON.stringify(
+            [paint['hillshade-highlight-color'], paint['hillshade-shadow-color'], paint['hillshade-method'] || ''].map(function (v) {
+                return Array.isArray(v) ? 'a' + v.length : typeof v;
+            })
+        ) + JSON.stringify(Object.keys(paint).sort());
+    }
+    function remountShade(paint, visible) {
+        var order = typeof map.getLayersOrder === 'function' ? map.getLayersOrder() : [];
+        var at = order.indexOf(LIDAR_SHADE_LAYER);
+        map.removeLayer(LIDAR_SHADE_LAYER);
+        map.addLayer({
+            id: LIDAR_SHADE_LAYER,
+            type: 'hillshade',
+            source: LIDAR_TERRAIN_SOURCE,
+            layout: { visibility: visible ? 'visible' : 'none' },
+            paint: paint
+        }, at >= 0 ? order[at + 1] : undefined);
+    }
+    /**
+     * A draped layer is drawn into the terrain tiles' textures, and those are
+     * kept while the layer ids, the sources and the zoom stay the same: the
+     * fingerprint of a stack holds no paint (MapLibre 6.22). MapLibre drops
+     * every texture on a style event, which a paint write is — this makes it
+     * certain and immediate, and where the map does not expose it the layer
+     * is rebuilt instead (a style change too).
+     */
+    function dropDraped() {
+        var manager = map.terrain && map.terrain.tileManager;
+        if (!manager || typeof manager.releaseAllRTT !== 'function') return false;
+        try {
+            manager.releaseAllRTT();
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
     /** The LiDAR hillshade layer's paint, written only when it changed. */
     function applyLidarPaint() {
         if (!map || !map.getLayer(LIDAR_SHADE_LAYER)) return;
         var visible = state.lidarOn && state.lidarAlpha > 0;
-        var key = String(state.lidarAlpha) + '|' + (visible ? '1' : '0');
+        var paint = wantedShadePaint();
+        var key = (visible ? '1' : '0') + '|' + JSON.stringify(paint);
         if (key === state.lidarPaintKey) return;
+        var shape = shadeShape(paint);
         try {
-            map.setLayoutProperty(LIDAR_SHADE_LAYER, 'visibility', visible ? 'visible' : 'none');
-            var paint = lidarHillshadePaint(state.lidarAlpha);
-            Object.keys(paint).forEach(function (name) {
-                map.setPaintProperty(LIDAR_SHADE_LAYER, name, paint[name]);
-            });
+            if (shape !== state.lidarShape) {
+                /* Another shape: the layer is built again — which is a style
+                 * change, and a style change drops every draped texture. */
+                remountShade(paint, visible);
+            } else {
+                map.setLayoutProperty(LIDAR_SHADE_LAYER, 'visibility', visible ? 'visible' : 'none');
+                Object.keys(paint).forEach(function (name) {
+                    if (JSON.stringify(map.getPaintProperty(LIDAR_SHADE_LAYER, name)) === JSON.stringify(paint[name])) return;
+                    map.setPaintProperty(LIDAR_SHADE_LAYER, name, paint[name]);
+                });
+                if (typeof map.getTerrain === 'function' && map.getTerrain() && !dropDraped()) remountShade(paint, visible);
+            }
             state.lidarPaintKey = key;
+            state.lidarShape = shape;
         } catch (e) { /* the style is reloading: the next pass writes it again */ }
+    }
+    /**
+     * The Hillshade row's settings (js/terrain-gl.js, for
+     * js/visualization-modes.js): while the row draws a LiDAR layer, the 3D
+     * relief is lit by the row's light. Null when the row is off: the view's
+     * own relief is drawn, as before.
+     */
+    function applyHillshade(shade) {
+        state.hillshade = shade && typeof shade === 'object' ? shade : null;
+        applyLidarPaint();
+        return state.hillshade;
     }
 
     /** The basemap key the 2D map is showing — null when the 2D stack is
@@ -5519,6 +5605,8 @@
         state.dem = null;
         state.lidar = null;
         state.lidarPaintKey = null;
+        state.lidarShape = null;
+        state.hillshade = null;
         state.lidarNotice = null;
         hideNotice();
         stopPanelWatcher();
@@ -5841,7 +5929,21 @@
                     imagesBase: 'images/terrain/',
                     maxTextures: isMobile() ? 32 : 96,
                     maxTiles: isMobile() ? 24 : 48,
-                    farField: !isMobile()
+                    farField: !isMobile(),
+                    /* What the layers hold decoded is bounded in bytes — a
+                     * 512 px LiDAR tile is 1.3 MB, and an unbounded cache is
+                     * what a phone cannot take. */
+                    decodedBytes: (isMobile() ? 32 : 64) * 1024 * 1024,
+                    /* This GPU cannot run the effect: its layer is gone, the
+                     * reason is kept, and the deck is stacked again without it. */
+                    onUnsupported: function (name, reason) {
+                        pushError('live lighting (' + name + '): ' + reason);
+                        scheduleSync();
+                    },
+                    /* A layer mounted, a layer removed (its effect was switched
+                     * off), a layer a style reload dropped and that was put
+                     * back: the deck is stacked again. */
+                    onChange: function () { scheduleSync(); }
                 });
                 fresh = true;
             } catch (e) {
@@ -5922,6 +6024,8 @@
                     header: info.header || null,
                     on: state.lidarOn,
                     opacity: state.lidarAlpha,
+                    /* true while the Hillshade row's own settings paint it */
+                    row: !!state.hillshade,
                     layer: !!(map && map.getLayer(LIDAR_SHADE_LAYER)),
                     terrain: !!(map && map.getTerrain && map.getTerrain()),
                     missingTiles: (state.lidar && state.lidar.missingTiles) || 0,
@@ -6079,6 +6183,8 @@
         /* Live GL lighting (js/map3d-live-lighting.js), driven by
          * js/visualization-modes.js. */
         applyLighting: applyLighting,
+        /* The Hillshade row's settings for the LiDAR relief (js/terrain-gl.js). */
+        applyHillshade: applyHillshade,
         refreshTiles: refreshTiles,
         setExaggeration: setExaggeration,
         getExaggeration: function () { return state.exaggeration; },
