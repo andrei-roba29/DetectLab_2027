@@ -49,7 +49,7 @@
 (function (root) {
     'use strict';
 
-    var VERSION = '2026-12-22-lidar-hillshade-v3';
+    var VERSION = '2026-12-23-lidar-hillshade-v4';
     var SIZE = 256;
     var TIMEOUT_MS = 12000;
     var MAX_FRAMES = 128;
@@ -492,6 +492,187 @@
         return { data: new Uint8ClampedArray(source.data), width: source.width, height: source.height };
     }
 
+    /* ── the coverage outline ──────────────────────────────────────────────
+     * Where a layer's data actually is, derived from the tiles themselves:
+     * the published extent is walked tile by tile at a low zoom (the same
+     * frame() the map reads, so a tile the service answers with nothing —
+     * 404 or one flat tone — counts as no data), and the boundary of the
+     * tiles that have data is traced, collinear steps dropped and the ring
+     * smoothed once. The services publish no footprint polygon (a MapServer
+     * tile service names only its rectangular fullExtent, which BOUNDS
+     * already is), so this is the finest contour they can be asked for.
+     * Cached per layer; the BOUNDS rectangle when no tile answers at all.
+     * Resolves to an array of closed rings ([[lon, lat], …], first point
+     * repeated at the end), or null for an unknown layer. */
+    var outlineCache = {};
+    function lonOf(gx, z) {
+        return (gx / Math.pow(2, z)) * 360 - 180;
+    }
+    function latOf(gy, z) {
+        var n = Math.pow(2, z);
+        return (Math.atan(Math.sinh(Math.PI * (1 - (2 * gy) / n))) * 180) / Math.PI;
+    }
+    function tileRange(bounds, z) {
+        var n = Math.pow(2, z);
+        var ty = function (lat) {
+            var r = (lat * Math.PI) / 180;
+            return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n;
+        };
+        return {
+            x0: Math.max(0, Math.floor(((bounds[0] + 180) / 360) * n)),
+            x1: Math.min(n - 1, Math.floor(((bounds[2] + 180) / 360) * n)),
+            y0: Math.max(0, Math.floor(ty(bounds[3]))),
+            y1: Math.min(n - 1, Math.floor(ty(bounds[1])))
+        };
+    }
+    /* The finest zoom whose tile count over the extent stays modest. */
+    function outlineZoom(def) {
+        var count = function (zz) {
+            var r = tileRange(def.bounds, zz);
+            return (r.x1 - r.x0 + 1) * (r.y1 - r.y0 + 1);
+        };
+        var z = Math.max(def.minzoom || 0, 6);
+        while (z < 12 && count(z + 1) <= 180) z++;
+        return z;
+    }
+    function rectangleRing(bounds) {
+        return [
+            [bounds[0], bounds[1]],
+            [bounds[2], bounds[1]],
+            [bounds[2], bounds[3]],
+            [bounds[0], bounds[3]],
+            [bounds[0], bounds[1]]
+        ];
+    }
+    /* The boundary of a set of grid cells, as lon/lat rings. */
+    function traceRings(present, z) {
+        var adj = new Map();
+        var segKey = function (a, b) {
+            return a < b ? a + '|' + b : b + '|' + a;
+        };
+        function addSeg(ax, ay, bx, by) {
+            var ka = ax + ',' + ay,
+                kb = bx + ',' + by;
+            if (!adj.has(ka)) adj.set(ka, []);
+            if (!adj.has(kb)) adj.set(kb, []);
+            adj.get(ka).push({ x: bx, y: by, k: kb });
+            adj.get(kb).push({ x: ax, y: ay, k: ka });
+        }
+        present.forEach(function (key) {
+            var parts = key.split(','),
+                x = +parts[0],
+                y = +parts[1];
+            if (!present.has(x + ',' + (y - 1))) addSeg(x, y, x + 1, y);
+            if (!present.has(x + ',' + (y + 1))) addSeg(x, y + 1, x + 1, y + 1);
+            if (!present.has(x - 1 + ',' + y)) addSeg(x, y, x, y + 1);
+            if (!present.has(x + 1 + ',' + y)) addSeg(x + 1, y, x + 1, y + 1);
+        });
+        var used = new Set(),
+            rings = [];
+        adj.forEach(function (ns, startKey) {
+            ns.forEach(function (first) {
+                var s0 = segKey(startKey, first.k);
+                if (used.has(s0)) return;
+                var pts = [],
+                    prevKey = null,
+                    curKey = startKey,
+                    cur = { x: +startKey.split(',')[0], y: +startKey.split(',')[1] },
+                    guard = 0;
+                while (guard++ < 100000) {
+                    pts.push([cur.x, cur.y]);
+                    var nextPt = null,
+                        neighbors = adj.get(curKey) || [];
+                    for (var i = 0; i < neighbors.length; i++) {
+                        var cand = neighbors[i];
+                        if (cand.k === prevKey) continue;
+                        var sk = segKey(curKey, cand.k);
+                        if (used.has(sk)) continue;
+                        nextPt = cand;
+                        used.add(sk);
+                        break;
+                    }
+                    if (!nextPt) break;
+                    prevKey = curKey;
+                    curKey = nextPt.k;
+                    cur = nextPt;
+                    if (curKey === startKey) break;
+                }
+                if (pts.length >= 4) rings.push(pts);
+            });
+        });
+        return rings
+            .map(function (pts) {
+                /* Collinear steps (a straight run of cells) carry no shape. */
+                var clean = pts.filter(function (p, i) {
+                    var a = pts[(i - 1 + pts.length) % pts.length],
+                        b = p,
+                        c = pts[(i + 1) % pts.length];
+                    return (b[0] - a[0]) * (c[1] - b[1]) !== (b[1] - a[1]) * (c[0] - b[0]);
+                });
+                if (clean.length < 3) clean = pts;
+                var geo = clean.map(function (p) {
+                    return [lonOf(p[0], z), latOf(p[1], z)];
+                });
+                /* One Chaikin pass: tile corners are a staircase, the flown
+                 * area is not. */
+                var smooth = [];
+                for (var i = 0; i < geo.length; i++) {
+                    var p = geo[i],
+                        q = geo[(i + 1) % geo.length];
+                    smooth.push([0.75 * p[0] + 0.25 * q[0], 0.75 * p[1] + 0.25 * q[1]]);
+                    smooth.push([0.25 * p[0] + 0.75 * q[0], 0.25 * p[1] + 0.75 * q[1]]);
+                }
+                smooth.push(smooth[0].slice());
+                return smooth;
+            })
+            .filter(function (ring) {
+                return ring.length >= 4;
+            });
+    }
+    function outline(key) {
+        var def = layer(key);
+        if (!def) return Promise.resolve(null);
+        var cached = outlineCache[key];
+        if (cached) return cached;
+        var z = outlineZoom(def),
+            range = tileRange(def.bounds, z),
+            cells = [],
+            present = new Set();
+        for (var y = range.y0; y <= range.y1; y++) for (var x = range.x0; x <= range.x1; x++) cells.push({ x: x, y: y });
+        var at = 0;
+        /* Through the exposed frame(), as the tile painters read it: one
+         * place to stub, and the same cache. */
+        var readFrame = function (coords) {
+            var apiNow = root.DLLidarHillshade;
+            return (apiNow && apiNow.frame ? apiNow.frame : frame)(def, coords);
+        };
+        var step = function () {
+            var batch = cells.slice(at, at + 8);
+            at += 8;
+            if (!batch.length) return Promise.resolve();
+            return Promise.all(
+                batch.map(function (c) {
+                    return readFrame({ z: z, x: c.x, y: c.y })
+                        .then(function (f) {
+                            if (f) present.add(c.x + ',' + c.y);
+                        })
+                        .catch(function () {});
+                })
+            ).then(step);
+        };
+        cached = step()
+            .then(function () {
+                if (!present.size) return [rectangleRing(def.bounds)];
+                var rings = traceRings(present, z);
+                return rings.length ? rings : [rectangleRing(def.bounds)];
+            })
+            .catch(function () {
+                return [rectangleRing(def.bounds)];
+            });
+        outlineCache[key] = cached;
+        return cached;
+    }
+
     /* ── without MapLibre: the same tiles as a Leaflet overlay ───────────── */
     function leafletLayer(map, settings, keys, name) {
         var L = root.L;
@@ -502,6 +683,7 @@
         var group = L.layerGroup();
         var tiles = new Map(); /* canvas → { def, coords, turn, version } */
         var opacity = 1;
+        var alive = true;
         function draw(canvas, entry) {
             var turn = (entry.turn = (entry.turn || 0) + 1);
             return frame(entry.def, entry.coords)
@@ -551,6 +733,23 @@
             };
             grid.on('tileunload', function (event) { tiles.delete(event.tile); });
             group.addLayer(grid);
+            /* Where the layer's data is: the coverage outline, dashed over
+             * the tiles once the low-zoom walk answers. */
+            outline(key)
+                .then(function (rings) {
+                    if (!alive || !rings || typeof root.L.polyline !== 'function') return;
+                    rings.forEach(function (ring) {
+                        group.addLayer(
+                            root.L.polyline(
+                                ring.map(function (p) {
+                                    return [p[1], p[0]];
+                                }),
+                                { color: '#ff5533', weight: 2, dashArray: '6 4', interactive: false }
+                            )
+                        );
+                    });
+                })
+                .catch(function () {});
         });
         var api = {
             options: { name: name, pane: 'dl-viz-lidar', opacity: 1 },
@@ -563,6 +762,7 @@
                 return api;
             },
             remove: function () {
+                alive = false;
                 group.clearLayers();
                 tiles.clear();
                 return api;
@@ -595,10 +795,12 @@
         neutralOf: neutralOf,
         backdropOf: backdropOf,
         neutralVersion: neutralVersion,
+        outline: outline,
         leafletLayer: leafletLayer,
         _reset: function () {
             stats = {};
             frames.clear();
+            outlineCache = {};
         }
     };
     root.DLLidarHillshade = api;

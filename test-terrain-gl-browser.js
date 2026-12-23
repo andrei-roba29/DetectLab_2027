@@ -28,7 +28,7 @@ const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 async function main() {
     const html = read('index.html');
     const sw = read('sw.js');
-    for (const asset of ['js/lidar-hillshade.js?v=1', 'js/terrain-gl.js?v=7', 'js/terrain-tiles.js?v=12', 'js/visualization-modes.js?v=20261223-lidar-light-fix']) {
+    for (const asset of ['js/lidar-hillshade.js?v=2', 'js/terrain-gl.js?v=8', 'js/terrain-tiles.js?v=12', 'js/visualization-modes.js?v=20261223-lidar-light-fix']) {
         assert(html.includes(asset) && sw.includes(asset), asset + ' is tagged in index.html and precached');
     }
     if (!process.env.PUPPETEER_MODULE_DIR) return console.log('Set PUPPETEER_MODULE_DIR for browser checks');

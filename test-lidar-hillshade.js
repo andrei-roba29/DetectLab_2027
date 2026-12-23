@@ -191,6 +191,29 @@ function panel() {
     assert.strictEqual(shown().length, 1);
     assert(shown()[0].textContent.includes('the relief is lit live from the elevation source above'));
 
+    /* The Reset button and the Default settings tick. */
+    const resetButtons = panels.shade.querySelectorAll('.vm-reset');
+    assert.strictEqual(resetButtons.length, 1, 'the Hillshade group carries its Reset to default button');
+    assert(resetButtons[0].textContent.includes('Reset to default'), 'labelled as such');
+    options.setLight(123, 30);
+    options.settings.shade.exaggeration = 0.3;
+    options.update();
+    assert.strictEqual(options.settings.shade.azimuth, 123);
+    resetButtons[0].onclick();
+    assert.strictEqual(options.settings.shade.azimuth, 315, 'Reset puts the light back to its default');
+    assert.strictEqual(options.settings.shade.exaggeration, 1, 'and the rest of the group with it');
+    const defaultTick = panels.shade.querySelector('[data-param="lidarDefault"]');
+    assert(defaultTick, 'the Default settings tick is in the Hillshade options');
+    assert.strictEqual(defaultTick.parentNode.parentNode.hidden, false, 'shown while a LiDAR layer is chosen');
+    options.setLight(222, 33);
+    options.settings.shade.exaggeration = 0.4;
+    options.update();
+    defaultTick.checked = true;
+    defaultTick.onchange();
+    assert.strictEqual(options.settings.shade.azimuth, 315, 'ticking Default settings puts the row back to its defaults');
+    assert.strictEqual(options.settings.shade.exaggeration, 1);
+    assert.strictEqual(defaultTick.checked, false, 'and the tick clears itself: a one-time action');
+
     /* An elevation source is chosen again. */
     select.value = 'dem-b';
     select.onchange();
@@ -221,12 +244,12 @@ async function main() {
 
     /* ── 1. the shell that serves the new files ─────────────────────────── */
     for (const asset of [
-        'js/lidar-hillshade.js?v=1',
+        'js/lidar-hillshade.js?v=2',
         'js/map-app.js?v=20261223-hist-world-maps',
         'js/visualization-modes.js?v=20261223-lidar-light-fix',
-        'js/terrain-options.js?v=14',
+        'js/terrain-options.js?v=15',
         'js/terrain-tiles.js?v=12',
-        'js/terrain-gl.js?v=7'
+        'js/terrain-gl.js?v=8'
     ]) {
         assert(html.includes('src="' + asset + '"') && sw.includes("'" + asset + "'"), asset + ' is tagged in index.html and precached');
     }
@@ -491,6 +514,10 @@ async function main() {
     new Function('window', 'location', read('js/terrain-tiles.js'))(global.window, global.location);
     const GL = require('./js/terrain-gl.js');
     const T = global.DLTerrainTiles;
+    /* The coverage outline (§6d) walks tiles: keep it out of the stack
+     * sections below, whose exact layer lists it would land in. */
+    const realOutlineFn = H.outline;
+    H.outline = () => new Promise(() => {});
     assert(T.order.indexOf('lidar') > T.order.indexOf('shade') && T.order.indexOf('lidar') < T.order.indexOf('matcap'), 'the LiDAR slot is over the hillshade, under the light');
     assert(GL.ORDER.indexOf('lidar') > GL.ORDER.indexOf('shade') && GL.ORDER.indexOf('lidar') < GL.ORDER.indexOf('matcap'));
     const protocols = {};
@@ -802,6 +829,67 @@ async function main() {
     live.clear('lidar');
     delete global.DetectLabLayers;
     global.DetectLabLidar = archive;
+    /* ── 6d. the coverage outline, traced from the tiles that answer ── */
+    {
+        H.outline = realOutlineFn;
+        /* Only the eastern tiles of the extent answer: the outline must
+         * start near the middle of the extent, not at its west edge.
+         * (On dj917/gj917, so cs917's readings and cache stay as §8 left
+         * them — no _reset here.) */
+        const eastHalf = (coords) => ((coords.x + 0.5) / Math.pow(2, coords.z)) * 360 - 180 > 23.5;
+        H.frame = async (d, coords) => (eastHalf(coords) ? small : null);
+        const rings = await H.outline('dj917');
+        assert(Array.isArray(rings) && rings.length >= 1, 'the walk returns rings');
+        for (const ring of rings) {
+            assert.deepStrictEqual(ring[0], ring[ring.length - 1], 'each ring is closed');
+            assert(ring.length >= 8, 'the traced ring is smoothed, not a bare rectangle');
+            for (const [lon, lat] of ring) {
+                /* Tile-aligned: a corner can sit up to a low-zoom tile outside the published rectangle. */
+                assert(lon >= H.BOUNDS.dj917[0] - 0.3 && lon <= H.BOUNDS.dj917[2] + 0.3, 'around the extent (lon)');
+                assert(lat >= H.BOUNDS.dj917[1] - 0.3 && lat <= H.BOUNDS.dj917[3] + 0.3, 'around the extent (lat)');
+            }
+        }
+        const minLon = Math.min(...rings.flat().map((p) => p[0]));
+        assert(minLon > 23.4, 'the outline follows the tiles that answer, not the whole extent: min lon ' + minLon.toFixed(3));
+        /* Nothing answers anywhere: the published extent rectangle. */
+        H.frame = async () => null;
+        const rect = await H.outline('gj917');
+        assert.strictEqual(rect.length, 1);
+        assert.deepStrictEqual(rect[0], [
+            [H.BOUNDS.gj917[0], H.BOUNDS.gj917[1]],
+            [H.BOUNDS.gj917[2], H.BOUNDS.gj917[1]],
+            [H.BOUNDS.gj917[2], H.BOUNDS.gj917[3]],
+            [H.BOUNDS.gj917[0], H.BOUNDS.gj917[3]],
+            [H.BOUNDS.gj917[0], H.BOUNDS.gj917[1]]
+        ]);
+        assert.strictEqual(await H.outline('nope'), null, 'an unknown layer has no outline');
+        H.frame = realFrame;
+        /* The stack draws it dashed while the layer is on, and takes it
+         * away with the layer. */
+        const outlineStub = [
+            [
+                [21.3, 44.6],
+                [22.7, 44.6],
+                [22.7, 45.7],
+                [21.3, 45.7],
+                [21.3, 44.6]
+            ]
+        ];
+        H.outline = async () => outlineStub;
+        const outlineMap = fakeMap();
+        const outlineStack = GL.stackFor(outlineMap);
+        global.DetectLabLidar = archive;
+        await outlineStack.lidarDem(def, 'mapterhorn');
+        outlineStack.lidar(shade, ['cs917'], 0.5);
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        const outlineLayer = outlineMap.getLayer('dl-gl-lidar-outline');
+        assert(outlineLayer && outlineLayer.type === 'line', 'the dashed outline layer is drawn with the LiDAR layer');
+        assert.deepStrictEqual(outlineMap.getSource('dl-gl-lidar-outline-src').data.features[0].geometry.coordinates, outlineStub);
+        outlineStack.lidar(null, [], 1);
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        assert.strictEqual(outlineMap.getLayer('dl-gl-lidar-outline'), null, 'and goes with the layer');
+        H.outline = realOutlineFn;
+    }
     // The hillshade alone, with no baked layer left: its removal is told too.
     const aloneMap = fakeMap();
     const alone = GL.stackFor(aloneMap);
@@ -835,6 +923,11 @@ async function main() {
     assert(gl.includes('stack.lidarDem(defs, settings.shade.source)'), 'and the row passes its elevation source in as the fallback DEM');
     assert(gl.includes("lidarDemMode = 'source:' + fallbackSourceId"), 'and the stack knows when the elevation source is standing in');
     assert(gl.includes('scaledAlphaPaint(paint, LIDAR_COMPOSITE_ALPHA)'), 'so in that case the live hillshade is shaded translucently over the provider tiles, which stay as the base relief');
+    assert(gl.includes('lidarOutline(wanted.map'), 'and the stack draws the dashed coverage outline of the activated layer');
+    assert(read('js/lidar-hillshade.js').includes('function outline(key)'), 'the outline traced from the tiles that answer');
+    assert(options.includes('Reset to default|Resetează la valorile implicite'), 'every large settings group carries its Reset to default button');
+    assert(options.includes("check('lidarDefault', 'Default settings|Setări implicite'"), 'and the LiDAR layers carry the Default settings tick');
+    assert(options.includes('function resetGroup(id)'), 'which puts the group back to the settings captured when the sheet was built');
     assert(modes.includes("layer.on('tileload'"), 'and a tile that arrives clears the row\'s message again');
     assert(read('js/terrain-tiles.js').includes('if (source.sparse && coords.z > 0) return overzoom(source, coords);'), 'and a sparse DEM tile stands in with its parent instead of failing the row');
     assert(read('js/map3d-terrain.js').includes('var on = !!snapshot && !!snapshot.enabled'), 'and the 3D lighting row off clears its latched failure');
@@ -919,12 +1012,13 @@ async function main() {
     assert.strictEqual(finished[1], canvas);
     assert.deepStrictEqual(put, [drawn.slice(0, 8)], "the tile is painted once, in the row's colours");
     assert.deepStrictEqual(overlay.relight(), { changed: false, tiles: 0 }, 'the light is in the tiles');
+    const fetchedAfterPaint = fetched;
     overlay.setOpacity(0.25);
     await new Promise((resolve) => setTimeout(resolve, 10));
     assert.strictEqual(put.length, 2, 'the opacity repaints the tile it already has');
     assert.deepStrictEqual(put[1].slice(0, 3), SHADOW);
     assert(put[1][3] > 60 && put[1][3] < 68);
-    assert.strictEqual(fetched, 1, 'and the tile is not asked for again');
+    assert.strictEqual(fetched, fetchedAfterPaint, 'and the tile is not asked for again (the low-zoom outline walk aside)');
     overlay.remove();
 
     console.log('PASS: the Romanian LiDAR layers of the Hillshade row (layers, paint, flat tone, tiles, stack, select, Leaflet fallback)');
