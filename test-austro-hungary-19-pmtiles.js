@@ -113,8 +113,8 @@ console.log('[Test] Austro-Ungaria sec XIX — PMTiles historical map...');
     assert.ok(flat.includes('js/historical-pmtiles.js?v=20261223-hist-zoom-clamp'), 'index.html loads the module, versioned');
     ['js/historical-pmtiles.js', 'js/layer-registry.js', 'js/map-app.js', 'js/layer-panel-rows.js',
         'js/vertical-opacity-control.js', 'js/subscriptions.js'].forEach(file => {
-        const tag = file === 'js/historical-pmtiles.js' || file === 'js/layer-registry.js' || file === 'js/map-app.js'
-            ? '20261223-hist-zoom-clamp' : TAG;
+        const tag = file === 'js/historical-pmtiles.js' ? '20261223-hist-zoom-clamp'
+            : (file === 'js/layer-registry.js' || file === 'js/map-app.js') ? '20261223-hist-native-calibration' : TAG;
         assert.ok(flat.includes(file + '?v=' + tag), 'index.html re-tags ' + file);
         assert.ok(sw.includes("'" + file + '?v=' + tag + "'"), 'sw.js precaches the re-tagged ' + file);
     });

@@ -2609,7 +2609,11 @@
                 "sq": "Galicia & Bukovina (1861–1864)"
             },
             url: 'https://pub-638f9319d3994d9ba6b7c4ce178867fd.r2.dev/Galitzien_and_Bukovina-1861-1864/Galitzien_and_Bukovina-1861-1864/{z}/{x}/{y}.jpg',
-            tileSize: 256, minZoom: 8, maxZoom: 20, maxNativeZoom: 15, opacity: 0.80,
+            /* Native range verified against the bucket tile by tile
+             * (2026-12-23): z10–z14 exist, z8/z9 and z15/z16 return 404.
+             * The old minZoom 8 / maxNativeZoom 15 declaration made the
+             * clamped layer request nonexistent tiles at both ends. */
+            tileSize: 256, minZoom: 8, maxZoom: 20, minNativeZoom: 10, maxNativeZoom: 14, opacity: 0.80,
             attribution: '© Bucovina 1861-1864',
             cors: 'unknown', proxy: 'auto',
             ui: { toggle: 'bucovinaMapToggle', slider: 'bucovinaMapOpacitySlider', pct: 'bucovinaMapPct', fn: 'toggleBucovinaMap', var2d: '_bucovinaMapLayer', parent: 'histPremiumToggle', maxNativeZoomGlobal: 'BUCOVINA_TILE_MAX_NATIVE_Z' },
@@ -5240,6 +5244,191 @@
         return opts;
     }
 
+    /* ── historical XYZ layers: calibrate the NATIVE zoom range ──────────
+     * tile2dOptions clamps a historical layer to its declared native range
+     * so the pyramid shows, scaled, at every map zoom: level `min` visible
+     * from zoom 0 up, level `max` from `max` to the map's own ceiling. But
+     * the declarations are guesses — def.minZoom was a display floor and
+     * the window.<NAME>_TILE_MAX_NATIVE_Z knobs were set without ever
+     * probing the buckets. Bucovina declares z8–z15 while its bucket
+     * really holds z10–z14 (verified tile by tile: z8/z9 and z15/z16 are
+     * absent, z10–z14 present), so Leaflet dutifully requested nonexistent
+     * tiles below z10 and above z14 and the map vanished at both ends.
+     *
+     * historicalTileLayer() therefore measures the bucket itself: when the
+     * layer is first added it loads the tile over a point inside the
+     * coverage at candidate levels (a plain <img> load needs no CORS),
+     * derives the true range, and corrects layer.options — and the def, so
+     * the 3D mirror (which reads the same fields) follows. One calibration
+     * per id per session; the declared range stands until it lands. */
+    var _nativeRangeCache = {};
+
+    function xyzForLatLng(lat, lng, z) {
+        var n = Math.pow(2, z);
+        var x = Math.floor(((lng + 180) / 360) * n);
+        var latRad = Math.max(-85.0511, Math.min(85.0511, lat)) * Math.PI / 180;
+        var y = Math.floor(((1 - Math.asinh(Math.tan(latRad)) / Math.PI) / 2) * n);
+        return {
+            x: Math.max(0, Math.min(n - 1, x)),
+            y: Math.max(0, Math.min(n - 1, y))
+        };
+    }
+
+    function probeTemplateUrl(layer, lat, lng, z) {
+        var template = layer._url || '';
+        if (template.indexOf('{z}') === -1) return null;
+        var t = xyzForLatLng(lat, lng, z);
+        var url = template.replace('{z}', String(z)).replace('{x}', String(t.x)).replace('{y}', String(t.y));
+        if (url.indexOf('{s}') !== -1) {
+            var subs = (layer.options && layer.options.subdomains) || 'abc';
+            url = url.replace('{s}', String(subs[(t.x + t.y) % subs.length]));
+        }
+        if (url.indexOf('{r}') !== -1) url = url.replace('{r}', '');
+        return url;
+    }
+
+    function probeImageExists(url) {
+        return new Promise(function (resolve) {
+            var settled = false;
+            function finish(v) {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                resolve(v);
+            }
+            var timer = setTimeout(function () { finish(false); }, 12000);
+            try {
+                var img = new Image();
+                img.onload = function () { finish(true); };
+                img.onerror = function () { finish(false); };
+                img.src = url;
+            } catch (e) { finish(false); }
+        });
+    }
+
+    /* Given a per-level existence probe, find the pyramid's true range:
+     * probe the declared window widened by two on each side, then keep
+     * expanding past any edge that turns out to exist. Resolves
+     * {min, max} — the outermost existing levels (a gap inside does not
+     * shrink the range; the level still exists elsewhere in the sheet) —
+     * or null when no level answered at the probe point. */
+    function findNativeInterval(probeExists, declaredMin, declaredMax) {
+        var lo = Math.max(0, (declaredMin == null ? 0 : declaredMin) - 2);
+        var hi = Math.min(20, (declaredMax == null ? 20 : declaredMax) + 2);
+        var levels = [];
+        for (var z = lo; z <= hi; z++) levels.push(z);
+        return Promise.all(levels.map(function (lv) {
+            return probeExists(lv).then(function (ok) { return ok ? lv : -1; },
+                function () { return -1; });
+        })).then(function (results) {
+            var found = results.filter(function (v) { return v >= 0; });
+            if (!found.length) return null;
+            var min = Math.min.apply(null, found);
+            var max = Math.max.apply(null, found);
+            function expandStep() {
+                var moved = false;
+                var jobs = [];
+                if (min > 0) jobs.push(probeExists(min - 1).then(function (ok) {
+                    if (ok) { min--; moved = true; }
+                }, function () {}));
+                if (max < 20) jobs.push(probeExists(max + 1).then(function (ok) {
+                    if (ok) { max++; moved = true; }
+                }, function () {}));
+                return Promise.all(jobs).then(function () {
+                    return moved ? expandStep() : { min: min, max: max };
+                });
+            }
+            return expandStep();
+        });
+    }
+
+    function applyNativeRange(layer, id, range) {
+        layer.options.minNativeZoom = range.min;
+        layer.options.maxNativeZoom = range.max;
+        try {
+            var def = get(id);
+            if (def) {
+                def.minNativeZoom = range.min;
+                def.maxNativeZoom = range.max;
+            }
+        } catch (e) { /* the layer options are the operative copy */ }
+    }
+
+    function boundsCentreOf(b) {
+        if (!b) return null;
+        if (typeof b.getCenter === 'function') {
+            try {
+                var c = b.getCenter();
+                return c ? { lat: c.lat, lng: c.lng } : null;
+            } catch (e) { return null; }
+        }
+        if (Array.isArray(b) && b.length === 2 && Array.isArray(b[0]) && Array.isArray(b[1])) {
+            return { lat: (b[0][0] + b[1][0]) / 2, lng: (b[0][1] + b[1][1]) / 2 };
+        }
+        return null;
+    }
+
+    function resolveProbePoint(layer, id, extra) {
+        if (extra && extra.probeLatLng) {
+            var p = extra.probeLatLng;
+            if (Array.isArray(p)) return { lat: p[0], lng: p[1] };
+            return { lat: p.lat, lng: p.lng };
+        }
+        var fromExtra = boundsCentreOf(extra && extra.bounds);
+        if (fromExtra) return fromExtra;
+        var def = null;
+        try { def = get(id); } catch (e) { /* unknown id: map centre only */ }
+        var fromDef = boundsCentreOf(def && def.bounds);
+        if (fromDef) return fromDef;
+        var map = layer._map;
+        if (map && typeof map.getCenter === 'function') {
+            var c = map.getCenter();
+            if (c) return { lat: c.lat, lng: c.lng };
+        }
+        return null;
+    }
+
+    /* L.tileLayer(url2d(id), tile2dOptions(id, extra)) plus native-range
+     * self-calibration (see above). `extra` is the same options bag the
+     * historical call sites pass today, plus an optional probeLatLng. */
+    function historicalTileLayer(id, extra) {
+        var Lref = root && root.L;
+        if (!Lref || typeof Lref.tileLayer !== 'function') {
+            throw new Error('[layer-registry] Leaflet unavailable for historical layer ' + id);
+        }
+        var layer = Lref.tileLayer(url2d(id), tile2dOptions(id, extra));
+        if (layer && !layer.options) layer.options = {};
+        var cached = _nativeRangeCache[id] || null;
+        if (cached) applyNativeRange(layer, id, cached);
+        var done = !!cached;
+        var attempts = 0;
+        function attempt() {
+            if (done) return;
+            var point = resolveProbePoint(layer, id, extra);
+            if (!point || !isFinite(point.lat) || !isFinite(point.lng)) return;
+            findNativeInterval(function (z) {
+                var url = probeTemplateUrl(layer, point.lat, point.lng, z);
+                return url ? probeImageExists(url) : Promise.resolve(false);
+            }, layer.options.minNativeZoom, layer.options.maxNativeZoom).then(function (range) {
+                if (range) {
+                    done = true;
+                    _nativeRangeCache[id] = range;
+                    applyNativeRange(layer, id, range);
+                    if (typeof layer.redraw === 'function') {
+                        try { layer.redraw(); } catch (e) { /* redraw is best-effort */ }
+                    }
+                } else if (layer._map && attempts < 5 && typeof layer._map.once === 'function') {
+                    /* The probe point missed the sheet (layer enabled from
+                     * afar); retry once the view settles elsewhere. */
+                    attempts++;
+                    layer._map.once('moveend', attempt);
+                }
+            }, function () { /* keep the declared range */ });
+        }
+        if (!cached && typeof layer.on === 'function') layer.on('add', attempt);
+        return layer;
+    }
+
     /** Endpoint of a definition; `altKey` selects a mirror (def.alt[key]). */
     function url2d(id, altKey) {
         var def = get(id);
@@ -5517,6 +5706,9 @@
         /* 2D adapters */
         wms2dOptions: wms2dOptions,
         tile2dOptions: tile2dOptions,
+        historicalTileLayer: historicalTileLayer,
+        _findNativeInterval: findNativeInterval,
+        _nativeRangeCache: _nativeRangeCache,
         url2d: url2d,
         service: service,
         /* state */

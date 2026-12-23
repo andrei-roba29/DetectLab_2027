@@ -51,17 +51,17 @@ assert.match(
     /tiles\.arcgis\.com\/tiles\/t2AVhHhEnEvHcPF6\/arcgis\/rest\/services\/Kummerer_1855\/MapServer\/tile\/\{z\}\/\{y\}\/\{x\}/,
     'Galicia 1855 must use the ArcGIS Kummerer_1855 MapServer XYZ tile endpoint ({z}/{row}/{col})'
 );
-assert.match(mapApp, /DL\.url2d\('premium\.transylvania-1859'\)/, 'map-app.js builds Transylvania from the registry');
-assert.match(mapApp, /DL\.url2d\('premium\.galicia-1855'\)/, 'map-app.js builds Galicia from the registry');
+assert.match(mapApp, /DL\.historicalTileLayer\('premium\.transylvania-1859'/, 'map-app.js builds Transylvania from the registry');
+assert.match(mapApp, /DL\.historicalTileLayer\('premium\.galicia-1855'/, 'map-app.js builds Galicia from the registry');
 
 // Native zoom ranges match the service LODs (Siebenburgen 7-14, Kummerer 6-14).
-const transylvaniaBlock = mapApp.slice(mapApp.indexOf('_transylvania1859MapLayer = L.tileLayer'), mapApp.indexOf('window.toggleTransylvania1859Map'));
+const transylvaniaBlock = mapApp.slice(mapApp.indexOf('_transylvania1859MapLayer = DL.historicalTileLayer'), mapApp.indexOf('window.toggleTransylvania1859Map'));
 assert.match(transylvaniaBlock, /minZoom:\s*7/, 'Transylvania tiles begin at z7 (service minLOD 7)');
 assert.match(transylvaniaBlock, /maxNativeZoom:\s*window\.TRANSYLVANIA1859_TILE_MAX_NATIVE_Z/, 'Transylvania native ceiling is tunable, defaults from window constant');
 assert.match(transylvaniaBlock, /pane:\s*'pane_transylvania1859'/, 'Transylvania renders in its own dedicated pane');
 assert.match(transylvaniaBlock, /bounds:\s*TRANSYLVANIA1859_BOUNDS/, 'Transylvania tile requests are limited to the service fullExtent');
 
-const galiciaBlock = mapApp.slice(mapApp.indexOf('_galicia1855MapLayer = L.tileLayer'), mapApp.indexOf('window.toggleGalicia1855Map'));
+const galiciaBlock = mapApp.slice(mapApp.indexOf('_galicia1855MapLayer = DL.historicalTileLayer'), mapApp.indexOf('window.toggleGalicia1855Map'));
 assert.match(galiciaBlock, /minZoom:\s*6/, 'Galicia tiles begin at z6 (service minLOD 6)');
 assert.match(galiciaBlock, /maxNativeZoom:\s*window\.GALICIA1855_TILE_MAX_NATIVE_Z/, 'Galicia native ceiling is tunable, defaults from window constant');
 assert.match(galiciaBlock, /pane:\s*'pane_galicia1855'/, 'Galicia renders in its own dedicated pane');
@@ -143,14 +143,14 @@ assert.ok(subPanel.includes(`showLayerInfo('Hartă administrativă a Galiției �
 // The ⓘ popup, the Leaflet attribution and the offline-maps panel all repeat
 // the digitization credit and the bukowina1856.eu source.
 /* The credit line is DEFINED in the shared registry entry and reaches the 2D
- * layer through DL.tile2dOptions() (so the 3D view shows the very same
+ * layer through DL.historicalTileLayer() (so the 3D view shows the very same
  * attribution). Asserting it here keeps every consumer honest. */
 [['premium.transylvania-1859', 'Transylvania', transylvaniaBlock],
  ['premium.galicia-1855', 'Galicia', galiciaBlock]].forEach(([id, which, block]) => {
     const attribution = registry.get(id).attribution;
     assert.ok(attribution.includes(DIGITIZATION_CREDIT), which + ' Leaflet attribution credits the USV digitization');
     assert.ok(attribution.includes('bukowina1856.eu'), which + ' Leaflet attribution names bukowina1856.eu as the source');
-    assert.match(block, new RegExp("DL\\.tile2dOptions\\('" + id.replace('.', '\\.') + "'"),
+    assert.match(block, new RegExp("DL\\.historicalTileLayer\\('" + id.replace('.', '\\.') + "'"),
         which + ' 2D layer takes its options (incl. the credit) from the registry');
 });
 const offlineMaps = read('js/offline-maps.js');
@@ -235,6 +235,87 @@ for (let z = 3; z <= 20; z++) {
 
 // ── 6. Service worker already caches tiles.arcgis.com (offline-safe) ─
 assert.ok(read('sw.js').includes('tiles.arcgis.com'), 'sw.js allowlist covers tiles.arcgis.com');
+
+/* ── 7. Native-range self-calibration (DL.historicalTileLayer) ─────────
+ * The declared ranges in the registry/call sites were guesses: Bucovina
+ * declared z8–z15 but its bucket really holds z10–z14 (probed tile by
+ * tile), so the clamped layer requested nonexistent tiles at both ends
+ * of the zoom range. The factory must measure the bucket and correct the
+ * layer to the true range: lowest level visible from zoom 0, highest
+ * from its own level to the map ceiling. */
+{
+    const bucovina = registry.get('premium.bucovina');
+    assert.strictEqual(bucovina.minNativeZoom, 10, 'Bucovina def declares the verified native floor z10');
+    assert.strictEqual(bucovina.maxNativeZoom, 14, 'Bucovina def declares the verified native ceiling z14');
+    const bOpts = registry.tile2dOptions('premium.bucovina', { minZoom: 8, maxZoom: 20 });
+    assert.strictEqual(bOpts.minNativeZoom, 10, 'tile2dOptions prefers the def native floor over the caller minZoom guess');
+    assert.strictEqual(bOpts.minZoom, 0, 'Bucovina layer shows from zoom 0 (scaled)');
+    // Every premium XYZ call site builds through the calibrating factory.
+    for (const id of ['premium.bucovina', 'premium.austro-hungarian', 'premium.moldova-1868',
+        'premium.moldova-wwii', 'premium.polish-tactical-1933', 'premium.ww1', 'premium.ww2',
+        'premium.banat', 'premium.walachia-1855', 'premium.transylvania-1859', 'premium.galicia-1855']) {
+        assert.ok(mapApp.includes("DL.historicalTileLayer('" + id + "'"),
+            'map-app builds ' + id + ' through DL.historicalTileLayer');
+        assert.ok(!mapApp.includes("L.tileLayer(DL.url2d('" + id + "')"),
+            'map-app no longer hand-builds ' + id + ' with a guessed range');
+    }
+    assert.match(mapApp, /DL\.historicalTileLayer\(cfg\.reg/, 'the UK OS generic loop uses the calibrating factory');
+}
+
+(async () => {
+    const existsBetween = (lo, hi) => z => Promise.resolve(z >= lo && z <= hi);
+    assert.deepStrictEqual(await registry._findNativeInterval(existsBetween(10, 14), 8, 15),
+        { min: 10, max: 14 }, 'finder shrinks a too-wide declared window to the true pyramid');
+    assert.deepStrictEqual(await registry._findNativeInterval(existsBetween(7, 13), 8, 13),
+        { min: 7, max: 13 }, 'finder widens the floor when the level below the declaration exists');
+    assert.deepStrictEqual(await registry._findNativeInterval(existsBetween(0, 20), 5, 9),
+        { min: 0, max: 20 }, 'finder expands past both window edges to the map limits');
+    assert.strictEqual(await registry._findNativeInterval(z => Promise.resolve(false), 8, 15),
+        null, 'finder reports null when nothing answers at the probe point');
+
+    /* End-to-end with a mock Leaflet + mock Image standing in for the
+     * Bucovina bucket (tiles exist only at z10–z14), and a deliberately
+     * wrong declared range forced through extra options. */
+    const savedL = global.L, savedImage = global.Image;
+    global.Image = class {
+        set src(url) {
+            const m = /\/(\d+)\/(\d+)\/(\d+)\.[a-z]+$/.exec(url);
+            const z = m ? Number(m[1]) : -1;
+            const exists = z >= 10 && z <= 14;
+            queueMicrotask(() => { if (exists) { this.onload && this.onload(); } else { this.onerror && this.onerror(); } });
+        }
+    };
+    global.L = {
+        tileLayer(url, options) {
+            const layer = {
+                _url: url, options: Object.assign({}, options), _handlers: {}, _map: null, _redrawn: false,
+                on(e, fn) { (this._handlers[e] = this._handlers[e] || []).push(fn); },
+                redraw() { this._redrawn = true; }
+            };
+            return layer;
+        }
+    };
+    try {
+        const layer = registry.historicalTileLayer('premium.bucovina',
+            { minZoom: 8, maxZoom: 20, minNativeZoom: 8, maxNativeZoom: 15, pane: 'pane_bucovina' });
+        assert.strictEqual(layer.options.minNativeZoom, 8, 'before calibration the declared (wrong) floor stands');
+        assert.strictEqual(layer.options.maxNativeZoom, 15, 'before calibration the declared (wrong) ceiling stands');
+        layer._map = { getCenter: () => ({ lat: 47.986, lng: 24.260 }) };
+        (layer._handlers.add || []).forEach(fn => fn());
+        await new Promise(r => setTimeout(r, 50));
+        assert.strictEqual(layer.options.minNativeZoom, 10, 'calibration corrects the floor to the bucket truth (z10)');
+        assert.strictEqual(layer.options.maxNativeZoom, 14, 'calibration corrects the ceiling to the bucket truth (z14)');
+        assert.strictEqual(layer._redrawn, true, 'the layer redraws once calibrated');
+        assert.deepStrictEqual(registry._nativeRangeCache['premium.bucovina'], { min: 10, max: 14 },
+            'the measured range is cached per id');
+        const second = registry.historicalTileLayer('premium.bucovina', {});
+        assert.strictEqual(second.options.minNativeZoom, 10, 'a later layer for the same id starts calibrated');
+        assert.strictEqual(second.options.maxNativeZoom, 14, 'a later layer for the same id starts calibrated');
+    } finally {
+        global.L = savedL; global.Image = savedImage;
+    }
+    console.log('  ✓ native-range calibration: wrong declarations corrected from the bucket (Bucovina z8–15 -> z10–14)');
+})().catch((err) => { console.error(err); process.exit(1); });
 
 console.log('  ✓ tile endpoints (Siebenburgen_1859 z7-14, Kummerer_1855 z6-14) + service bounds');
 console.log('  ✓ exact names + copyright info popups inside PREMIUM → Hărți istorice');
