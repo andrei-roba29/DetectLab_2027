@@ -6044,5 +6044,89 @@
         } catch (e) { /* a broken catalogue must not take the registry down */ }
     }());
 
+    /* ── BONNEBLAD SEC XIX — one archive at the bucket root ──────────────────
+     * The Bonne sheets of the Netherlands (19th century, georeferenced by
+     * Allmaps): a single PMTiles v3 at the root of the `Harti` bucket, not
+     * under etomesto/sqlitedb like the catalogue above, and — unlike the
+     * catalogue, whose archives carry no attribution by request — WITH the
+     * publisher's attribution, as given. Same wiring as the catalogue rows
+     * (premium fold, tile preview, country + viewport filters, 3D template),
+     * so the row renders from this definition alone. `countries` recomputed
+     * from the picker atlas by test-historical-world-maps.js like the rest. */
+    (function registerBonneblad() {
+        var id = 'premium.hist-bonnebladen_allmaps';
+        if (BY_ID[id]) return;
+        var TITLES = {
+            en: 'Bonneblad, 19th century',
+            ro: 'Planșa Bonne, sec. XIX',
+            de: 'Bonne-Blatt, 19. Jahrhundert',
+            fr: 'Feuille de Bonne, XIXe siècle',
+            it: 'Foglio di Bonne, XIX secolo',
+            es: 'Hoja de Bonne, siglo XIX',
+            pl: 'Arkusz Bonne, XIX w.',
+            uk: 'Аркуш Бонне, XIX ст.',
+            hu: 'Bonne-térképlap, 19. század',
+            cs: 'List Bonne, 19. století',
+            sk: 'List Bonne, 19. storočie',
+            nl: 'Bonneblad, 19e eeuw',
+            bg: 'Лист Бон, XIX век',
+            el: 'Φύλλο Bonne, 19ος αιώνας',
+            pt: 'Folha de Bonne, século XIX',
+            da: 'Bonneblad, 19. århundrede',
+            sv: 'Bonneblad, 1800-talet',
+            no: 'Bonneblad, 1800-tallet',
+            fi: 'Bonnen lehti, 1800-luku',
+            et: 'Bonne leht, 19. sajand',
+            lv: 'Bonne lapa, 19. gadsimts',
+            lt: 'Bonne lapas, XIX a.',
+            hr: 'Bonne list, 19. stoljeće',
+            sr: 'Bonne list, 19. vek',
+            sl: 'Bonne list, 19. stoletje',
+            ru: 'Лист Бонне, XIX век',
+            sq: 'Fleta e Bonne, shekulli XIX'
+        };
+        try {
+            API.register({
+                id: id,
+                group: 'hist-premium',
+                z: 840,
+                kind: 'pmtiles',
+                title: TITLES,
+                url: 'https://dacboefvooxgsngxkavx.supabase.co/storage/v1/object/public/Harti/bonnebladen_allmaps_z14.pmtiles',
+                tileSize: 256,
+                minZoom: 0,
+                maxZoom: 20,
+                maxNativeZoom: 14,
+                opacity: 0.8,
+                bounds: [
+                    [50.6902153, 3.1934411],
+                    [53.6131832, 7.2990017]
+                ],
+                countries: ['NL', 'DE', 'FR', 'BE'],
+                attribution:
+                    'Kadaster / Topografische Dienst; TU Delft Library Map Room & DANS (doi:10.17026/DANS-XQF-R4XF); georeferencing via Allmaps. Source: https://allmaps.org',
+                cors: 'unknown',
+                proxy: 'never',
+                slug: 'bonnebladen_allmaps',
+                mapName: 'bonnebladen_allmaps_z14',
+                region: 'europe',
+                ui: {
+                    toggle: 'histWorldToggle_bonnebladen_allmaps',
+                    slider: 'histWorldOpacity_bonnebladen_allmaps',
+                    pct: 'histWorldPct_bonnebladen_allmaps',
+                    status: 'histWorldStatus_bonnebladen_allmaps',
+                    fn: 'DetectLabHistWorldMaps.toggleMap',
+                    fnKey: id,
+                    configId: 'bonnebladen_allmaps',
+                    var2d: '_histWorldMapLayer_bonnebladen_allmaps',
+                    parent: 'histPremiumToggle'
+                },
+                notes: 'PMTiles v3 archive on Supabase Storage; read with HTTP range requests — never through the tile proxy.'
+            });
+        } catch (e) {
+            /* a broken entry must not take the registry down */
+        }
+    }());
+
     return API;
 }));
