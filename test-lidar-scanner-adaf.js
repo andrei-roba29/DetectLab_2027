@@ -54,11 +54,67 @@ console.log('[Test] LIDAR Scanner ADAF detection (World hillshade + Esri LERC)..
     assert.deepEqual(A.detectFeatures(field(null, null), W, H, CELL, {}), [],
         'a sloping but featureless DEM yields nothing');
 
+    /* Segmentation on the two synthetic features: outlines, not discs. */
+    assert.ok(Array.isArray(barrow.footprintCells) && barrow.footprintCells.length >= 8,
+        'the barrow carries a segmented footprint contour, not just centre + diameter');
+    const fpR = barrow.footprintCells.map(pt => Math.hypot(pt[0] - barrow.col, pt[1] - barrow.row) * CELL);
+    assert.ok(Math.min(...fpR) > 4 && Math.max(...fpR) < 45,
+        'the barrow footprint hugs the mound (radii ' + Math.min(...fpR).toFixed(0) + '-' + Math.max(...fpR).toFixed(0) + ' m)');
+    assert.ok(Array.isArray(ringfort.footprintCells) && Array.isArray(ringfort.footprintHoleCells),
+        'the banked ring carries outer + inner band contours for segmentation');
+    const medRadius = (pts, cx, cy) => {
+        const rs = pts.map(p => Math.hypot(p[0] - cx, p[1] - cy) * CELL).sort((a, b) => a - b);
+        return rs[rs.length >> 1];
+    };
+    assert.ok(medRadius(ringfort.footprintCells, ringfort.col, ringfort.row) >
+        medRadius(ringfort.footprintHoleCells, ringfort.col, ringfort.row) + 4,
+        'the ring band outer edge sits clearly outside its inner edge');
+
+    /* Flat but noisy: metres of correlated mosaic-style noise, no features.
+     * The noise-adaptive floors must keep the detector silent here — with
+     * the old absolute thresholds this field produced candidates. */
+    const noisy = new Float32Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        let v = 100 + 0.02 * (x - W / 2) + 0.01 * (H / 2 - y);
+        v += 1.5 * Math.sin(x * 0.11) * Math.cos(y * 0.09) + 1.1 * Math.sin((x + y) * 0.05 + 1.7) +
+            0.8 * Math.cos(x * 0.21 - y * 0.13) + 0.6 * Math.sin(x * 0.31 + 2.0) * Math.sin(y * 0.27);
+        noisy[y * W + x] = v;
+    }
+    assert.deepEqual(A.detectFeatures(noisy, W, H, CELL, {}), [],
+        'correlated noise on flat ground yields no candidates (noise-adaptive floors)');
+
+    /* An irregular ditch: radius wanders ±9 m around 60 m. The traced band
+     * must follow the wandering centreline, not a perfect circle. */
+    const irregular = new Float32Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        let v = 100 + 0.02 * (x - W / 2) + 0.01 * (H / 2 - y);
+        const dx = x - 120, dy = y - 120;
+        const d = Math.hypot(dx, dy), th = Math.atan2(dy, dx);
+        const ditchRCells = 30 + 3.5 * Math.sin(3 * th) + 1.5 * Math.sin(5 * th + 1.3);
+        v += -1.7 * Math.exp(-((d - ditchRCells) ** 2) / (2 * 3 * 3));
+        v += 0.9 * Math.exp(-((d - (ditchRCells + 5)) ** 2) / (2 * 2.5 * 2.5));
+        irregular[y * W + x] = v;
+    }
+    const foundIrregular = A.detectFeatures(irregular, W, H, CELL, {});
+    const ditch = foundIrregular.find(c => c.mode === 'ditch');
+    assert.ok(ditch, 'the irregular ditch is found: ' + JSON.stringify(foundIrregular.map(c => c.kind + '/' + c.mode)));
+    assert.ok(Array.isArray(ditch.footprintCells) && Array.isArray(ditch.footprintHoleCells),
+        'the ditch is segmented as a band (outer + inner contours), not a radius circle');
+    const ditchR = ditch.footprintCells.map(p => Math.hypot(p[0] - ditch.col, p[1] - ditch.row) * CELL);
+    assert.ok(Math.max(...ditchR) / Math.min(...ditchR) > 1.25,
+        'the traced ditch contour is irregular (radius spread x' + (Math.max(...ditchR) / Math.min(...ditchR)).toFixed(2) + ') — it follows the ditch');
+    assert.ok(medRadius(ditch.footprintCells, ditch.col, ditch.row) > 40 &&
+        medRadius(ditch.footprintCells, ditch.col, ditch.row) < 90,
+        'the ditch band sits at roughly the true 60 m radius');
+    assert.ok(medRadius(ditch.footprintHoleCells, ditch.col, ditch.row) <
+        medRadius(ditch.footprintCells, ditch.col, ditch.row),
+        'the ditch band inner contour lies inside the outer one');
+
     /* SLRM removes the plane, keeps the mound. */
     const relief = A.slrm(field([120, 120], null), W, H, CELL, 75);
     assert.ok(relief[120 * W + 120] > 1.5, 'SLRM peaks on the mound');
     assert.ok(Math.abs(relief[40 * W + 120]) < 0.05, 'SLRM is ~0 on the distant slope (interior point, full window)');
-    console.log('  ✓ barrow + ringfort on synthetic SLRM relief; nothing on a bare slope');
+    console.log('  ✓ barrow + ringfort with segmented footprints; nothing on a bare slope or noisy flat ground; irregular ditch traced as a band');
 }
 
 /* ── 2. cross-source confirmation rules ──────────────────────────────── */
@@ -77,6 +133,15 @@ console.log('[Test] LIDAR Scanner ADAF detection (World hillshade + Esri LERC)..
         [c(46, 23, 'ringfort', 50, 1.0)], [c(46.0003, 23, 'enclosure', 80, 0.9)]);
     assert.equal(ringPair.length, 1, 'ringfort on one DEM + enclosure on the other still confirm (same ring feature)');
     assert.equal(ringPair[0].kind, 'ringfort', 'class resolved from the mean diameter (< 70 m)');
+
+    const fpConfirmed = A.confirmCandidates(
+        [{ lat: 46, lng: 23, kind: 'barrow', diameterM: 30, reliefM: 2, score: 2,
+            footprint: [[46.001, 23.001], [46.002, 23.001], [46.002, 23.002], [46.001, 23.002]],
+            footprintHoles: null }],
+        [{ lat: 46.0004, lng: 23, kind: 'barrow', diameterM: 30, reliefM: 2, score: 2 }]);
+    assert.equal(fpConfirmed.length, 1, 'footprint-carrying pair confirms');
+    assert.ok(Math.abs(fpConfirmed[0].footprint[0][0] - 46.0012) < 1e-9,
+        'the carried footprint is translated onto the confirmed midpoint');
     console.log('  ✓ confirmation: tolerance, class compatibility, diameter-ratio guard');
 }
 
@@ -134,6 +199,16 @@ async function fakeScanTest() {
     const targetLng = C.lng + 120 / (111320 * Math.cos(C.lat * Math.PI / 180));
     assert.ok(Math.abs(conf.lat - targetLat) < 0.0005 && Math.abs(conf.lng - targetLng) < 0.0005,
         'the confirmed candidate lands on the shared mound (' + conf.lat.toFixed(5) + ', ' + conf.lng.toFixed(5) + ')');
+    assert.ok(Array.isArray(conf.footprint) && conf.footprint.length >= 8,
+        'the confirmed candidate carries its segmented footprint to the UI');
+    let maxFpDist = 0;
+    conf.footprint.forEach(pt => {
+        const dM = Math.hypot((pt[0] - conf.lat) * 110574,
+            (pt[1] - conf.lng) * 111320 * Math.cos(conf.lat * Math.PI / 180));
+        if (dM > maxFpDist) maxFpDist = dM;
+    });
+    assert.ok(maxFpDist < 60,
+        'the footprint hugs the shared mound through the full tile pipeline (max radius ' + Math.round(maxFpDist) + ' m)');
     assert.ok(result.attributions.length === 2, 'both source attributions ride along');
 
     await assert.rejects(
@@ -173,6 +248,10 @@ async function scannerIntegrationTest() {
             const o = { latlng, options, bindTooltip() { return this; }, bindPopup() { return this; }, addTo(m) { m.addLayer(this); return this; }, setRadius() {}, setStyle() {} };
             return o;
         },
+        polygon(latlngs, options) {
+            const o = { latlngs, options, bindTooltip() { return this; }, bindPopup() { return this; }, addTo(m) { m.addLayer(this); return this; }, setRadius() {}, setStyle() {} };
+            return o;
+        },
         marker(latlng, options) {
             return { latlng, options, bindTooltip() { return this; }, addTo(m) { m.addLayer(this); return this; } };
         },
@@ -191,7 +270,9 @@ async function scannerIntegrationTest() {
             detectForPoint: () => Promise.resolve({
                 confirmed: [{
                     lat: 46.001, lng: 23.002, kind: 'barrow', diameterM: 80,
-                    reliefM: 2.4, score: 2.4, matchDistM: 12
+                    reliefM: 2.4, score: 2.4, matchDistM: 12,
+                    footprint: [[46.0014, 23.0015], [46.0011, 23.0026], [46.0007, 23.0020], [46.0010, 23.0014]],
+                    footprintHoles: null
                 }],
                 bySource: {
                     mapterhorn: { candidates: [{}], cellM: 5 },
@@ -231,16 +312,28 @@ async function scannerIntegrationTest() {
     await new Promise(r => setTimeout(r, 30));
     const everywhere = added.slice();
     added.forEach(l => { if (l && l.layers) everywhere.push(...l.layers); });
+    const resultPolygons = everywhere.filter(l => l && Array.isArray(l.latlngs));
+    assert.ok(resultPolygons.length >= 1, 'the confirmed ADAF candidate is drawn as its segmented footprint');
+    assert.equal(JSON.stringify(resultPolygons[0].latlngs[0]),
+        JSON.stringify([[46.0014, 23.0015], [46.0011, 23.0026], [46.0007, 23.0020], [46.0010, 23.0014]]),
+        'the drawn polygon is the traced outline itself, not a circle around the centre');
     const resultCircles = everywhere.filter(l => l && l.options && Array.isArray(l.latlng) &&
         Math.abs(l.latlng[0] - 46.001) < 1e-9);
-    assert.ok(resultCircles.length >= 1, 'the confirmed ADAF candidate is drawn');
-    assert.equal(resultCircles[0].options.radius, 40,
-        'the ring radius is half the estimated diameter (80 m -> 40 m), not the catalogue 100 m');
+    assert.equal(resultCircles.length, 0, 'no radius circle substitutes for the segmented outline');
     assert.equal(api.getResultPoints().length, 1, 'the 3D bridge sees the ADAF result');
-    assert.equal(api.getResultPoints()[0].radiusM, 40, 'the 3D footprint keeps the ADAF radius');
+    assert.equal(api.getResultPoints()[0].radiusM, 40, 'the result point keeps the ADAF radius as fallback');
+    assert.ok(Array.isArray(api.getResultPoints()[0].footprint), 'the result point carries the footprint');
+    const bridge = api.resultsFeatures3d();
+    assert.ok(bridge && bridge.geojson, 'the 3D bridge carries the ADAF result');
+    const bridgePoly = bridge.geojson.features.find(f => f.geometry && f.geometry.type === 'Polygon');
+    assert.ok(bridgePoly, 'the 3D bridge has a polygon feature');
+    const bridgeRing = bridgePoly.geometry.coordinates[0];
+    assert.equal(bridgeRing.length, 5, 'the bridge polygon closes the 4-point footprint ring');
+    assert.ok(Math.abs(bridgeRing[0][0] - 23.0015) < 1e-9 && Math.abs(bridgeRing[0][1] - 46.0014) < 1e-9,
+        'bridge coordinates are [lng, lat] of the traced footprint');
     assert.ok(el('lidarScannerStatus').textContent.indexOf('confirmed on both DEMs') !== -1,
         'the status reports the cross-source confirmation: ' + el('lidarScannerStatus').textContent);
-    console.log('  ✓ scanner ADAF mode: Scan draws the cross-confirmed candidate at its own radius');
+    console.log('  ✓ scanner ADAF mode: Scan draws the cross-confirmed segmented footprint (2D polygon + 3D bridge)');
 }
 
 /* ── 6. wiring in index.html / sw.js ──────────────────────────────────── */
@@ -256,13 +349,18 @@ async function scannerIntegrationTest() {
     assert.ok(at('js/terrain-tiles.js') < at('js/lidar-scanner-adaf.js') &&
         at('js/lidar-scanner-adaf.js') < at('js/lidar-scanner.js'),
         'script order: DEM tile engine -> ADAF detector -> scanner');
-    assert.ok(html.includes('js/lidar-scanner-adaf.js?v=20261223-adaf-scanner'), 'index.html tags the ADAF module');
-    assert.ok(sw.includes("'js/lidar-scanner-adaf.js?v=20261223-adaf-scanner'"), 'sw.js precaches the ADAF module');
-    assert.ok(sw.includes("'js/lidar-scanner.js?v=20261223-adaf-scanner'"), 'sw.js precaches the tagged scanner');
+    assert.ok(html.includes('js/lidar-scanner-adaf.js?v=20261223-adaf-segmentation'), 'index.html tags the ADAF module');
+    assert.ok(sw.includes("'js/lidar-scanner-adaf.js?v=20261223-adaf-segmentation'"), 'sw.js precaches the ADAF module');
+    assert.ok(sw.includes("'js/lidar-scanner.js?v=20261223-adaf-segmentation'"), 'sw.js precaches the tagged scanner');
     const cache = Number((sw.match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1] || 0);
-    assert.ok(cache >= 493, 'the service-worker shell is bumped (v' + cache + ')');
+    assert.ok(cache >= 498, 'the service-worker shell is bumped (v' + cache + ')');
     assert.ok(scanner.includes('DetectLabAdaf') && scanner.includes('detectForPoint'),
         'the scanner branch calls the ADAF detector');
+    assert.ok(scanner.includes('L.polygon'), 'the scanner draws ADAF footprints as traced polygons');
+    assert.ok(scanner.includes('footprintRing3d'), 'the 3D bridge carries the footprint ring');
+    assert.ok(adaf.includes('traceRingBand') && adaf.includes('contourRings'),
+        'the detector segments features (marching-squares contours + traced ring bands)');
+    assert.ok(adaf.includes('robustSigma'), 'detection floors adapt to the scene relief noise');
     assert.ok(scanner.includes('getMode: scannerMode'), 'the API exposes the current method');
     assert.ok(adaf.includes("'mapterhorn', 'esri'") || adaf.includes('"mapterhorn"') || adaf.includes('mapterhorn'),
         'the detector names both DEM sources');

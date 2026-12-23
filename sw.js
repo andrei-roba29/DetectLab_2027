@@ -1266,7 +1266,7 @@
 // large settings group (js/terrain-options.js). js/lidar-hillshade.js,
 // js/terrain-gl.js, js/terrain-options.js and css/terrain-sheet.css changed.
 // Installed PWAs must refetch them.
-const CACHE_NAME = 'detectlab-v497-hist-zoom-clamp';
+const CACHE_NAME = 'detectlab-v498-adaf-segmentation';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -2487,8 +2487,8 @@ const PRECACHE_URLS = [
   'js/lidar-scanner.js?v=20261104-remove-fortification-45-90249',
   // v493: ADAF-style detection in the LIDAR Scanner — SLRM detector over both
   // World hillshade (terrarium) and Esri World Elevation (LERC), cross-confirmed.
-  'js/lidar-scanner-adaf.js?v=20261223-adaf-scanner',
-  'js/lidar-scanner.js?v=20261223-adaf-scanner',
+  'js/lidar-scanner-adaf.js?v=20261223-adaf-segmentation',
+  'js/lidar-scanner.js?v=20261223-adaf-segmentation',
   // v140: „Amprenta Vegetației / Vegetation Fingerprint” (premium) — primul
   // substrat PPI din CLMS HR-VPP, cu tile-uri WMTS limitate la România.
   // v141: + substratul SGU (VPP LSLOPE, anual); v142: + SGD (VPP RSLOPE).

@@ -409,6 +409,42 @@
         return ring;
     }
 
+    /* ADAF segmentation footprints arrive as [lat, lng] rings (outer ring
+     * plus optional holes) traced from the relief itself. They cross into
+     * 3D as GeoJSON rings ([lng, lat], closed); a result without a usable
+     * footprint keeps the old ground-circle geometry. */
+    function hasFootprint(p) {
+        return !!(p && Array.isArray(p.footprint) && p.footprint.length >= 4);
+    }
+
+    function footprintRing3d(ring) {
+        var out = [];
+        for (var i = 0; i < ring.length; i++) {
+            var pt = ring[i];
+            if (!pt || !isFinite(pt[0]) || !isFinite(pt[1])) continue;
+            out.push([pt[1], pt[0]]);
+        }
+        if (out.length >= 3) {
+            var first = out[0], last = out[out.length - 1];
+            if (first[0] !== last[0] || first[1] !== last[1]) out.push(first.slice());
+        }
+        return out;
+    }
+
+    function resultGeometry3d(p) {
+        if (hasFootprint(p)) {
+            var coords = [footprintRing3d(p.footprint)];
+            if (Array.isArray(p.footprintHoles)) {
+                p.footprintHoles.forEach(function (hole) {
+                    var r = footprintRing3d(hole);
+                    if (r.length >= 4) coords.push(r);
+                });
+            }
+            return { type: 'Polygon', coordinates: coords };
+        }
+        return { type: 'Polygon', coordinates: [groundRing3d(p.lat, p.lng, p.radiusM > 0 ? p.radiusM : RESULT_RADIUS_M)] };
+    }
+
     function feature3d(geometry, properties) {
         return { type: 'Feature', properties: properties, geometry: geometry };
     }
@@ -448,15 +484,20 @@
     function scannerResultsFeatures3d() {
         if (!resultPoints.length) return null;
         var stamp = 'lidar-scanner-results|' + resultPoints.map(function (p) {
+            var fp = '';
+            if (hasFootprint(p)) {
+                var f0 = p.footprint[0];
+                fp = '|fp' + p.footprint.length + '@' + f0[0].toFixed(6) + ',' + f0[1].toFixed(6);
+            }
             return p.lat.toFixed(6) + ',' + p.lng.toFixed(6) + ',' + (p.category || '') + ',' +
-                (p.radiusM > 0 ? p.radiusM : RESULT_RADIUS_M);
+                (p.radiusM > 0 ? p.radiusM : RESULT_RADIUS_M) + fp;
         }).join(';');
         return cachedBridge(_results3dCache, stamp, function () {
             var features = [];
             resultPoints.forEach(function (p) {
                 var popup = resultPopupHtml(p);
                 features.push(feature3d(
-                    { type: 'Polygon', coordinates: [groundRing3d(p.lat, p.lng, p.radiusM > 0 ? p.radiusM : RESULT_RADIUS_M)] },
+                    resultGeometry3d(p),
                     {
                         kind: 'lidar-result', color: '#8cff66', fillColor: '#39ff14',
                         fillOpacity: 0.11, opacity: 0.98, weight: 2,
@@ -564,16 +605,32 @@
         // A scan returns at most a few dozen rings, so the DOM cost is small;
         // the perf-critical shape is the search circle resized on every frame
         // of the distance drag, and that one keeps the canvas renderer.
-        var resultOptions = assignPane({radius:(p.radiusM > 0 ? p.radiusM : RESULT_RADIUS_M),color:'#8cff66',weight:2,dashArray:'3 6',fillColor:'#39ff14',fillOpacity:.11,opacity:.98,interactive:true}, PANE_CIRCLES);
-        var circle=L.circle([p.lat,p.lng],resultOptions);
+        /* ADAF results carry a segmented footprint traced from the relief
+         * (a mound outline, a bank/ditch band with its hole): draw that
+         * shape itself. Everything else (catalogue points, or a candidate
+         * whose contour could not be traced) keeps the radius circle. */
+        var shape;
+        if (hasFootprint(p) && typeof L.polygon === 'function') {
+            var rings = [p.footprint];
+            if (Array.isArray(p.footprintHoles)) {
+                p.footprintHoles.forEach(function (hole) {
+                    if (Array.isArray(hole) && hole.length >= 4) rings.push(hole);
+                });
+            }
+            var polyOptions = assignPane({color:'#8cff66',weight:2,dashArray:'3 6',fillColor:'#39ff14',fillOpacity:.11,opacity:.98,interactive:true}, PANE_CIRCLES);
+            shape = L.polygon(rings, polyOptions);
+        } else {
+            var resultOptions = assignPane({radius:(p.radiusM > 0 ? p.radiusM : RESULT_RADIUS_M),color:'#8cff66',weight:2,dashArray:'3 6',fillColor:'#39ff14',fillOpacity:.11,opacity:.98,interactive:true}, PANE_CIRCLES);
+            shape = L.circle([p.lat,p.lng],resultOptions);
+        }
         /* The ring reaches 3D only through the results group's ground
            bridge (scannerResultsFeatures3d): mirrored on its own, an
            L.circle is just its centre point with the metre radius read as
            pixels, and Leaflet also lists group children individually, so
            the ring would be carried twice. */
-        circle._dl3dSkip = true;
-        circle.bindTooltip('<span class="lidar-result-tag"><b>Category / Categoria</b><br>'+esc(p.category)+'</span>',assignPane({permanent:true,direction:'top',offset:RESULT_LABEL_OFFSET,className:'lidar-result-tooltip'}, PANE_TAGS));
-        circle.bindPopup(resultPopupHtml(p)); return circle;
+        shape._dl3dSkip = true;
+        shape.bindTooltip('<span class="lidar-result-tag"><b>Category / Categoria</b><br>'+esc(p.category)+'</span>',assignPane({permanent:true,direction:'top',offset:RESULT_LABEL_OFFSET,className:'lidar-result-tooltip'}, PANE_TAGS));
+        shape.bindPopup(resultPopupHtml(p)); return shape;
     }
     function setStatus(s) { var e=document.getElementById('lidarScannerStatus'); if(e)e.textContent=s; }
     function updateRunButtonVisibility(show) {
@@ -693,8 +750,11 @@
                     name: 'Ø ~' + Math.round(cand.diameterM) + ' m · relief ~' +
                         cand.reliefM.toFixed(1) + ' m · confirmed on World hillshade + Esri LERC' +
                         (cand.matchDistM != null ? ' (sources agree within ' + Math.round(cand.matchDistM) + ' m)' : '') +
+                        (cand.footprint ? ' · outline segmented from the relief / contur segmentat din relief' : '') +
                         ' · ADAF-style browser detection (Čož et al. 2026) — verify in the field',
-                    radiusM: Math.max(20, cand.diameterM / 2)
+                    radiusM: Math.max(20, cand.diameterM / 2),
+                    footprint: (Array.isArray(cand.footprint) && cand.footprint.length >= 4) ? cand.footprint : null,
+                    footprintHoles: Array.isArray(cand.footprintHoles) ? cand.footprintHoles : null
                 };
             });
             if (resultsLayer) resultsLayer.clearLayers();
@@ -719,7 +779,12 @@
             if (cellM > 12) summary += ' · coarse DEM cells ~' + Math.round(cellM) + ' m / celule DEM grosiere';
             setStatus(summary);
             if (out.length) {
-                var bounds = L.latLngBounds(out.map(function (point) { return [point.lat, point.lon]; }));
+                var boundsPts = [];
+                out.forEach(function (point) {
+                    boundsPts.push([point.lat, point.lon]);
+                    if (point.footprint) point.footprint.forEach(function (pt) { boundsPts.push(pt); });
+                });
+                var bounds = L.latLngBounds(boundsPts);
                 map.fitBounds(bounds.pad(.18), { maxZoom: 14 });
             }
             if (overlay) overlay.classList.remove('visible');
