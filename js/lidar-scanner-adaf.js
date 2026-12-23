@@ -883,6 +883,227 @@
         });
     }
 
+    /* ── shared DEM fetch for the scanner's other engines ─────────────
+     * fetchGrid is the fetch/stitch/downsample half of fetchSourceGrid,
+     * split out so the Tumulus / Prospector / Vilbig engines
+     * (js/lidar-scanner-tumulus.js, js/lidar-scanner-prospector.js,
+     * js/lidar-scanner-vilbig.js) run their own detectFeatures(dem, w, h,
+     * cellM) over exactly the same grids. fetchSourceGrid above is left
+     * untouched; candidatesFromFound mirrors its candidate-mapping loop,
+     * and detectDual mirrors detectForPoint with a generic confirmation. */
+
+    function fetchGrid(sourceId, def, lat, lng, radiusM, env) {
+        var elevation = env.elevation;
+        var z = zoomForRadius(radiusM, lat);
+        var range = tileRange(lat, lng, radiusM, z);
+        var tilesX = range.x1 - range.x0 + 1;
+        var tilesY = range.y1 - range.y0 + 1;
+        var wF = tilesX * TILE_PX, hF = tilesY * TILE_PX;
+
+        var jobs = [];
+        for (var ty = range.y0; ty <= range.y1; ty++) {
+            for (var tx = range.x0; tx <= range.x1; tx++) {
+                (function (tx, ty) {
+                    jobs.push(Promise.resolve()
+                        .then(function () { return elevation(def, { x: tx, y: ty, z: z }); })
+                        .then(function (tile) { return { tx: tx, ty: ty, tile: tile }; })
+                        .catch(function () { return { tx: tx, ty: ty, tile: null }; }));
+                })(tx, ty);
+            }
+        }
+
+        return Promise.all(jobs).then(function (results) {
+            var full = new Float32Array(wF * hF).fill(NaN);
+            var okTiles = 0;
+            results.forEach(function (r) {
+                if (!r.tile || r.tile.length !== TILE_PX * TILE_PX) return;
+                okTiles++;
+                var ox = (r.tx - range.x0) * TILE_PX;
+                var oy = (r.ty - range.y0) * TILE_PX;
+                for (var yy = 0; yy < TILE_PX; yy++)
+                    full.set(r.tile.subarray(yy * TILE_PX, yy * TILE_PX + TILE_PX), (oy + yy) * wF + ox);
+            });
+
+            var stride = Math.max(1, Math.ceil(Math.max(wF, hF) / MAX_DIM));
+            var w = Math.ceil(wF / stride), h = Math.ceil(hF / stride);
+            var grid = new Float32Array(w * h);
+            var valid = 0;
+            for (var gy = 0; gy < h; gy++) {
+                for (var gx = 0; gx < w; gx++) {
+                    var v = full[Math.min(gy * stride, hF - 1) * wF + Math.min(gx * stride, wF - 1)];
+                    grid[gy * w + gx] = v;
+                    if (isNum(v)) valid++;
+                }
+            }
+            var cellM = (tileGroundM(z, lat) / TILE_PX) * stride;
+            var gr = {
+                source: sourceId, def: def, z: z, cellM: cellM, stride: stride,
+                range: range, tilesX: tilesX, tilesY: tilesY, tilesOk: okTiles,
+                tilesFailed: tilesX * tilesY - okTiles,
+                width: w, height: h,
+                validFraction: grid.length ? valid / grid.length : 0,
+                grid: grid,
+                attribution: (def && def.attribution) || ''
+            };
+            gr.toLatLng = function (col, row) {
+                return latLngFromPixel(range.x0 * TILE_PX + col * stride,
+                    range.y0 * TILE_PX + row * stride, z);
+            };
+            gr.ringToLatLng = function (ring) {
+                if (!ring || ring.length < 4) return null;
+                return ring.map(function (pt) {
+                    var ll = gr.toLatLng(pt[0], pt[1]);
+                    return [ll.lat, ll.lng];
+                });
+            };
+            return gr;
+        });
+    }
+
+    /* detectFeatures() rows ({col,row,kind,diameterM,reliefM,score,
+     * footprintCells,...}) -> lat/lng candidates on a fetched grid.
+     * Engine extras pass through untouched (source is reset per grid). */
+    function candidatesFromFound(gr, found, centre, radiusM) {
+        var out = [];
+        (found || []).forEach(function (f) {
+            var ll = gr.toLatLng(f.col, f.row);
+            if (distM(centre, ll) > radiusM * 1.05) return;
+            var cand = {
+                source: gr.source, kind: f.kind, lat: ll.lat, lng: ll.lng,
+                diameterM: f.diameterM, reliefM: f.reliefM, ringM: f.ringM,
+                mode: f.mode, score: f.score,
+                footprint: gr.ringToLatLng(f.footprintCells),
+                footprintHoles: null,
+                noiseSigma: f.noiseSigma
+            };
+            var hole = gr.ringToLatLng(f.footprintHoleCells);
+            if (hole) cand.footprintHoles = [hole];
+            Object.keys(f).forEach(function (k) {
+                if (!(k in cand) && k !== 'col' && k !== 'row' &&
+                    k !== 'footprintCells' && k !== 'footprintHoleCells') cand[k] = f[k];
+            });
+            cand.source = gr.source;
+            out.push(cand);
+        });
+        return out;
+    }
+
+    /* Engine-agnostic cross-source confirmation (the other engines):
+     * same kind on both DEMs, centres within tolerance, diameters
+     * within a 2.2 ratio; midpoint centre, stronger footprint kept. */
+    function confirmGeneric(listA, listB) {
+        var pairs = [];
+        (listA || []).forEach(function (a, ai) {
+            (listB || []).forEach(function (b, bi) {
+                if (!a.kind || a.kind !== b.kind) return;
+                var da = a.diameterM || 0, db = b.diameterM || 0;
+                if (da > 0 && db > 0 && Math.max(da, db) / Math.min(da, db) > 2.2) return;
+                var tol = Math.max(60, 0.6 * Math.max(da, db));
+                var d = distM(a, b);
+                if (d <= tol) pairs.push({ d: d, ai: ai, bi: bi, a: a, b: b });
+            });
+        });
+        pairs.sort(function (p, q) { return p.d - q.d; });
+        var usedA = new Set(), usedB = new Set(), out = [];
+        pairs.forEach(function (p) {
+            if (usedA.has(p.ai) || usedB.has(p.bi)) return;
+            usedA.add(p.ai); usedB.add(p.bi);
+            var lat = (p.a.lat + p.b.lat) / 2;
+            var lng = (p.a.lng + p.b.lng) / 2;
+            var chosen = (p.a.footprint && p.a.footprint.length >= 4) ? p.a :
+                (p.b.footprint && p.b.footprint.length >= 4) ? p.b : null;
+            var footprint = null, footprintHoles = null;
+            if (chosen) {
+                var dLat = lat - chosen.lat, dLng = lng - chosen.lng;
+                var shift = function (ring) {
+                    return ring.map(function (pt) { return [pt[0] + dLat, pt[1] + dLng]; });
+                };
+                footprint = shift(chosen.footprint);
+                footprintHoles = (chosen.footprintHoles && chosen.footprintHoles.length)
+                    ? chosen.footprintHoles.map(shift) : null;
+            }
+            var merged = {
+                lat: lat, lng: lng, kind: p.a.kind,
+                diameterM: ((p.a.diameterM || 0) + (p.b.diameterM || 0)) / 2,
+                reliefM: ((p.a.reliefM || 0) + (p.b.reliefM || 0)) / 2,
+                ringM: ((p.a.ringM || 0) + (p.b.ringM || 0)) / 2,
+                score: Math.min(p.a.score || 0, p.b.score || 0),
+                matchDistM: p.d,
+                mode: p.a.mode,
+                footprint: footprint, footprintHoles: footprintHoles,
+                noiseSigma: p.a.noiseSigma,
+                a: p.a, b: p.b
+            };
+            /* Engine extras (channel scores, gates): the stronger side's. */
+            var strong = (p.a.score || 0) >= (p.b.score || 0) ? p.a : p.b;
+            Object.keys(strong).forEach(function (k) {
+                if (!(k in merged)) merged[k] = strong[k];
+            });
+            merged.a = p.a;
+            merged.b = p.b;
+            out.push(merged);
+        });
+        out.sort(function (x, y) { return y.score - x.score; });
+        return out;
+    }
+
+    /* Dual-source scan for another engine's detectFeatures(dem, w, h,
+     * cellM, opts): same sources/status contract as detectForPoint,
+     * generic confirmation. Used by the Tumulus / Prospector / Vilbig
+     * engines through DetectLabAdaf.detectDual. */
+    function detectDual(detectFeaturesFn, lat, lng, radiusM, env) {
+        env = env || {};
+        var rootRef = env.root || root;
+        var tilesApi = env.tilesApi || rootRef.DLTerrainTiles;
+        var elevation = env.elevation || (tilesApi && tilesApi.elevation);
+        var sources = null;
+        if (env.sources) sources = typeof env.sources === 'function' ? env.sources() : env.sources;
+        else if (rootRef.terrainRasterSources) sources = rootRef.terrainRasterSources();
+        if (!elevation) return Promise.reject(new Error('DEM tile engine unavailable'));
+        if (!sources || !sources.mapterhorn || !sources.esri)
+            return Promise.reject(new Error('World hillshade / Esri DEM sources unavailable'));
+        var runEnv = { elevation: elevation };
+        var centre = { lat: lat, lng: lng };
+        var bySource = {};
+        var chain = Promise.resolve();
+        ['mapterhorn', 'esri'].forEach(function (id) {
+            chain = chain.then(function () {
+                if (typeof env.onStatus === 'function') env.onStatus(id);
+                var tick = function () { return new Promise(function (res) { setTimeout(res, 0); }); };
+                return tick()
+                    .then(function () { return fetchGrid(id, sources[id], lat, lng, radiusM, runEnv); })
+                    .then(function (gr) {
+                        var found = detectFeaturesFn(gr.grid, gr.width, gr.height, gr.cellM, {});
+                        bySource[id] = {
+                            source: id, def: gr.def, z: gr.z, cellM: gr.cellM,
+                            tilesX: gr.tilesX, tilesY: gr.tilesY,
+                            tilesOk: gr.tilesOk, tilesFailed: gr.tilesFailed,
+                            width: gr.width, height: gr.height,
+                            validFraction: gr.validFraction,
+                            candidates: candidatesFromFound(gr, found, centre, radiusM),
+                            attribution: gr.attribution
+                        };
+                    })
+                    .catch(function (err) {
+                        bySource[id] = { source: id, error: String(err && err.message || err), candidates: [] };
+                    });
+            });
+        });
+        return chain.then(function () {
+            var a = bySource.mapterhorn, b = bySource.esri;
+            var confirmed = [];
+            if (a && !a.error && b && !b.error)
+                confirmed = confirmGeneric(a.candidates, b.candidates);
+            return {
+                confirmed: confirmed,
+                bySource: bySource,
+                radiusM: radiusM,
+                centre: centre,
+                attributions: [a && a.attribution, b && b.attribution].filter(Boolean)
+            };
+        });
+    }
+
     var api = {
         DetectLabAdaf: true,
         ADAF_DOI: '10.1016/j.jasrep.2026.105733',
@@ -896,6 +1117,10 @@
         tileRange: tileRange,
         latLngFromPixel: latLngFromPixel,
         detectForPoint: detectForPoint,
+        fetchGrid: fetchGrid,
+        candidatesFromFound: candidatesFromFound,
+        confirmGeneric: confirmGeneric,
+        detectDual: detectDual,
         _prefixSums: prefixSums,
         _boxMean: boxMean,
         _bilinear: bilinear,
