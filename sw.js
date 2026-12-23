@@ -1266,7 +1266,7 @@
 // large settings group (js/terrain-options.js). js/lidar-hillshade.js,
 // js/terrain-gl.js, js/terrain-options.js and css/terrain-sheet.css changed.
 // Installed PWAs must refetch them.
-const CACHE_NAME = 'detectlab-v491-lidar-outline-reset';
+const CACHE_NAME = 'detectlab-v492-bonneblad';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.

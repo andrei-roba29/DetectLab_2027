@@ -231,7 +231,7 @@ const translations = parseTranslations(translationsSource);
      * every other PMTiles definition (the 171-archive historical-world
      * catalogue, pinned in test-historical-world-maps.js). */
     assert.equal(module.ids()[0], ID);
-    assert.equal(module.ids().length, 172, 'the founding archive plus the 171 catalogue archives');
+    assert.equal(module.ids().length, 173, 'the founding archive plus the 171 catalogue archives plus Bonneblad');
     assert.ok(module.ids().includes('premium.hist-moscow_1852-depo-kart'));
     assert.deepEqual(module.countries('premium.hist-moscow_1852-depo-kart'), ['RU'],
         'a catalogue map answers with its registry country list');

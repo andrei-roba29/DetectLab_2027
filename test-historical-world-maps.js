@@ -31,26 +31,27 @@ const html = read('index.html');
 const sw = read('sw.js');
 const NEW_TAG = '20261223-hist-world-maps';
 
-console.log('[Test] Historical-world PMTiles catalogue (171 archives)...');
+console.log('[Test] Historical-world PMTiles catalogue (171 archives + Bonneblad)...');
 
 /* ── 1. the registry definitions ───────────────────────────────────────── */
 const registry = require('./js/layer-registry.js');
 const catalogue = registry.list().filter(def => def.id.indexOf('premium.hist-') === 0);
 {
-    assert.equal(catalogue.length, 171, '171 catalogue definitions');
+    assert.equal(catalogue.length, 172, '171 catalogue archives + the Bonneblad archive');
     const ids = catalogue.map(d => d.id);
-    assert.equal(new Set(ids).size, 171, 'ids are unique (slug-based: one duplicated file name is disambiguated)');
+    assert.equal(new Set(ids).size, 172, 'ids are unique (slug-based: one duplicated file name is disambiguated)');
     const slugs = catalogue.map(d => d.slug);
-    assert.equal(new Set(slugs).size, 171, 'slugs are unique');
+    assert.equal(new Set(slugs).size, 172, 'slugs are unique');
     const urls = catalogue.map(d => d.url);
-    assert.equal(new Set(urls).size, 171, 'archive URLs are unique');
+    assert.equal(new Set(urls).size, 172, 'archive URLs are unique');
     const zs = catalogue.map(d => d.z);
-    assert.equal(new Set(zs).size, 171, 'pane z-indices are unique');
-    assert.ok(Math.min(...zs) > 668 && Math.max(...zs) === 668 + 171,
-        'z starts above premium.austro-hungary-19 (668) and climbs by one');
+    assert.equal(new Set(zs).size, 172, 'pane z-indices are unique');
+    assert.ok(Math.min(...zs) > 668 && Math.max(...zs) === 668 + 172,
+        'z starts above premium.austro-hungary-19 (668) and climbs by one (Bonneblad takes the next slot)');
 
     const URL_RE = /^https:\/\/dacboefvooxgsngxkavx\.supabase\.co\/storage\/v1\/object\/public\/Harti\/etomesto\/sqlitedb\/([^/]+)\/([^/]+)\.pmtiles$/;
     catalogue.forEach(def => {
+        if (def.id === 'premium.hist-bonnebladen_allmaps') return; /* §1b: different URL root, carries an attribution */
         assert.equal(def.group, 'hist-premium', def.id);
         assert.equal(def.kind, 'pmtiles', def.id);
         assert.equal(def.proxy, 'never', def.id + ': an archive is never fetched through the tile proxy');
@@ -90,6 +91,45 @@ const catalogue = registry.list().filter(def => def.id.indexOf('premium.hist-') 
     assert.equal(registry.get('premium.hist-moscow_dmitrov-100m').title.en, 'Dmitrov 100m',
         'the 48045 serial is stripped, the scale unit stays');
     console.log('  ✓ 171 definitions: urls, extents, zoom windows, empty attributions, 3D templates');
+}
+
+/* ── 1b. the Bonneblad archive: a bucket-root file WITH its attribution ── */
+{
+    const def = registry.get('premium.hist-bonnebladen_allmaps');
+    assert.ok(def, 'the Bonneblad definition is registered');
+    assert.equal(def.group, 'hist-premium');
+    assert.equal(def.kind, 'pmtiles');
+    assert.equal(def.proxy, 'never', 'an archive is never fetched through the tile proxy');
+    assert.equal(def.url,
+        'https://dacboefvooxgsngxkavx.supabase.co/storage/v1/object/public/Harti/bonnebladen_allmaps_z14.pmtiles',
+        'the archive sits at the bucket root, not under etomesto/sqlitedb');
+    assert.deepEqual(def.bounds,
+        [[50.6902153, 3.1934411], [53.6131832, 7.2990017]],
+        'the PMTiles header bounds (W,S,E,N) as Leaflet corners');
+    assert.equal(def.minZoom, 0);
+    assert.equal(def.maxNativeZoom, 14, 'the archive holds its own tiles to zoom 14');
+    assert.deepEqual(Array.from(def.countries).sort(), ['BE', 'DE', 'FR', 'NL'],
+        'every country the extent touches (recomputed from the atlas in §2)');
+    assert.equal(def.attribution,
+        'Kadaster / Topografische Dienst; TU Delft Library Map Room & DANS (doi:10.17026/DANS-XQF-R4XF); georeferencing via Allmaps. Source: https://allmaps.org',
+        'the publisher attribution is carried verbatim');
+    assert.equal(Object.keys(def.title).length, 27, 'title in every registry language');
+    assert.equal(new Set(Object.values(def.title)).size, 27,
+        'proper translations: no language shares another one text');
+    assert.equal(def.title.en, 'Bonneblad, 19th century');
+    assert.equal(def.title.nl, 'Bonneblad, 19e eeuw');
+    assert.equal(def.title.ro, 'Planșa Bonne, sec. XIX');
+    assert.ok(Object.values(def.title).every(t => t.trim()), 'no empty title');
+    assert.ok(def.ui && def.ui.toggle && def.ui.slider && def.ui.pct && def.ui.status &&
+        def.ui.fn === 'DetectLabHistWorldMaps.toggleMap' && def.ui.fnKey === def.id &&
+        def.ui.parent === 'histPremiumToggle', 'same wrapped-toggle wiring as the catalogue rows');
+    const template = 'pmtiles://' + def.url + '/{z}/{x}/{y}';
+    assert.equal(registry.directTemplate(def), template, '3D reads the archive itself');
+    assert.deepEqual(registry.map3dTiles(def, { proxyHosts: ['dacboefvooxgsngxkavx.supabase.co'] }), [template]);
+    assert.deepEqual(registry.rasterSource(def, {}).bounds,
+        [3.1934411, 50.6902153, 7.2990017, 53.6131832], '3D extent');
+    assert.equal(registry.rasterSource(def, {}).maxzoom, 14, '3D zoom window');
+    console.log('  ✓ Bonneblad: bucket-root archive, header bounds, 27 translated titles, attribution');
 }
 
 /* ── 2. the country lists, recomputed from the real atlas polygons ─────── */
@@ -215,18 +255,26 @@ function rectTouchesFeature(box, feature) {
         'premium.hist-asia_uzbekistan_tashkent_golodnaya-step-1910'
     ], 'only the United States and Central Asia maps meet no selectable country');
     assert.ok(byIso.includes('RU=164'), '164 maps intersect Russia (incl. the Asian sheets): ' + byIso.join(' '));
-    console.log('  ✓ all 171 country lists recomputed from the atlas polygons (' + byIso.join(' ') + ')');
+    console.log('  ✓ all 172 country lists recomputed from the atlas polygons (' + byIso.join(' ') + ')');
 }
 
 /* ── 3. the reader's generic coverage ──────────────────────────────────── */
 {
     const pm = require('./js/historical-pmtiles.js');
-    assert.equal(pm.ids().length, 172, 'founding archive + catalogue');
+    assert.equal(pm.ids().length, 173, 'founding archive + catalogue + Bonneblad');
     assert.deepEqual(pm.countries('premium.hist-europe_moldova_topo-wwii-1km'),
         registry.get('premium.hist-europe_moldova_topo-wwii-1km').countries);
     assert.equal(pm.availableFor('premium.hist-america_usa_1875', ''), true, 'global view offers it');
     assert.equal(pm.availableFor('premium.hist-america_usa_1875', 'RU'), false, 'a locked country does not');
     assert.equal(pm.credit('premium.hist-america_usa_1875'), '', 'the credit line stays empty');
+    assert.equal(pm.availableFor('premium.hist-bonnebladen_allmaps', 'NL'), true, 'the Netherlands sees the Bonneblad');
+    assert.equal(pm.availableFor('premium.hist-bonnebladen_allmaps', 'DE'), true);
+    assert.equal(pm.availableFor('premium.hist-bonnebladen_allmaps', 'FR'), true);
+    assert.equal(pm.availableFor('premium.hist-bonnebladen_allmaps', 'BE'), true);
+    assert.equal(pm.availableFor('premium.hist-bonnebladen_allmaps', 'PL'), false, 'Poland does not intersect it');
+    assert.equal(pm.availableFor('premium.hist-bonnebladen_allmaps', ''), true, 'the global view offers it too');
+    assert.ok(pm.credit('premium.hist-bonnebladen_allmaps').indexOf('allmaps.org') !== -1,
+        'the reader surfaces the Bonneblad attribution as the credit line');
     console.log('  ✓ the PMTiles reader answers coverage for the whole catalogue');
 }
 
@@ -282,7 +330,7 @@ function makeClassList() {
     vm.runInContext(read('js/layer-registry.js'), sandbox);
     vm.runInContext(read('js/historical-world-maps.js'), sandbox);
     const api = mockWindow.DetectLabHistWorldMaps;
-    assert.ok(api && api.MAPS.length === 171, 'the module snapshots the 171 registry definitions');
+    assert.ok(api && api.MAPS.length === 172, 'the module snapshots the 171 catalogue definitions plus Bonneblad');
 
     /* Materialise the rows the renderer just wrote, the way a browser would. */
     const rowRe = /<div id="(histWorldRow_[^"]+)" class="hist-world-map-row[^"]*" data-map-id="([^"]+)" data-region="([^"]+)"[^>]*data-search="([^"]*)"/g;
@@ -310,15 +358,17 @@ function makeClassList() {
     for (const m of section.innerHTML.matchAll(/id="(histWorldToggle_[^"]+)"/g)) {
         if (!toggles.has(m[1])) toggles.set(m[1], { checked: false, type: 'checkbox' });
     }
-    assert.equal(rowStubs.length, 171, '171 rows rendered');
+    assert.equal(rowStubs.length, 172, '172 rows rendered (the Bonneblad sits in the Europe group)');
     assert.equal(headStubs.length, 27, '27 region headings');
     assert.equal(headStubs[0].getAttribute('data-region-heading'), 'america', 'first region is America');
     assert.ok(section.innerHTML.indexOf('id="histWorldSearch"') < section.innerHTML.indexOf('histWorldRow_'),
         'the search field sits above the rows');
     assert.equal(rowStubs.filter(r => r.getAttribute('data-region') === 'moscow').length, 113,
         'moscow_* and moskva_* merge into one Moscow region of 113 rows');
-    assert.equal((section.innerHTML.match(/data-preview-layer="premium\.hist-/g) || []).length, 171,
+    assert.equal((section.innerHTML.match(/data-preview-layer="premium\.hist-/g) || []).length, 172,
         'every rendered row is tagged for its tile photo');
+    assert.ok(section.innerHTML.indexOf('data-preview-layer="premium.hist-bonnebladen_allmaps"') !== -1,
+        'the Bonneblad row carries its tile-photo tag');
 
     /* Search: name, slug and diacritic-free matching; headings follow. */
     api.applySearch('kerch');
@@ -346,7 +396,10 @@ function makeClassList() {
         'the USA map hides under a locked Russia');
     assert.equal(usaRow.style.display, 'none');
     assert.equal(api.filterForCountry('PL', null), 3, 'Poland 1937, Königsberg and the Baltic RKKA sheet');
-    assert.equal(api.filterForCountry(null, null), 171, 'the unlocked view offers everything, empty lists included');
+    assert.equal(api.filterForCountry(null, null), 172, 'the unlocked view offers everything, empty lists included');
+    assert.equal(api.filterForCountry('NL', null), api.MAPS.filter(d => d.countries.indexOf('NL') !== -1).length,
+        'the Netherlands filter counts every map that touches it, Bonneblad included');
+    api.filterForCountry(null, null);
     assert.equal(usaRow.classList.contains('country-layer-unavailable'), false);
 
     /* Viewport pass with the module's own plain-bounds reading. */
@@ -390,7 +443,7 @@ function makeClassList() {
     assert.ok(subscriptions.includes("target.closest('#histWorldSearch')"),
         'the search field stays usable for free visitors (browsing the locked catalogue)');
     assert.ok(subscriptions.includes('DetectLabHistWorldMaps') && subscriptions.includes('_premiumToggleWrapped'),
-        'one wrapped toggle guards all 171 rows');
+        'one wrapped toggle guards all 172 rows');
     const mapApp = read('js/map-app.js');
     assert.ok(mapApp.includes('histWorldCatalog.viewportPass(mapBounds'), 'the viewport pass lends its row marking');
     assert.ok(mapApp.includes('histWorldMaps.filterForCountry(iso, countryExtent)'), 'the country pass calls the module');
@@ -417,7 +470,8 @@ function makeClassList() {
     vm.runInContext(read('js/historical-pmtiles.js'), sandbox);
     vm.runInContext(read('js/layer-panel-rows.js'), sandbox);
     const panelRows = sandboxWindow.DetectLabPanelRows;
-    ['premium.hist-america_usa_1875', 'premium.hist-moscow_1852-depo-kart', 'premium.hist-europe_poland_1937']
+    ['premium.hist-america_usa_1875', 'premium.hist-moscow_1852-depo-kart', 'premium.hist-europe_poland_1937',
+        'premium.hist-bonnebladen_allmaps']
         .forEach(id => {
             const candidates = panelRows.urlsFor(id);
             assert.equal(candidates.length, 9, id + ': nine reader candidates around the extent centre');
