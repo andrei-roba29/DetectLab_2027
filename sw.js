@@ -1253,7 +1253,13 @@
 // js/terrain-gl.js, js/terrain-tiles.js, js/terrain-options.js,
 // js/visualization-modes.js and js/map3d-terrain.js changed. Installed PWAs
 // must refetch them.
-const CACHE_NAME = 'detectlab-v489-lidar-light-fix';
+// v490: in that fallback (no readable archive) the provider's LiDAR tiles
+// stay as the base relief and the live hillshade over the elevation source
+// is shaded translucently over them (js/terrain-gl.js) — burying the fine
+// tiles under the coarse stand-in relief hid the LiDAR layers entirely.
+// js/terrain-gl.js and js/terrain-options.js changed. Installed PWAs must
+// refetch them.
+const CACHE_NAME = 'detectlab-v490-lidar-composite';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1334,10 +1340,11 @@ const PROTECTED_SITES_CACHE_KEY = 'protected-sites';
 //   archeo-report-pdf.js and translations.js.
 // ── Static assets to pre-cache on install ──
 const PRECACHE_URLS = [
+  // v490: the composite fallback — LiDAR tiles as base relief (see the CACHE_NAME note).
+  'js/terrain-gl.js?v=7',
+  'js/terrain-options.js?v=14',
   // v489: the LiDAR hillshade lit live without a readable archive (see the CACHE_NAME note).
-  'js/terrain-gl.js?v=6',
   'js/terrain-tiles.js?v=12',
-  'js/terrain-options.js?v=13',
   'js/visualization-modes.js?v=20261223-lidar-light-fix',
   'js/map3d-terrain.js?v=20261223-lidar-light-fix',
   // v486: „Austro-Ungaria sec XIX” (PMTiles) — see the CACHE_NAME note.

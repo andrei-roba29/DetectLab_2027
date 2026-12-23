@@ -266,7 +266,7 @@ const KEYS = ['wayback', 'hls', 'ge', 'google', 'bing', 'esri', 'googlesat', 'os
         'js/map-app.js': APP_TAG,
         'js/layer-registry.js': '20261223-hist-world-maps',
         'js/map3d-terrain.js': '20261223-lidar-light-fix',
-        'js/terrain-options.js': '13',
+        'js/terrain-options.js': '14',
         'js/visualization-modes.js': '20261223-lidar-light-fix',
         'js/terrain-sources-ui.js': '20261222-lidar-source',
         'css/terrain-sheet.css': '9'
