@@ -496,8 +496,8 @@ function makeClassList() {
         'js/layer-panel-rows.js', 'js/vertical-opacity-control.js', 'js/subscriptions.js', 'css/styles.css']
         .forEach(file => {
             const tag = file === 'css/styles.css' ? '20261223-shade-info-coverage'
-                : (file === 'js/layer-registry.js' || file === 'js/map-app.js') ? '20261223-hist-native-calibration'
-                : (file === 'js/historical-pmtiles.js') ? '20261223-hist-zoom-clamp' : NEW_TAG;
+                : (file === 'js/layer-registry.js' || file === 'js/map-app.js') ? '20261223-hist-lowzoom-guard'
+                : (file === 'js/historical-pmtiles.js') ? '20261223-hist-lowzoom-guard' : NEW_TAG;
             assert.ok(html.includes(file + '?v=' + tag), 'index.html tags ' + file);
             assert.ok(sw.includes("'" + file + '?v=' + tag + "'"), 'sw.js precaches ' + file);
         });

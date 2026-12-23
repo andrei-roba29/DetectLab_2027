@@ -84,7 +84,7 @@ const TAG_3D = '20261223-hist-zoom-clamp';       /* mirror (canvas tiles)       
 const TAG_VIEWER = '20261223-lidar-light-fix'; /* viewer (js)           */
 const TAG_CSS = '20261220-lidar-globe';  /* viewer skin (css)              */
 const TAG_FOCUS = '20261118-all-lidar-sublayers'; /* LiDAR focus (3D, one disc)   */
-const TAG_REGISTRY = '20261223-hist-native-calibration'; /* shared registry (re-tagged by v488: historical-world PMTiles catalogue) */
+const TAG_REGISTRY = '20261223-hist-lowzoom-guard'; /* shared registry (re-tagged by v488: historical-world PMTiles catalogue) */
 
 // ══════════════════════════════════════════════════════════════
 // 1. Static wiring — the viewer must be reachable in the app

@@ -5613,6 +5613,9 @@
                     crossOrigin: 'anonymous',
                     errorTileUrl: ''
                 });
+                if (window.DetectLabLayers && window.DetectLabLayers.patchHistoricalTileLayer) {
+                    window.DetectLabLayers.patchHistoricalTileLayer(layer);
+                }
                 // APM is opt-in: keep the layer off until the user enables it.
                 // The probe is asynchronous, so checking the control here also
                 // respects a click made while the tile source is being detected.
@@ -9428,6 +9431,12 @@
                     opacity: _opacity,
                     pane: 'pane_josephine'
                 });
+                /* Bounded rendering outside the native range (registry
+                 * compositor): Leaflet's 4^gap level scaling froze the
+                 * tab when a deep sheet was enabled from a far zoom-out. */
+                if (window.DetectLabLayers && window.DetectLabLayers.patchHistoricalTileLayer) {
+                    window.DetectLabLayers.patchHistoricalTileLayer(_jCloudflareLayer);
+                }
 
                 var _jSupabaseLayer = L.tileLayer(JOSEPHINE_SUPABASE_TILE_URL, {
                     minZoom: 0,
@@ -9442,6 +9451,9 @@
                     crossOrigin: 'anonymous',
                     noWrap: true
                 });
+                if (window.DetectLabLayers && window.DetectLabLayers.patchHistoricalTileLayer) {
+                    window.DetectLabLayers.patchHistoricalTileLayer(_jSupabaseLayer);
+                }
 
                 // Keep one stable public layer reference.  Several established features
                 // (notably the premium toggle, UAT suppression and Buildings Search UI)
@@ -11747,7 +11759,7 @@
                 // ducea la tile-uri care nu mai apăreau la zoom out. Tile layer-ul
                 // standard Leaflet e mult mai rapid și de încredere.
                 function _makeApm20Tile(urlTemplate) {
-                    return L.tileLayer(urlTemplate, {
+                    var apm20Layer = L.tileLayer(urlTemplate, {
                         opacity: 0.40, // = 80% slider (default) din noul cap de 50% opacitate maximă
                         pane: 'pane_apm20',
                         attribution: '© DetectLab APM 2.0',
@@ -11758,6 +11770,12 @@
                         maxNativeZoom: 15,
                         bounds: _apm20Bounds
                     });
+                    /* Bounded rendering below the pyramid's floor (registry
+                     * compositor) instead of Leaflet's 4^gap level scaling. */
+                    if (window.DetectLabLayers && window.DetectLabLayers.patchHistoricalTileLayer) {
+                        window.DetectLabLayers.patchHistoricalTileLayer(apm20Layer);
+                    }
+                    return apm20Layer;
                 }
 
                 // Set principal (cel existent) + cele două seturi care completează zonele lipsă

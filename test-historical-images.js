@@ -94,13 +94,13 @@ ok(/const pane = map\.getPane\('pane_satellite'\)/.test(viz) && !/pane_sat_hist/
 
 const ASSETS = [
     'data/historical-imagery-catalog.js?v=20261221-historical-images',
-    'js/historical-imagery.js?v=20261221-historical-images',
+    'js/historical-imagery.js?v=20261223-hist-lowzoom-guard',
     'js/historical-imagery-ui.js?v=20261221-historical-images',
     'css/historical-imagery.css?v=20261221-historical-images',
     'css/styles.css?v=20261223-shade-info-coverage',
     'css/terrain-sheet.css?v=10',
     'js/visualization-modes.js?v=20261223-shade-info',
-    'js/map-app.js?v=20261223-hist-native-calibration',
+    'js/map-app.js?v=20261223-hist-lowzoom-guard',
     'js/vertical-opacity-control.js?v=20261223-hist-world-maps'
 ];
 ASSETS.forEach((asset) => ok(html.includes(asset) && sw.includes("'" + asset + "'"),

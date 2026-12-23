@@ -19,7 +19,10 @@
  *      unloaded tile is aborted, a broken archive reaches the status line and
  *      is not hammered;
  *   6. the row photo loader painting a row from a reader candidate;
- *   7. the export route (js/terrain-export.js) for the new kind.
+ *   7. the export route (js/terrain-export.js) for the new kind;
+ *   8. low-zoom activation: out-of-range tiles composite at the map zoom
+ *      (the registry plan + patched tile layers + the PMTiles compositor),
+ *      never Leaflet's 4^gap native enumeration (the Königsberg freeze).
  *
  * No network, no browser, no npm dependencies.
  * Usage: node test-austro-hungary-19-pmtiles.js
@@ -110,11 +113,11 @@ console.log('[Test] Austro-Ungaria sec XIX — PMTiles historical map...');
     assert.ok(at('js/layer-registry.js') < at('js/vendor/pmtiles.js') && at('js/vendor/pmtiles.js') < at('js/historical-pmtiles.js') &&
         at('js/historical-pmtiles.js') < at('js/layer-panel-rows.js'),
         'the module loads after the registry and the pmtiles library, before the row chrome');
-    assert.ok(flat.includes('js/historical-pmtiles.js?v=20261223-hist-zoom-clamp'), 'index.html loads the module, versioned');
+    assert.ok(flat.includes('js/historical-pmtiles.js?v=20261223-hist-lowzoom-guard'), 'index.html loads the module, versioned');
     ['js/historical-pmtiles.js', 'js/layer-registry.js', 'js/map-app.js', 'js/layer-panel-rows.js',
         'js/vertical-opacity-control.js', 'js/subscriptions.js'].forEach(file => {
-        const tag = file === 'js/historical-pmtiles.js' ? '20261223-hist-zoom-clamp'
-            : (file === 'js/layer-registry.js' || file === 'js/map-app.js') ? '20261223-hist-native-calibration' : TAG;
+        const tag = file === 'js/historical-pmtiles.js' ? '20261223-hist-lowzoom-guard'
+            : (file === 'js/layer-registry.js' || file === 'js/map-app.js') ? '20261223-hist-lowzoom-guard' : TAG;
         assert.ok(flat.includes(file + '?v=' + tag), 'index.html re-tags ' + file);
         assert.ok(sw.includes("'" + file + '?v=' + tag + "'"), 'sw.js precaches the re-tagged ' + file);
     });
@@ -348,8 +351,21 @@ function makeSandbox(options) {
     element('austrohu19MapPct', { textContent: '80%' });
     element('austrohu19MapStatus', { textContent: '', hidden: true });
 
+    function makeCanvas() {
+        const canvas = { width: 0, height: 0, _draws: [], style: {} };
+        canvas.getContext = kind => {
+            assert.equal(kind, '2d');
+            return { drawImage: (...args) => canvas._draws.push(args) };
+        };
+        return canvas;
+    }
+
     const document = {
-        createElement: tag => { assert.equal(tag, 'img'); return makeImg(); },
+        createElement: tag => {
+            if (tag === 'canvas') return makeCanvas();
+            assert.equal(tag, 'img');
+            return makeImg();
+        },
         getElementById: id => elements.get(id) || null
     };
 
@@ -771,6 +787,106 @@ function makeSandbox(options) {
             globalThis.DetectLabHistPmtiles = real;
         }
         console.log('  ✓ the export catalogue and its tile reader go through the module');
+    }
+
+    /* The registry tile plan: pure geometry, bounded at every gap. */
+    {
+        const { win } = makeSandbox();
+        const DL = win.DetectLabLayers;
+        assert.equal(typeof DL.nativeTilePlan, 'function');
+        assert.equal(typeof DL.patchHistoricalTileLayer, 'function');
+        assert.equal(DL.nativeTilePlan({ z: 13, x: 1, y: 2 }, 10, 14, 256).length, 0, 'in range: no plan, Leaflet\'s own tile');
+        const over = DL.nativeTilePlan({ z: 16, x: 5, y: 6 }, 10, 14, 256);
+        assert.equal(over.length, 1, 'overzoom draws the one parent tile');
+        assert.deepEqual([over[0].z, over[0].x, over[0].y], [14, 1, 1]);
+        assert.deepEqual([over[0].sx, over[0].sy, over[0].sw, over[0].sh], [64, 128, 64, 64], 'cropped to this tile\'s quadrant');
+        assert.deepEqual([over[0].dx, over[0].dy, over[0].dw, over[0].dh], [0, 0, 256, 256]);
+        const gap1 = DL.nativeTilePlan({ z: 12, x: 10, y: 20 }, 13, 17, 256);
+        assert.equal(gap1.length, 4, 'a one-level gap is exact: 2x2 native tiles');
+        assert.ok(gap1.every(p => p.z === 13));
+        assert.deepEqual(JSON.parse(JSON.stringify(gap1.map(p => [p.x, p.y]))), [[20, 40], [21, 40], [20, 41], [21, 41]]);
+        const deep = DL.nativeTilePlan({ z: 5, x: 17, y: 11 }, 13, 17, 256);
+        assert.equal(deep.length, 64, 'a deep gap samples 8x8 — bounded, never 4^gap');
+        assert.ok(deep.every(p => p.z === 13 && p.x >= 4352 && p.x < 4608 && p.y >= 2816 && p.y < 3072),
+            'every sample lies inside the screen tile\'s native footprint');
+        assert.deepEqual([deep[0].x, deep[0].y, deep[0].dx, deep[0].dy, deep[0].dw], [4368, 2832, 0, 0, 32]);
+        console.log('  ✓ the native tile plan: exact inside ±2 levels, sampled (bounded) beyond');
+    }
+
+    /* The patched XYZ layer: in-range delegates, out-of-range composites. */
+    {
+        const { win } = makeSandbox();
+        const DL = win.DetectLabLayers;
+        let delegated = 0;
+        const fake = {
+            _url: 'https://tiles.example/{z}/{x}/{y}.png',
+            options: { minNativeZoom: 13, maxNativeZoom: 17, tileSize: 256 },
+            handlers: {},
+            on(type, fn) { (this.handlers[type] = this.handlers[type] || []).push(fn); return this; },
+            getTileSize() { return { x: 256, y: 256 }; },
+            createTile(coords, done) {
+                delegated++;
+                const el = win.document.createElement('img');
+                el.src = 'native';
+                if (done) done(null, el);
+                return el;
+            }
+        };
+        DL.patchHistoricalTileLayer(fake);
+        assert.equal(fake._clampZoom(5), 5, 'the tile zoom follows the map zoom');
+        fake.createTile({ z: 14, x: 1, y: 1 }, () => {});
+        assert.equal(delegated, 1, 'in-range tiles keep Leaflet\'s own path');
+        const outDone = [];
+        const canvas = fake.createTile({ z: 5, x: 17, y: 11 }, (err, t) => outDone.push([err, t]));
+        assert.equal(delegated, 1, 'out-of-range tiles never reach the native template at the map zoom');
+        await settle();
+        assert.equal(outDone.length, 1);
+        assert.equal(outDone[0][1], canvas, 'the composited canvas is the tile');
+        assert.equal(canvas._draws.length, 64, 'a deep underzoom draws at most 8x8 native samples');
+        const wrapped = fake.createTile;
+        DL.patchHistoricalTileLayer(fake);
+        assert.equal(fake.createTile, wrapped, 'patching twice changes nothing');
+        console.log('  ✓ the patched tile layer composites out-of-range zooms at the map zoom');
+    }
+
+    /* The Königsberg case: a z13–17 archive enabled at map zoom 5. */
+    {
+        const header = {
+            minZoom: 13, maxZoom: 17, tileType: 3, numTileEntries: 1000,
+            minLon: BOX[0], minLat: BOX[1], maxLon: BOX[2], maxLat: BOX[3]
+        };
+        const { api, calls, map } = makeSandbox({ header });
+        await api.header(ID);
+        const layer = api.leafletLayer(ID, map);
+        assert.equal(layer.options.minNativeZoom, 13, 'the header floor is the native floor');
+        assert.equal(layer.options.maxNativeZoom, 17);
+        assert.equal(layer._clampZoom(5), 5, 'no native-level clamp: Leaflet cannot enumerate 4^gap tiles');
+
+        const done = [];
+        const screen = layer.createTile({ z: 5, x: 17, y: 11 }, (err, t) => done.push([err, t]));
+        await settle();
+        assert.equal(done.length, 1);
+        assert.equal(done[0][0], null);
+        assert.equal(done[0][1], screen, 'the composited canvas is the tile');
+        assert.equal(calls.zxy.length, 64, 'bounded: 8x8 samples, not 4^8 tiles');
+        assert.ok(calls.zxy.every(c => c.z === 13), 'every load is at the archive floor');
+        assert.equal(screen._draws.length, 64, 'every sample is drawn into the screen tile');
+        assert.ok(calls.revoked.length >= 64, 'the sample object URLs are released after the draw');
+
+        calls.zxy.length = 0;
+        const overDone = [];
+        layer.createTile({ z: 19, x: 289888, y: 189280 }, (err, t) => overDone.push([err, t]));
+        await settle();
+        assert.equal(overDone.length, 1);
+        assert.equal(calls.zxy.length, 1, 'a single native load above the ceiling');
+        assert.equal(calls.zxy[0].z, 17);
+
+        const imgDone = [];
+        const img = layer.createTile({ z: 13, x: 4529, y: 2957 }, (err, t) => imgDone.push(t));
+        await settle();
+        assert.equal(imgDone[0], img, 'in range the tile is still the archive\'s own image');
+        assert.match(img.src, /^blob:/);
+        console.log('  ✓ low-zoom activation composites at the map zoom (no tile explosion)');
     }
 
     console.log('OK — Austro-Ungaria sec XIX: row, registry, 26 languages, 14 countries, PMTiles layer, row photo, export.');
