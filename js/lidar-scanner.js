@@ -699,17 +699,21 @@
         setStatus(ll.lat.toFixed(4) + ', ' + ll.lng.toFixed(4));
         syncScanner3d();
     }
-    /* ── ADAF mode (js/lidar-scanner-adaf.js) ─────────────────────────────
+    /* ── detector modes (js/lidar-scanner-adaf.js + sibling engines) ──────
      * The row's method select switches the Scan button between the CSV
-     * catalogue points (default, unchanged) and the ADAF-style detector,
-     * which reads the SLRM of BOTH public DEMs — World hillshade terrarium and
-     * Esri World Elevation LERC — and keeps only the barrow / ringfort /
-     * enclosure candidates the two sources confirm on each other. Drawn
-     * through the very same results layer (ring radius = half the estimated
-     * diameter), heritage exclusion and 3D bridge as catalogue results. */
+     * catalogue points (default, unchanged) and a DEM detector engine:
+     * ADAF (barrow / ringfort / enclosure on the SLRM), Tumulus (kurgan
+     * morphometrics), Prospector (multi-channel terrain patterns) or
+     * Vilbig (LRM cluster isolation). Every engine reads BOTH public
+     * DEMs — World hillshade terrarium and Esri World Elevation LERC —
+     * through the shared DetectLabAdaf.detectDual plumbing and keeps
+     * only cross-confirmed candidates, drawn through the very same
+     * results layer (ring radius = half the estimated diameter),
+     * heritage exclusion and 3D bridge as catalogue results. */
     function scannerMode() {
         var sel = document.getElementById('lidarScannerMode');
-        return sel && sel.value === 'adaf' ? 'adaf' : 'catalog';
+        var v = sel && sel.value;
+        return (v === 'adaf' || v === 'tumulus' || v === 'prospector' || v === 'vilbig') ? v : 'catalog';
     }
 
     var ADAF_KIND_LABELS = {
@@ -718,22 +722,64 @@
         enclosure: 'enclosure / incintă'
     };
 
-    function runAdaf() {
+    var DETECTOR_ENGINES = {
+        adaf: {
+            apiName: 'DetectLabAdaf', label: 'ADAF', tag: 'ADAF ✓ ',
+            noun: 'ADAF candidate',
+            credit: 'ADAF-style browser detection (Čož et al. 2026) — verify in the field'
+        },
+        tumulus: {
+            apiName: 'DetectLabTumulus', label: 'Tumulus', tag: 'TUMULUS ✓ ',
+            noun: 'tumulus candidate',
+            credit: 'Tumulus morphometric detector (tumulus-lidar-detector, Chiper-Leferman Andrei, MIT/CC-BY; CNN channel omitted at DEM resolution) — verify in the field'
+        },
+        prospector: {
+            apiName: 'DetectLabProspector', label: 'Prospector', tag: 'PROSPECTOR ✓ ',
+            noun: 'Prospector candidate',
+            credit: 'Prospector multi-channel detector (dried-cypress/lidar-prospector, GPL-3.0; browser adaptation) — verify in the field'
+        },
+        vilbig: {
+            apiName: 'DetectLabVilbig', label: 'Vilbig', tag: 'VILBIG ✓ ',
+            noun: 'Vilbig earthwork',
+            credit: 'Vilbig et al. 2026 Cahokia earthwork isolation (EarthworkMorphologyDetection, GPL-3.0; browser adaptation) — verify in the field'
+        }
+    };
+
+    var ENGINE_KIND_LABELS = {
+        adaf: ADAF_KIND_LABELS,
+        tumulus: { tumulus: 'tumulus (kurgan) / movilă tumulară (kurgan)' },
+        prospector: {
+            mound: 'mound / movilă',
+            platform: 'raised platform / platformă înălțată',
+            enclosure: 'enclosure / incintă',
+            hillfort: 'hillfort / fort de deal',
+            linear: 'linear earthwork (bank/ditch/terrace) / terasament liniar (val/șanț/terasă)'
+        },
+        vilbig: {
+            earthwork: 'earthwork (LRM delineation) / terasament (delimitare LRM)',
+            depression: 'depression / depresiune'
+        }
+    };
+
+    function runDetector() {
+        var mode = scannerMode();
+        var cfg = DETECTOR_ENGINES[mode] || DETECTOR_ENGINES.adaf;
+        var kindLabels = ENGINE_KIND_LABELS[mode] || ADAF_KIND_LABELS;
         var overlay = document.getElementById('lidarScannerLoading');
         var radius = +document.getElementById('lidarScannerDistance').value * 1000;
-        var adaf = window.DetectLabAdaf;
-        if (!adaf || typeof adaf.detectForPoint !== 'function') {
-            setStatus('ADAF detector unavailable / detectorul ADAF nu este disponibil');
+        var engine = window[cfg.apiName];
+        if (!engine || typeof engine.detectForPoint !== 'function') {
+            setStatus(cfg.label + ' detector unavailable / detectorul ' + cfg.label + ' nu este disponibil');
             scanning = false;
             return;
         }
         if (overlay) overlay.classList.add('visible');
-        setStatus('ADAF: reading the World hillshade DEM / se citește DEM-ul World hillshade…');
-        adaf.detectForPoint(selected.lat, selected.lng, radius, {
+        setStatus(cfg.label + ': reading the World hillshade DEM / se citește DEM-ul World hillshade…');
+        engine.detectForPoint(selected.lat, selected.lng, radius, {
             onStatus: function (id) {
                 setStatus(id === 'esri'
-                    ? 'ADAF: reading the Esri LERC DEM / se citește DEM-ul Esri LERC…'
-                    : 'ADAF: reading the World hillshade DEM / se citește DEM-ul World hillshade…');
+                    ? cfg.label + ': reading the Esri LERC DEM / se citește DEM-ul Esri LERC…'
+                    : cfg.label + ': reading the World hillshade DEM / se citește DEM-ul World hillshade…');
             }
         }).then(function (result) {
             var bySource = result.bySource || {};
@@ -746,12 +792,12 @@
             }).map(function (cand) {
                 return {
                     lat: cand.lat, lng: cand.lng, lon: cand.lng,
-                    category: 'ADAF ✓ ' + (ADAF_KIND_LABELS[cand.kind] || cand.kind),
+                    category: cfg.tag + (kindLabels[cand.kind] || cand.kind),
                     name: 'Ø ~' + Math.round(cand.diameterM) + ' m · relief ~' +
                         cand.reliefM.toFixed(1) + ' m · confirmed on World hillshade + Esri LERC' +
                         (cand.matchDistM != null ? ' (sources agree within ' + Math.round(cand.matchDistM) + ' m)' : '') +
                         (cand.footprint ? ' · outline segmented from the relief / contur segmentat din relief' : '') +
-                        ' · ADAF-style browser detection (Čož et al. 2026) — verify in the field',
+                        ' · ' + cfg.credit,
                     radiusM: Math.max(20, cand.diameterM / 2),
                     footprint: (Array.isArray(cand.footprint) && cand.footprint.length >= 4) ? cand.footprint : null,
                     footprintHoles: Array.isArray(cand.footprintHoles) ? cand.footprintHoles : null
@@ -769,11 +815,11 @@
                 ((es.candidates || []).length - (result.confirmed || []).length));
             var cellM = Math.max(mp.cellM || 0, es.cellM || 0);
             var summary = out.length
-                ? out.length + ' ADAF candidate' + (out.length === 1 ? '' : 's') +
+                ? out.length + ' ' + cfg.noun + (out.length === 1 ? '' : 's') +
                     ' confirmed on both DEMs / confirmați pe ambele DEM-uri' +
                     ' (World hillshade: ' + (mp.candidates || []).length + ', Esri: ' +
                     (es.candidates || []).length + (singleOnly ? ', ' + singleOnly + ' single-source discarded / eliminați' : '') + ')'
-                : 'No ADAF candidates confirmed by both DEMs / Niciun candidat ADAF confirmat de ambele DEM-uri' +
+                : 'No ' + cfg.label + ' candidates confirmed by both DEMs / Niciun candidat ' + cfg.label + ' confirmat de ambele DEM-uri' +
                     ' (World hillshade: ' + (mp.candidates || []).length + ', Esri: ' + (es.candidates || []).length + ')';
             if (failed.length) summary += ' · failed / eșuat: ' + failed.join(', ');
             if (cellM > 12) summary += ' · coarse DEM cells ~' + Math.round(cellM) + ' m / celule DEM grosiere';
@@ -792,13 +838,13 @@
         }).catch(function (error) {
             if (overlay) overlay.classList.remove('visible');
             scanning = false;
-            setStatus('ADAF scan failed / scanarea ADAF a eșuat: ' + (error && error.message ? error.message : error));
+            setStatus(cfg.label + ' scan failed / scanarea ' + cfg.label + ' a eșuat: ' + (error && error.message ? error.message : error));
         });
     }
 
     function run() {
         if (!selected || scanning) return;
-        if (scannerMode() === 'adaf') { scanning = true; runAdaf(); return; }
+        if (scannerMode() !== 'catalog') { scanning = true; runDetector(); return; }
         scanning = true;
         var overlay = document.getElementById('lidarScannerLoading');
         if (overlay) overlay.classList.add('visible');
@@ -1016,7 +1062,8 @@
             modeSelect.addEventListener('change', function () {
                 /* Switching method invalidates nothing drawn yet; it only
                    steers the next Scan. The status just restates the ask. */
-                if (scannerMode() === 'adaf') setStatus('ADAF: choose a point on the map, then Scan / alege un punct pe hartă, apoi Scanează');
+                var modeNow = scannerMode();
+                if (modeNow !== 'catalog') setStatus((DETECTOR_ENGINES[modeNow] || DETECTOR_ENGINES.adaf).label + ': choose a point on the map, then Scan / alege un punct pe hartă, apoi Scanează');
                 else setStatus('Choose a point on the map / Alege un punct pe harta');
             });
         }
@@ -1042,8 +1089,9 @@
         // as automatic report results. Re-evaluate as heritage data loads.
         getEligiblePoints: function () { return points.filter(function (p) { return !isNearHeritage(p); }); },
         resultRadiusM: RESULT_RADIUS_M,
-        /* Current row method: 'catalog' (CSV points) or 'adaf' (the browser
-           ADAF-style detector over World hillshade + Esri LERC). */
+        /* Current row method: 'catalog' (CSV points) or a detector engine
+           ('adaf', 'tumulus', 'prospector', 'vilbig') over World hillshade
+           + Esri LERC. */
         getMode: scannerMode,
         ensureLoaded: function () { return load(); },
         isActive: function () { return active; },

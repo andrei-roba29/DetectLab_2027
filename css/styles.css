@@ -6171,6 +6171,12 @@
         .lidar-scanner-control { display:flex; justify-content:space-between; align-items:center; font-size:.7rem; color:rgba(245,240,235,.6); margin-bottom:6px; }
         .lidar-scanner-control strong { color:#8cff66; font-family:'Cinzel',serif; font-size:.74rem; }
         .lidar-scanner-mode { width:100%; box-sizing:border-box; background:rgba(0,0,0,0.22); border:1px solid rgba(255,255,255,0.10); border-radius:5px; color:#f5f0eb; font-size:.72rem; padding:5px 6px; }
+        .lidar-scanner-library { margin-top:8px; font-size:.68rem; color:rgba(245,240,235,.72); }
+        .lidar-scanner-library summary { cursor:pointer; color:#8cff66; font-size:.7rem; letter-spacing:.04em; }
+        .lidar-scanner-library-body p { margin:7px 0 0; line-height:1.45; }
+        .lidar-scanner-library-body a { color:#9fd8ff; }
+        .ls-lib-badge { display:inline-block; font-size:.55rem; padding:1px 5px; border-radius:3px; border:1px solid rgba(255,255,255,.25); color:rgba(245,240,235,.75); margin:0 2px; vertical-align:1px; }
+        .ls-lib-in { border-color:rgba(140,255,102,.5); color:#8cff66; }
         .lidar-scanner-button { width:100%; margin-top:13px; padding:8px 10px; border:1px solid rgba(140,255,102,.55); border-radius:7px; background:linear-gradient(135deg,rgba(57,255,20,.22),rgba(20,90,35,.2)); color:#d9ffd0; font:600 .8rem 'Outfit',sans-serif; cursor:pointer; transition:.2s; }
         .lidar-scanner-button:hover { background:rgba(57,255,20,.35); box-shadow:0 0 16px rgba(57,255,20,.2); }
         .lidar-scanner-status { min-height:15px; margin-top:7px; color:rgba(245,240,235,.5); font-size:.68rem; line-height:1.35; }

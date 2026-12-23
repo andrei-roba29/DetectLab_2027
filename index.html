@@ -4096,10 +4096,26 @@
                         </div>
                         <div class="lidar-scanner-copy">Choose a point on the map / Alege un punct pe harta</div>
                         <div class="lidar-scanner-control"><span>Method / Metodă</span></div>
-                        <select id="lidarScannerMode" class="lidar-scanner-mode" aria-label="Scanner method: catalogue points or ADAF detection">
+                        <select id="lidarScannerMode" class="lidar-scanner-mode" aria-label="Scanner method: catalogue points, ADAF, Tumulus, Prospector or Vilbig detection">
                             <option value="catalog" selected>Catalogue points / Puncte catalog</option>
                             <option value="adaf">ADAF detection — World hillshade + Esri LERC / Detecție ADAF</option>
+                            <option value="tumulus">Tumulus detector (kurgans) / Detector Tumulus (movile funerare)</option>
+                            <option value="prospector">Prospector channels (mounds, rings, lines) / Canale Prospector</option>
+                            <option value="vilbig">Vilbig earthwork isolation (LRM) / Izolare terasamente Vilbig (LRM)</option>
                         </select>
+                        <details class="lidar-scanner-library">
+                            <summary>Model library / Biblioteca de modele</summary>
+                            <div class="lidar-scanner-library-body">
+                                <p><strong>Tumulus</strong> <span class="ls-lib-badge ls-lib-in">in-browser</span> Kurgan morphometrics — fingerprint radial profile + contour closure (CNN channel omitted at DEM resolution). <a href="https://github.com/ObuObuHub/tumulus-lidar-detector" target="_blank" rel="noopener">ObuObuHub/tumulus-lidar-detector</a> · MIT/CC-BY</p>
+                                <p><strong>Prospector</strong> <span class="ls-lib-badge ls-lib-in">in-browser</span> Multi-channel terrain patterns (relief persistence, ring response, ridge/valley, linear coherence); large closed rings read as hillforts. <a href="https://github.com/dried-cypress/lidar-prospector" target="_blank" rel="noopener">dried-cypress/lidar-prospector</a> · GPL-3.0</p>
+                                <p><strong>Vilbig / Cahokia</strong> <span class="ls-lib-badge ls-lib-in">in-browser</span> LRM k-means isolation + delineation of earthworks and pits (Vilbig et al. 2026). <a href="https://github.com/jvilbig/EarthworkMorphologyDetection" target="_blank" rel="noopener">jvilbig/EarthworkMorphologyDetection</a> · GPL-3.0</p>
+                                <p><strong>Hillfort PointNet</strong> <span class="ls-lib-badge">external</span> PointNet classification of Estonian hillforts in point clouds — no licence, not ported; hillforts are covered here by the Prospector ring channel. <a href="https://github.com/SanderSaska/Hillfort-detection-with-LiDAR-data" target="_blank" rel="noopener">SanderSaska/Hillfort-detection-with-LiDAR-data</a></p>
+                                <p><strong>Foundation Models for Archaeology</strong> <span class="ls-lib-badge">external</span> Zero-shot SAM 2.1 / vision-LLM segmentation, incl. English hillforts in LiDAR — needs paid Colab + API keys, cannot run in a PWA. <a href="https://github.com/juergenlandauer/FoundationModelsArchaeology" target="_blank" rel="noopener">juergenlandauer/FoundationModelsArchaeology</a> · CC0</p>
+                                <p><strong>Dighouse</strong> <span class="ls-lib-badge">external</span> Desktop app: AI agents search open LiDAR and verify finds (slices, second opinions, records). <a href="https://github.com/chrissotraidis/dighouse" target="_blank" rel="noopener">chrissotraidis/dighouse</a> · Apache-2.0</p>
+                                <p><strong>ALiS</strong> <span class="ls-lib-badge">external</span> CloudCompare plugin (CNR-ISPC): point-cloud terrain filtering, annotation and ML/DL classification studio. <a href="https://github.com/Nicodemox87/ALiS" target="_blank" rel="noopener">Nicodemox87/ALiS</a> · GPL-2.0</p>
+                                <p><strong>Archaeoscape</strong> <span class="ls-lib-badge">external</span> Segmentation benchmark + Cambodian ALS dataset (U-Net/ViT); pretrained weights not yet released. <a href="https://github.com/archaeoscape-ai/archaeoscape" target="_blank" rel="noopener">archaeoscape-ai/archaeoscape</a> · Apache-2.0</p>
+                            </div>
+                        </details>
                         <div class="lidar-scanner-control" style="margin-top:6px"><span>Search distance / Distanță</span><strong id="lidarScannerDistanceValue">10 km</strong></div>
                         <input type="range" class="transp-slider" id="lidarScannerDistance" min="10" max="50" value="10" step="1" aria-label="Search distance from 10 to 50 kilometres">
                         <button id="lidarScannerRun" class="lidar-scanner-button" type="button" style="display:none">Scan / Scanează</button>
@@ -5615,7 +5631,10 @@
     <script src="js/archeo-potential.js?v=20261124-non-ro-no-uat"></script>
     <script src="js/lidar-geo.js?v=20260811-latlon"></script>
     <script src="js/lidar-scanner-adaf.js?v=20261223-adaf-segmentation"></script>
-    <script src="js/lidar-scanner.js?v=20261223-adaf-segmentation"></script>
+    <script src="js/lidar-scanner-tumulus.js?v=20261223-scanner-models"></script>
+    <script src="js/lidar-scanner-prospector.js?v=20261223-scanner-models"></script>
+    <script src="js/lidar-scanner-vilbig.js?v=20261223-scanner-models"></script>
+    <script src="js/lidar-scanner.js?v=20261223-scanner-models"></script>
     <script src="js/library-of-babel.js?v=20261101-ios-flow-keyboard"></script>
     <!-- Premium "Archeological Report" / "Raport arheologic": PDF writer →
          PDF layout → the analysis layer itself (this order matters). -->
