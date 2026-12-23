@@ -260,7 +260,7 @@ async function main() {
         'js/visualization-modes.js?v=20261223-shade-info',
         'js/terrain-options.js?v=16',
         'js/terrain-tiles.js?v=12',
-        'js/terrain-gl.js?v=9'
+        'js/terrain-gl.js?v=10'
     ]) {
         assert(html.includes('src="' + asset + '"') && sw.includes("'" + asset + "'"), asset + ' is tagged in index.html and precached');
     }
@@ -858,6 +858,8 @@ async function main() {
     assert.strictEqual(live.lidarShade(paint), true, 'the live hillshade is there before the tick');
     live.lidarShade(null);
     assert.strictEqual(liveMap.getLayer('dl-gl-lidar-shade'), null, 'and the ticked row takes it away (applyNow calls lidarShade(null))');
+    const outlineBeforeTick = H.outline;
+    H.outline = async () => [[[21, 44], [23, 44], [23, 46], [21, 46], [21, 44]]];
     live.lidar({ ...shade, lidarDefault: true }, ['cs917'], 0.25);
     const rawRev = liveMap.getSource('dl-gl-lidar-cs917-src').tiles[0].split('/')[3];
     const frameBeforeRaw = H.frame;
@@ -869,6 +871,10 @@ async function main() {
     } finally {
         H.frame = frameBeforeRaw;
     }
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assert(liveMap.getLayer('dl-gl-lidar-outline'), 'the dashed outline still marks the coverage under the tick');
+    assert.strictEqual(liveMap.getLayer('dl-gl-lidar-veil'), null, 'but no veil under the tick: drawn exactly as published, surroundings included');
+    H.outline = outlineBeforeTick;
     live.clear('lidar');
     delete global.DetectLabLayers;
     global.DetectLabLidar = archive;
@@ -928,9 +934,22 @@ async function main() {
         const outlineLayer = outlineMap.getLayer('dl-gl-lidar-outline');
         assert(outlineLayer && outlineLayer.type === 'line', 'the dashed outline layer is drawn with the LiDAR layer');
         assert.deepStrictEqual(outlineMap.getSource('dl-gl-lidar-outline-src').data.features[0].geometry.coordinates, outlineStub);
+        const veil = outlineMap.getLayer('dl-gl-lidar-veil');
+        assert(veil && veil.type === 'fill', 'the ground outside the traced coverage is veiled while the layer is on');
+        const veilGeom = outlineMap.getSource('dl-gl-lidar-veil-src').data.features[0].geometry;
+        assert.strictEqual(veilGeom.type, 'Polygon', 'the veil is the world polygon with the coverage cut out');
+        assert.strictEqual(veilGeom.coordinates.length, 2, 'world ring + the traced ring as its hole');
+        assert.strictEqual(veilGeom.coordinates[0].length, 5, 'the world ring is closed');
+        assert(Math.abs(veilGeom.coordinates[0][0][0]) === 180, 'the world ring spans the map');
+        const hole = veilGeom.coordinates[1];
+        assert.strictEqual(hole.length, outlineStub[0].length, 'the hole is the traced ring, point for point');
+        assert(hole.some((p) => p[0] === 21.3 && p[1] === 44.6), 'the hole follows the traced coverage, not the published rectangle');
+        const signed = (ring) => ring.reduce((a, p, i) => { const q = ring[(i + 1) % ring.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0);
+        assert(signed(veilGeom.coordinates[0]) * signed(hole) < 0, 'outer ring and hole wind opposite ways');
         outlineStack.lidar(null, [], 1);
         await new Promise((resolve) => setTimeout(resolve, 30));
         assert.strictEqual(outlineMap.getLayer('dl-gl-lidar-outline'), null, 'and goes with the layer');
+        assert.strictEqual(outlineMap.getLayer('dl-gl-lidar-veil'), null, 'and the veil goes with it');
         H.outline = realOutlineFn;
     }
     // The hillshade alone, with no baked layer left: its removal is told too.

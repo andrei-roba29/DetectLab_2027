@@ -267,9 +267,11 @@ held — nothing is downloaded twice.
 
 ## Cache
 
-`CACHE_NAME = 'detectlab-v495-world-hillshade-coverage'`; re-tagged
+`CACHE_NAME = 'detectlab-v496-lidar-coverage-veil'`; re-tagged
+`js/terrain-gl.js?v=10`. (v495: `CACHE_NAME =
+'detectlab-v495-world-hillshade-coverage'`;
 `js/visualization-modes.js?v=20261223-shade-info`,
-`css/styles.css?v=20261223-shade-info-coverage`. (v494:
+`css/styles.css?v=20261223-shade-info-coverage`.) (v494:
 `CACHE_NAME = 'detectlab-v494-lidar-default-arcgis'`;
 `js/terrain-gl.js?v=9`, `js/terrain-options.js?v=16`,
 `js/lidar-hillshade.js?v=3`.) (v493 bumped the shell for the ADAF scanner;
@@ -317,6 +319,15 @@ new in v484.)
   group sits at its defaults and the LiDAR layer is drawn exactly as
   published on ArcGIS (provider tiles raw, no live shading over them, no
   archive hold-back); unticking restores the settings from before the tick.
+- **v496** veils the ground outside the traced coverage while a LiDAR
+  layer is drawn (not under the tick): the live shade fills the whole
+  published rectangle, so a coarser second hillshade showed behind the
+  provider's tiles wherever the layer itself has no data, and the
+  rectangle passed for the layer's extent. A fill of the world with the
+  traced rings cut out (`dl-gl-lidar-veil`, over the live shade, under
+  the dashed outline) dims everything outside the coverage the outline
+  walks and nothing inside it — the layer's own pixels and shading are
+  untouched in both the archive and the composite modes.
 - **v495** renames the row „Hillshade” → „LiDAR/Hillshade” (both languages)
   and rebrands every user-facing „Mapterhorn” as „World hillshade” (source
   ids, tile URLs and the internal `mapterhorn` keys are unchanged, so no
