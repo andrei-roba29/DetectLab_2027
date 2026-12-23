@@ -448,14 +448,15 @@
     function scannerResultsFeatures3d() {
         if (!resultPoints.length) return null;
         var stamp = 'lidar-scanner-results|' + resultPoints.map(function (p) {
-            return p.lat.toFixed(6) + ',' + p.lng.toFixed(6) + ',' + (p.category || '');
+            return p.lat.toFixed(6) + ',' + p.lng.toFixed(6) + ',' + (p.category || '') + ',' +
+                (p.radiusM > 0 ? p.radiusM : RESULT_RADIUS_M);
         }).join(';');
         return cachedBridge(_results3dCache, stamp, function () {
             var features = [];
             resultPoints.forEach(function (p) {
                 var popup = resultPopupHtml(p);
                 features.push(feature3d(
-                    { type: 'Polygon', coordinates: [groundRing3d(p.lat, p.lng, RESULT_RADIUS_M)] },
+                    { type: 'Polygon', coordinates: [groundRing3d(p.lat, p.lng, p.radiusM > 0 ? p.radiusM : RESULT_RADIUS_M)] },
                     {
                         kind: 'lidar-result', color: '#8cff66', fillColor: '#39ff14',
                         fillOpacity: 0.11, opacity: 0.98, weight: 2,
@@ -563,7 +564,7 @@
         // A scan returns at most a few dozen rings, so the DOM cost is small;
         // the perf-critical shape is the search circle resized on every frame
         // of the distance drag, and that one keeps the canvas renderer.
-        var resultOptions = assignPane({radius:RESULT_RADIUS_M,color:'#8cff66',weight:2,dashArray:'3 6',fillColor:'#39ff14',fillOpacity:.11,opacity:.98,interactive:true}, PANE_CIRCLES);
+        var resultOptions = assignPane({radius:(p.radiusM > 0 ? p.radiusM : RESULT_RADIUS_M),color:'#8cff66',weight:2,dashArray:'3 6',fillColor:'#39ff14',fillOpacity:.11,opacity:.98,interactive:true}, PANE_CIRCLES);
         var circle=L.circle([p.lat,p.lng],resultOptions);
         /* The ring reaches 3D only through the results group's ground
            bridge (scannerResultsFeatures3d): mirrored on its own, an
@@ -641,8 +642,98 @@
         setStatus(ll.lat.toFixed(4) + ', ' + ll.lng.toFixed(4));
         syncScanner3d();
     }
+    /* ── ADAF mode (js/lidar-scanner-adaf.js) ─────────────────────────────
+     * The row's method select switches the Scan button between the CSV
+     * catalogue points (default, unchanged) and the ADAF-style detector,
+     * which reads the SLRM of BOTH public DEMs — Mapterhorn terrarium and
+     * Esri World Elevation LERC — and keeps only the barrow / ringfort /
+     * enclosure candidates the two sources confirm on each other. Drawn
+     * through the very same results layer (ring radius = half the estimated
+     * diameter), heritage exclusion and 3D bridge as catalogue results. */
+    function scannerMode() {
+        var sel = document.getElementById('lidarScannerMode');
+        return sel && sel.value === 'adaf' ? 'adaf' : 'catalog';
+    }
+
+    var ADAF_KIND_LABELS = {
+        barrow: 'barrow (tumulus) / movilă tumulară',
+        ringfort: 'ringfort / fort circular',
+        enclosure: 'enclosure / incintă'
+    };
+
+    function runAdaf() {
+        var overlay = document.getElementById('lidarScannerLoading');
+        var radius = +document.getElementById('lidarScannerDistance').value * 1000;
+        var adaf = window.DetectLabAdaf;
+        if (!adaf || typeof adaf.detectForPoint !== 'function') {
+            setStatus('ADAF detector unavailable / detectorul ADAF nu este disponibil');
+            scanning = false;
+            return;
+        }
+        if (overlay) overlay.classList.add('visible');
+        setStatus('ADAF: reading the Mapterhorn DEM / se citește DEM-ul Mapterhorn…');
+        adaf.detectForPoint(selected.lat, selected.lng, radius, {
+            onStatus: function (id) {
+                setStatus(id === 'esri'
+                    ? 'ADAF: reading the Esri LERC DEM / se citește DEM-ul Esri LERC…'
+                    : 'ADAF: reading the Mapterhorn DEM / se citește DEM-ul Mapterhorn…');
+            }
+        }).then(function (result) {
+            var bySource = result.bySource || {};
+            var mp = bySource.mapterhorn || {}, es = bySource.esri || {};
+            var failed = [];
+            if (mp.error) failed.push('Mapterhorn');
+            if (es.error) failed.push('Esri LERC');
+            var out = (result.confirmed || []).filter(function (cand) {
+                return !isNearHeritage(cand);
+            }).map(function (cand) {
+                return {
+                    lat: cand.lat, lng: cand.lng, lon: cand.lng,
+                    category: 'ADAF ✓ ' + (ADAF_KIND_LABELS[cand.kind] || cand.kind),
+                    name: 'Ø ~' + Math.round(cand.diameterM) + ' m · relief ~' +
+                        cand.reliefM.toFixed(1) + ' m · confirmed on Mapterhorn + Esri LERC' +
+                        (cand.matchDistM != null ? ' (sources agree within ' + Math.round(cand.matchDistM) + ' m)' : '') +
+                        ' · ADAF-style browser detection (Čož et al. 2026) — verify in the field',
+                    radiusM: Math.max(20, cand.diameterM / 2)
+                };
+            });
+            if (resultsLayer) resultsLayer.clearLayers();
+            else resultsLayer = L.layerGroup();
+            resultPoints = out.slice();
+            attachResults3d(resultsLayer);
+            out.forEach(function (point) { resultsLayer.addLayer(makeResult(point)); });
+            resultsLayer.addTo(map);
+            syncScanner3d();
+            var singleOnly = Math.max(0,
+                ((mp.candidates || []).length - (result.confirmed || []).length) +
+                ((es.candidates || []).length - (result.confirmed || []).length));
+            var cellM = Math.max(mp.cellM || 0, es.cellM || 0);
+            var summary = out.length
+                ? out.length + ' ADAF candidate' + (out.length === 1 ? '' : 's') +
+                    ' confirmed on both DEMs / confirmați pe ambele DEM-uri' +
+                    ' (Mapterhorn: ' + (mp.candidates || []).length + ', Esri: ' +
+                    (es.candidates || []).length + (singleOnly ? ', ' + singleOnly + ' single-source discarded / eliminați' : '') + ')'
+                : 'No ADAF candidates confirmed by both DEMs / Niciun candidat ADAF confirmat de ambele DEM-uri' +
+                    ' (Mapterhorn: ' + (mp.candidates || []).length + ', Esri: ' + (es.candidates || []).length + ')';
+            if (failed.length) summary += ' · failed / eșuat: ' + failed.join(', ');
+            if (cellM > 12) summary += ' · coarse DEM cells ~' + Math.round(cellM) + ' m / celule DEM grosiere';
+            setStatus(summary);
+            if (out.length) {
+                var bounds = L.latLngBounds(out.map(function (point) { return [point.lat, point.lon]; }));
+                map.fitBounds(bounds.pad(.18), { maxZoom: 14 });
+            }
+            if (overlay) overlay.classList.remove('visible');
+            scanning = false;
+        }).catch(function (error) {
+            if (overlay) overlay.classList.remove('visible');
+            scanning = false;
+            setStatus('ADAF scan failed / scanarea ADAF a eșuat: ' + (error && error.message ? error.message : error));
+        });
+    }
+
     function run() {
         if (!selected || scanning) return;
+        if (scannerMode() === 'adaf') { scanning = true; runAdaf(); return; }
         scanning = true;
         var overlay = document.getElementById('lidarScannerLoading');
         if (overlay) overlay.classList.add('visible');
@@ -855,6 +946,15 @@
             document.getElementById('lidarScannerDistanceValue')
         );
         document.getElementById('lidarScannerRun').addEventListener('click', run);
+        var modeSelect = document.getElementById('lidarScannerMode');
+        if (modeSelect && modeSelect.addEventListener) {
+            modeSelect.addEventListener('change', function () {
+                /* Switching method invalidates nothing drawn yet; it only
+                   steers the next Scan. The status just restates the ask. */
+                if (scannerMode() === 'adaf') setStatus('ADAF: choose a point on the map, then Scan / alege un punct pe hartă, apoi Scanează');
+                else setStatus('Choose a point on the map / Alege un punct pe harta');
+            });
+        }
         updateRunButtonVisibility(!!selected);
         setStatus('Choose a point on the map / Alege un punct pe harta');
     }
@@ -877,6 +977,9 @@
         // as automatic report results. Re-evaluate as heritage data loads.
         getEligiblePoints: function () { return points.filter(function (p) { return !isNearHeritage(p); }); },
         resultRadiusM: RESULT_RADIUS_M,
+        /* Current row method: 'catalog' (CSV points) or 'adaf' (the browser
+           ADAF-style detector over Mapterhorn + Esri LERC). */
+        getMode: scannerMode,
         ensureLoaded: function () { return load(); },
         isActive: function () { return active; },
         getSelected: function () { return selected; },

@@ -4095,7 +4095,12 @@
                             </span>
                         </div>
                         <div class="lidar-scanner-copy">Choose a point on the map / Alege un punct pe harta</div>
-                        <div class="lidar-scanner-control"><span>Search distance / Distanță</span><strong id="lidarScannerDistanceValue">10 km</strong></div>
+                        <div class="lidar-scanner-control"><span>Method / Metodă</span></div>
+                        <select id="lidarScannerMode" class="lidar-scanner-mode" aria-label="Scanner method: catalogue points or ADAF detection">
+                            <option value="catalog" selected>Catalogue points / Puncte catalog</option>
+                            <option value="adaf">ADAF detection — Mapterhorn + Esri LERC / Detecție ADAF</option>
+                        </select>
+                        <div class="lidar-scanner-control" style="margin-top:6px"><span>Search distance / Distanță</span><strong id="lidarScannerDistanceValue">10 km</strong></div>
                         <input type="range" class="transp-slider" id="lidarScannerDistance" min="10" max="50" value="10" step="1" aria-label="Search distance from 10 to 50 kilometres">
                         <button id="lidarScannerRun" class="lidar-scanner-button" type="button" style="display:none">Scan / Scanează</button>
                         <div id="lidarScannerStatus" class="lidar-scanner-status">Choose a point on the map / Alege un punct pe harta</div>
@@ -5609,7 +5614,8 @@
     <script src="js/archeo-dk-source.js?v=20261110-arch-dk"></script>
     <script src="js/archeo-potential.js?v=20261124-non-ro-no-uat"></script>
     <script src="js/lidar-geo.js?v=20260811-latlon"></script>
-    <script src="js/lidar-scanner.js?v=20261104-remove-fortification-45-90249"></script>
+    <script src="js/lidar-scanner-adaf.js?v=20261223-adaf-scanner"></script>
+    <script src="js/lidar-scanner.js?v=20261223-adaf-scanner"></script>
     <script src="js/library-of-babel.js?v=20261101-ios-flow-keyboard"></script>
     <!-- Premium "Archeological Report" / "Raport arheologic": PDF writer →
          PDF layout → the analysis layer itself (this order matters). -->
