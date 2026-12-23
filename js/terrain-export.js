@@ -622,7 +622,7 @@
         return data;
     }
     /** One tile as elevations, NaN = nodata. A zoom level a source does not
-     *  cover answers 404 (Mapterhorn is sparse at the low zooms): the parent
+     *  cover answers 404 (World hillshade is sparse at the low zooms): the parent
      *  tile stands in for it, exactly as MapLibre does on the map. Null when
      *  no ancestor has data either. */
     async function fetchTileGrid(source, z, x, y, signal, decodePixel, scratch) {

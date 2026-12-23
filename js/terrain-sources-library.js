@@ -106,10 +106,10 @@
        "maxzoom": 18,
        "resolutionM": 30,
        "infoUrl": "https://github.com/reearth/reearth-terrain",
-       "attribution": "Re:Earth Terrain (Eukarya); © Mapterhorn; © OpenStreetMap contributors; EGM2008 (NGA)",
+       "attribution": "Re:Earth Terrain (Eukarya); © World hillshade; © OpenStreetMap contributors; EGM2008 (NGA)",
        "licenseName": "Each source's own licence; ODbL for the OpenStreetMap water mask",
        "licenseUrl": "https://github.com/reearth/reearth-terrain",
-       "description": "Roughly Mapterhorn minus the geoid-vs-ellipsoidal height correction. See https://github.com/reearth/reearth-terrain"
+       "description": "Roughly World hillshade minus the geoid-vs-ellipsoidal height correction. See https://github.com/reearth/reearth-terrain"
       }
      ],
      "basemap": [

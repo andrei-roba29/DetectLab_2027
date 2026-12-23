@@ -26,7 +26,7 @@
     <link rel="stylesheet" href="css/leaflet.photon.css">
     <link rel="stylesheet" href="css/leaflet-measure.css">
     <link rel="stylesheet" href="css/fontawesome-all.min.css">
-    <link rel="stylesheet" href="css/styles.css?v=20261223-hist-world-maps">
+    <link rel="stylesheet" href="css/styles.css?v=20261223-shade-info-coverage">
     <!-- 3D TERRAIN VIEW (2D ⇄ 3D) — MapLibre GL JS, vendored like Leaflet.
          maplibre-gl.css must come before our own sheet, which re-skins its
          controls; the SDK itself is only downloaded when 3D is opened. -->
@@ -4098,7 +4098,7 @@
                         <div class="lidar-scanner-control"><span>Method / Metodă</span></div>
                         <select id="lidarScannerMode" class="lidar-scanner-mode" aria-label="Scanner method: catalogue points or ADAF detection">
                             <option value="catalog" selected>Catalogue points / Puncte catalog</option>
-                            <option value="adaf">ADAF detection — Mapterhorn + Esri LERC / Detecție ADAF</option>
+                            <option value="adaf">ADAF detection — World hillshade + Esri LERC / Detecție ADAF</option>
                         </select>
                         <div class="lidar-scanner-control" style="margin-top:6px"><span>Search distance / Distanță</span><strong id="lidarScannerDistanceValue">10 km</strong></div>
                         <input type="range" class="transp-slider" id="lidarScannerDistance" min="10" max="50" value="10" step="1" aria-label="Search distance from 10 to 50 kilometres">
@@ -5509,21 +5509,21 @@
     <!-- The Romanian LiDAR layers the Hillshade row's elevation select lists
          (js/terrain-gl.js draws the chosen one; js/lidar-hillshade.js owns the
          layers and their paint). -->
-    <script src="js/lidar-hillshade.js?v=2"></script>
-    <script src="js/terrain-options.js?v=15"></script>
+    <script src="js/lidar-hillshade.js?v=3"></script>
+    <script src="js/terrain-options.js?v=16"></script>
     <!-- The terrain layers of Iconem's terrain-viewer, drawn by MapLibre itself:
          a native hillshade and colour relief over a raster-dem source, raster
          layers over the tiles the kernels draw, live GL layers for the light —
          on a host glued to the 2D map and on the 3D map (js/terrain-gl.js).
          The Leaflet overlays above stay as the fallback without WebGL. -->
     <script src="js/terrain-tiles.js?v=12"></script>
-    <script src="js/terrain-gl.js?v=8"></script>
+    <script src="js/terrain-gl.js?v=10"></script>
     <!-- Sources section of the sheet: Terrain, Basemaps and Overlays, Sources
          Coverage. The library is generated (tools/build-source-library.mjs);
          the engine has no DOM in it; the section loads before the sheet. -->
     <script src="js/terrain-sources-library.js?v=1"></script>
     <script src="js/terrain-sources.js?v=1"></script>
-    <script src="js/visualization-modes.js?v=20261223-lidar-light-fix"></script>
+    <script src="js/visualization-modes.js?v=20261223-shade-info"></script>
     <script src="js/terrain-export.js?v=4"></script>
     <script src="js/terrain-export-ui.js?v=2"></script>
     <script src="js/terrain-sources-ui.js?v=20261222-lidar-source"></script>
@@ -6062,6 +6062,20 @@
                     <div class="layer-info-battles-item"><span class="layer-info-battles-swatch" style="background:#2980b9"></span><span class="t" data-key="battles_epoch_modern">Modern era</span></div>
                 </div>
             </div>
+            <!-- World hillshade coverage, redrawn by us (drawShadeCoverageMap)
+                 in the popup's dark theme, from the same coverage vector tiles
+                 the sources panel reads. Revealed only by the LiDAR/Hillshade
+                 row's info button (js/visualization-modes.js). -->
+            <div class="layer-info-coverage" id="shadeCoverageMap" style="display:none">
+                <div class="layer-info-coverage-title">Acoperire World hillshade / World hillshade coverage</div>
+                <canvas id="shadeCoverageCanvas" width="720" height="360"></canvas>
+                <div class="layer-info-coverage-legend">
+                    <span><i class="cov-swatch cov-national"></i><span>LiDAR național / National LiDAR</span></span>
+                    <span><i class="cov-swatch cov-fallback"></i><span>Copernicus GLO-30 (fallback)</span></span>
+                </div>
+                <div class="layer-info-coverage-status" id="shadeCoverageStatus"></div>
+                <a class="layer-info-coverage-link" href="https://mapterhorn.com/coverage/#map=0.53/0/-83.7" target="_blank" rel="noopener">mapterhorn.com/coverage ↗</a>
+            </div>
             <p class="layer-info-description" id="layerInfoDescription" style="display:none"></p>
         </div>
     </div>
@@ -6100,6 +6114,116 @@
             showLayerInfo('Bătălii / Battles', '© DetectLab 2026 · batalii.csv · 198 evenimente / events');
             var legend = document.getElementById('battlesLayerInfoLegend');
             if (legend) legend.style.display = '';
+        }
+
+        // Harta de acoperire World hillshade, redesenată de noi pe canvas din
+        // tile-urile vectoriale de coverage (același motor ca panoul de
+        // surse: window.DetectLabSources.loadMapterhornCoverage), în tema
+        // dark a popup-ului — acoperirea de la mapterhorn.com/coverage,
+        // refăcută la noi. Se desenează o singură dată; harta lumii vine din
+        // geometria locală precache-uită (data/countries-50m.json).
+        var shadeCoverageState = 'idle';
+        function drawShadeCoverageMap() {
+            if (shadeCoverageState !== 'idle') return;
+            var canvas = document.getElementById('shadeCoverageCanvas');
+            var status = document.getElementById('shadeCoverageStatus');
+            if (!canvas || !canvas.getContext) return;
+            shadeCoverageState = 'loading';
+            if (status) status.textContent = 'Se redesenează acoperirea… / Redrawing coverage…';
+            var W = canvas.width, H = canvas.height;
+            var ctx = canvas.getContext('2d');
+            var project = function (coord) {
+                var lon = Math.max(-180, Math.min(180, coord[0]));
+                var lat = Math.max(-85.0511, Math.min(85.0511, coord[1]));
+                return [(lon + 180) / 360 * W, (85.0511 - lat) / 170.1022 * H];
+            };
+            var pathPolygon = function (rings) {
+                rings.forEach(function (ring) {
+                    ring.forEach(function (coord, i) {
+                        var p = project(coord);
+                        if (i === 0) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]);
+                    });
+                    ctx.closePath();
+                });
+            };
+            var drawGeometry = function (feature, fill, stroke, dash) {
+                var geom = feature.geometry;
+                if (!geom) return;
+                ctx.beginPath();
+                if (geom.type === 'Polygon') pathPolygon(geom.coordinates);
+                else if (geom.type === 'MultiPolygon') geom.coordinates.forEach(pathPolygon);
+                else return;
+                ctx.setLineDash(dash || []);
+                if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+                if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1; ctx.stroke(); }
+                ctx.setLineDash([]);
+            };
+            var render = function (countries, coverage) {
+                ctx.fillStyle = '#14100c';
+                ctx.fillRect(0, 0, W, H);
+                ctx.strokeStyle = 'rgba(245,240,235,0.07)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                for (var lon = -150; lon <= 180; lon += 30) {
+                    var gx = (lon + 180) / 360 * W;
+                    ctx.moveTo(gx, 0); ctx.lineTo(gx, H);
+                }
+                for (var lat = -60; lat <= 60; lat += 30) {
+                    var gy = (85.0511 - lat) / 170.1022 * H;
+                    ctx.moveTo(0, gy); ctx.lineTo(W, gy);
+                }
+                ctx.stroke();
+                if (countries) countries.forEach(function (f) {
+                    drawGeometry(f, '#262019', 'rgba(245,240,235,0.16)', null);
+                });
+                var national = 0, seen = {};
+                (coverage || []).forEach(function (f) {
+                    var props = f.properties || {};
+                    if (props.hollow) {
+                        drawGeometry(f, 'rgba(165,165,175,0.10)', 'rgba(175,175,185,0.55)', [4, 3]);
+                    } else {
+                        drawGeometry(f, 'rgba(200,169,110,0.55)', 'rgba(200,169,110,0.9)', null);
+                        if (props.source && !seen[props.source]) { seen[props.source] = 1; national++; }
+                    }
+                });
+                if (status) status.textContent = coverage
+                    ? national + ' surse naționale LiDAR + fallback Copernicus GLO-30 / national LiDAR sources + Copernicus GLO-30 fallback'
+                    : 'Acoperirea nu s-a putut încărca / Coverage could not be loaded.';
+            };
+            var loadScript = function (src) {
+                return new Promise(function (resolve, reject) {
+                    var s = document.createElement('script');
+                    s.src = src; s.onload = resolve; s.onerror = reject;
+                    document.head.appendChild(s);
+                });
+            };
+            var countriesPromise = (window.topojson && window.topojson.feature ? Promise.resolve() :
+                loadScript('js/topojson-client.min.js?v=3.1.0'))
+                .then(function () { return fetch('data/countries-50m.json').then(function (r) { return r.json(); }); })
+                .then(function (atlas) { return window.topojson.feature(atlas, atlas.objects.countries).features; })
+                .catch(function () { return null; });
+            var env = {
+                fetch: function (url, init) { return fetch(url, init); },
+                fetchBytes: function (url, signal) {
+                    return fetch(url, { signal: signal, mode: 'cors', credentials: 'omit' }).then(function (res) {
+                        if (res.status === 404) return { missing: true };
+                        if (!res.ok) throw new Error('HTTP ' + res.status);
+                        return res.arrayBuffer().then(function (data) { return { data: data }; });
+                    });
+                },
+                mvtDecode: function (buffer) { return window.FinlandTM35.mvtDecode(buffer); }
+            };
+            var coveragePromise = Promise.resolve()
+                .then(function () {
+                    if (!window.DetectLabSources || !window.FinlandTM35) throw new Error('coverage unavailable');
+                    return window.DetectLabSources.loadMapterhornCoverage([-180, -85, 180, 85], { env: env, zoom: 2 });
+                })
+                .then(function (fc) { return fc.features; })
+                .catch(function () { return null; });
+            Promise.all([countriesPromise, coveragePromise]).then(function (both) {
+                render(both[0], both[1]);
+                shadeCoverageState = 'done';
+            });
         }
 
         var LAYER_NAME_TO_KEY = {
@@ -6223,6 +6347,11 @@
             activeLayerInfoWindow = index;
             var battlesLegend = document.getElementById('battlesLayerInfoLegend');
             if (battlesLegend) battlesLegend.style.display = 'none';
+            // The World hillshade coverage map belongs to the LiDAR/Hillshade
+            // info window alone (its row's ⓘ button); redrawn once, dark.
+            var shadeCoverage = document.getElementById('shadeCoverageMap');
+            if (shadeCoverage) shadeCoverage.style.display = (item.name === 'LiDAR/Hillshade') ? '' : 'none';
+            if (item.name === 'LiDAR/Hillshade' && typeof drawShadeCoverageMap === 'function') drawShadeCoverageMap();
             var lang = (typeof window._currentLang === 'function') ? window._currentLang() : 'en';
             var T = (typeof translations !== 'undefined' && translations[lang]) ? translations[lang] : {};
             var key = LAYER_NAME_TO_KEY[item.name] || item.name;

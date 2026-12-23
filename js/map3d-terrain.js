@@ -2444,7 +2444,7 @@
      * the elevation model: its header is read here, and nothing else is
      * probed.
      *
-     * Otherwise: Mapterhorn (the default) is a SPARSE pyramid: tiles it does
+     * Otherwise: World hillshade (the default) is a SPARSE pyramid: tiles it does
      * not have answer 404, which is normal — MapLibre stands in with the
      * parent tile. A host that cannot be reached at all is different: every
      * request fails, the DEM never loads and the map stays flat for good.
@@ -2456,7 +2456,7 @@
     function resolveTerrain() {
         var lidar = root.DetectLabLidar;
         if (lidar && typeof lidar.isConfigured === 'function' && lidar.isConfigured()) {
-            /* The LiDAR archive IS this view's elevation model, and Mapterhorn
+            /* The LiDAR archive IS this view's elevation model, and World hillshade
              * is never the fallback for it: a storage backend that cannot serve
              * byte ranges, an expired token or a missing file is reported as it
              * is, and the view opens flat. The header is read while the rest of

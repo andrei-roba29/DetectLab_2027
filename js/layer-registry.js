@@ -17,19 +17,19 @@
      *  Every URL/key lives here (or in that object), never inline in a view.
      * ═══════════════════════════════════════════════════════════════════════ */
     var TERRAIN_PROVIDERS = {
-        /* Default: Mapterhorn — a worldwide Terrarium pyramid on 512 px tiles,
+        /* Default: World hillshade — a worldwide Terrarium pyramid on 512 px tiles,
          * no key, z0–z18, CORS-enabled. Sparse at the low zooms (some tiles
          * answer 404; MapLibre stands in for them with the parent tile), which
          * is why it is 512 px: one tile covers a 256 px provider's four.
          * Same entry as js/terrain-tiles.js → terrainRasterSources().mapterhorn. */
         'mapterhorn': {
-            label: 'Mapterhorn',
+            label: 'World hillshade',
             tiles: ['https://tiles.mapterhorn.com/{z}/{x}/{y}.webp'],
             encoding: 'terrarium',
             tileSize: 512,
             minzoom: 0,
             maxzoom: 18,
-            attribution: '© Mapterhorn · mapterhorn.com'
+            attribution: '© World hillshade · mapterhorn.com'
         },
         /* Fallback: AWS Open Data “Terrain Tiles” (Tilezen Joerd), Terrarium
          * encoding, 256 px, no key, worldwide, CORS-enabled, z0–z15. */

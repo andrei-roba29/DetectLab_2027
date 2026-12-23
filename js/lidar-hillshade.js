@@ -28,6 +28,11 @@
  *     own colours and ignore it, as they do on the row's own hillshade).
  *   · light — NOT applied: direction and altitude are baked into the tiles.
  *     The row says so next to the layers.
+ *   · „Default settings” ticked (settings.shade.lidarDefault) — the layer is
+ *     drawn exactly as published on ArcGIS: the provider's grey hillshade
+ *     tiles untouched (raw params: no recolouring, no exaggeration, no
+ *     opacity), and the row adds no live shading over them (js/terrain-gl.js
+ *     holds both the live hillshade and the archive hold-back back then).
  *
  * THE FLAT TONE
  *   A standard hillshade (315°, 45°) paints flat ground at 180/255, and that
@@ -49,7 +54,7 @@
 (function (root) {
     'use strict';
 
-    var VERSION = '2026-12-23-lidar-hillshade-v4';
+    var VERSION = '2026-12-23-lidar-hillshade-v5';
     var SIZE = 256;
     var TIMEOUT_MS = 12000;
     var MAX_FRAMES = 128;
@@ -140,9 +145,23 @@
         }
     };
     /** What the row's Hillshade settings mean for a tile. `opacity` is the
-     *  row's 0..1. The light is not part of it: it is in the tiles already. */
+     *  row's 0..1. The light is not part of it: it is in the tiles already.
+     *  With the „Default settings” tick (shade.lidarDefault) the tile is taken
+     *  exactly as published on ArcGIS: raw grey, full strength, whatever the
+     *  row's colours, exaggeration and opacity say. */
     function params(shade, opacity) {
         var s = shade || {};
+        if (s.lidarDefault) {
+            return {
+                method: 'raw',
+                raw: true,
+                shadow: [0, 0, 0],
+                highlight: [255, 255, 255],
+                accent: null,
+                opacity: 1,
+                exaggeration: 1
+            };
+        }
         var method = typeof s.method === 'string' ? s.method : 'combined';
         var exaggeration = clamp01(num(s.exaggeration, 1));
         if (PRESETS[method]) {
@@ -175,6 +194,15 @@
      *  `backdrop` is [[lo, hi], …] of tones that are not data at all (null
      *  until the layer has been read, [] when it has none). */
     function lut(p, neutral, backdrop) {
+        if (p && p.raw) {
+            /* As published: every grey level is itself, fully opaque. */
+            var rawOut = new Uint8ClampedArray(256 * 4);
+            for (var ry = 0; ry < 256; ry++) {
+                rawOut[ry * 4] = rawOut[ry * 4 + 1] = rawOut[ry * 4 + 2] = ry;
+                rawOut[ry * 4 + 3] = 255;
+            }
+            return rawOut;
+        }
         var n = Math.max(0.25, Math.min(0.97, num(neutral, 180 / 255)));
         var isBackdrop = new Uint8Array(256);
         (backdrop == null ? DEFAULT_BACKDROP : backdrop).forEach(function (range) {
@@ -230,6 +258,14 @@
      *  the tile's own alpha kept — a transparent pixel stays transparent. */
     function paint(frame, p, neutral, backdrop) {
         var d = frame.data || frame;
+        if (p && p.raw) {
+            /* Exactly as published on ArcGIS: the grey levels stay, only a
+             * fully transparent pixel is emptied (its RGB is not data). */
+            for (var ri = 0; ri < d.length; ri += 4) {
+                if (!d[ri + 3]) { d[ri] = d[ri + 1] = d[ri + 2] = d[ri + 3] = 0; }
+            }
+            return frame;
+        }
         var table = lut(p, neutral, backdrop);
         for (var i = 0; i < d.length; i += 4) {
             var a = d[i + 3];

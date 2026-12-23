@@ -130,6 +130,12 @@ window.buildTerrainOptions = function (rows, panels, refresh) {
      * are refreshed then, since they read the same light. A row's on/off
      * state is not part of its settings snapshot — it is kept. */
     const groupDefaults = {};
+    /* What the Hillshade group held before the LiDAR „Default settings” tick
+     * went on (main settings, sub-groups and the shared light), so unticking
+     * gives the operator's own settings back instead of the defaults the
+     * tick imposed. Null while the tick is off (and after a group Reset,
+     * which returns everything — tick included — to the snapshot). */
+    let lidarUserShade = null;
     function restoreInto(target, snap) {
         for (const k of Object.keys(target)) if (!(k in snap)) delete target[k];
         Object.assign(target, JSON.parse(JSON.stringify(snap)));
@@ -137,6 +143,9 @@ window.buildTerrainOptions = function (rows, panels, refresh) {
     function resetGroup(id) {
         const snap = groupDefaults[id];
         if (!snap) return;
+        /* A Reset puts the tick back to its snapshot state (off), so a saved
+         * pre-tick shade no longer belongs to anything. */
+        if (id === 'shade') lidarUserShade = null;
         const touchesLight = id === 'shade' || id === 'lighting';
         if (touchesLight) Object.assign(light, { ...LIGHT_DEFAULTS });
         /* The LiDAR layer in the elevation select is a layer choice, not a
@@ -2117,25 +2126,61 @@ window.buildTerrainOptions = function (rows, panels, refresh) {
         const lidarNote = node(
             parent,
             'p',
-            'A LiDAR layer is drawn as the hillshade, in the row\'s colours, with its light (direction and altitude), exaggeration and opacity: the relief is lit live from the LiDAR elevation archive. Where the archive has no elevation for the ground, the provider\'s own hillshade is drawn instead, with its light already in it. The other modes keep the elevation source you had.|Un strat LiDAR este desenat ca hillshade, în culorile rândului, cu lumina lui (direcție și altitudine), exagerarea și opacitatea lui: relieful este luminat live din arhiva de elevație LiDAR. Acolo unde arhiva nu are elevație pentru teren, se desenează hillshade-ul furnizorului, cu lumina deja în el. Celelalte moduri păstrează sursa de elevație pe care o aveați.',
+            'A LiDAR layer is drawn as the hillshade, in the row\'s colours, with its light (direction and altitude), exaggeration and opacity: the relief is lit live from the LiDAR elevation archive. Where the archive has no elevation for the ground, the provider\'s own hillshade is drawn instead, with its light already in it. Tick „Default settings” to see the layer exactly as published on ArcGIS instead. The other modes keep the elevation source you had.|Un strat LiDAR este desenat ca hillshade, în culorile rândului, cu lumina lui (direcție și altitudine), exagerarea și opacitatea lui: relieful este luminat live din arhiva de elevație LiDAR. Acolo unde arhiva nu are elevație pentru teren, se desenează hillshade-ul furnizorului, cu lumina deja în el. Bifați „Setări implicite” pentru a vedea stratul exact ca pe ArcGIS. Celelalte moduri păstrează sursa de elevație pe care o aveați.',
             'vm-note'
         );
         vis(lidarNote, () => !!settings.shade.lidar && lidarArchive());
         const lidarBakedNote = node(
             parent,
             'p',
-            'A LiDAR layer is drawn as the hillshade, in the row\'s colours, with its light (direction and altitude), exaggeration and opacity: with no readable LiDAR elevation archive, the provider\'s own hillshade stays as the base relief and the relief is lit live from the elevation source above, translucently over it, so its detail remains and the light still moves the shading. The other modes keep the elevation source you had.|Un strat LiDAR este desenat ca hillshade, în culorile rândului, cu lumina lui (direcție și altitudine), exagerarea și opacitatea lui: fără o arhivă de elevație LiDAR care poate fi citită, hillshade-ul furnizorului rămâne relieful de bază, iar relieful este luminat live din sursa de elevație de mai sus, translucid peste el — detaliul lui rămâne, iar lumina mișcă în continuare umbrirea. Celelalte moduri păstrează sursa de elevație pe care o aveați.',
+            'A LiDAR layer is drawn as the hillshade, in the row\'s colours, with its light (direction and altitude), exaggeration and opacity: with no readable LiDAR elevation archive, the provider\'s own hillshade stays as the base relief and the relief is lit live from the elevation source above, translucently over it, so its detail remains and the light still moves the shading. Tick „Default settings” to see the layer exactly as published on ArcGIS instead. The other modes keep the elevation source you had.|Un strat LiDAR este desenat ca hillshade, în culorile rândului, cu lumina lui (direcție și altitudine), exagerarea și opacitatea lui: fără o arhivă de elevație LiDAR care poate fi citită, hillshade-ul furnizorului rămâne relieful de bază, iar relieful este luminat live din sursa de elevație de mai sus, translucid peste el — detaliul lui rămâne, iar lumina mișcă în continuare umbrirea. Bifați „Setări implicite” pentru a vedea stratul exact ca pe ArcGIS. Celelalte moduri păstrează sursa de elevație pe care o aveați.',
             'vm-note'
         );
         vis(lidarBakedNote, () => !!settings.shade.lidar && !lidarArchive());
         /* „Default settings”: while a LiDAR layer is chosen, ticking this
-         * puts the row's settings back to their defaults (a one-time
-         * action: the tick resets the group, snapshot included, so the
-         * box clears itself again through update()). */
-        check('lidarDefault', 'Default settings|Setări implicite', false, '', {
+         * STAYS ticked and puts the row back to its defaults: the layer is
+         * then drawn exactly as published on ArcGIS (the provider's own
+         * hillshade tiles, untouched — js/lidar-hillshade.js reads the tick
+         * and js/terrain-gl.js adds no live shading over it). The settings
+         * held before the tick are saved and come back when it is unticked;
+         * the chosen LiDAR layer is kept either way. */
+        check('lidarDefault', 'Default settings|Setări implicite', false,
+            'Ticked: this row goes back to its default settings and the LiDAR layer is drawn exactly as published on ArcGIS — the provider hillshade tiles as they are, with no live light of the row over them. Your previous settings come back when you untick.|Bifat: acest rând revine la setările implicite, iar stratul LiDAR este desenat exact ca pe ArcGIS — tile-urile hillshade ale furnizorului așa cum sunt, fără lumina live a rândului peste ele. Reveniți la setările anterioare când debifați.', {
             show: () => !!settings.shade.lidar,
             onChange: (v) => {
-                if (v) resetGroup('shade');
+                if (v) {
+                    /* Save the operator's shade (and light) before the reset
+                     * overwrites it; the tick itself is not part of the save. */
+                    const saved = {
+                        main: JSON.parse(JSON.stringify(settings.shade)),
+                        subs: {},
+                        light: { ...light }
+                    };
+                    saved.main.lidarDefault = false;
+                    for (const sub of groups.shade || [])
+                        if (settings[sub]) saved.subs[sub] = JSON.parse(JSON.stringify(settings[sub]));
+                    resetGroup('shade');
+                    lidarUserShade = saved;
+                    /* The reset restored the snapshot (tick off): put the
+                     * tick back on, visibly and in the settings the tiles
+                     * and the GL stack read. */
+                    settings.shade.lidarDefault = true;
+                    update();
+                    refresh('shade', 'lidarDefault', 'shade');
+                } else if (lidarUserShade) {
+                    const saved = lidarUserShade;
+                    lidarUserShade = null;
+                    const keepLidar = settings.shade.lidar;
+                    restoreInto(settings.shade, saved.main);
+                    for (const sub of Object.keys(saved.subs)) restoreInto(settings[sub], saved.subs[sub]);
+                    settings.shade.lidar = keepLidar;
+                    settings.shade.lidarDefault = false;
+                    Object.assign(light, saved.light);
+                    for (const s of sourceSelects) if (s.lidar) s.data.source = settings.shade.source;
+                    update();
+                    refresh('shade', 'lidarDefault', 'shade');
+                    refresh('lighting', 'lidarDefault', 'lighting');
+                }
             }
         });
         credit = node(parent, 'small', null, 'vm-credit');
@@ -2944,7 +2989,7 @@ window.buildTerrainOptions = function (rows, panels, refresh) {
         'shadow',
         'Terrain (+ buildings if DSM)|Teren (+ clădiri dacă este DSM)',
         false,
-        "Cast shadows of the elevation source: the bare ground with a terrain model (DTM, e.g. Mapterhorn), buildings and trees too with a surface model (DSM). Darkens a pixel wherever the ground between it and the sun rises above the sun's own angle in the sky. Live (GPU) marches every pixel's ray over the view, in the 3D view; Tiles (CPU) computes them per tile within the Search Radius (256 px by default). Shares Phong/Hillshade's light direction. On real relief most slopes are under 30°, so long shadows need a low sun: the outer rim of the pad.|Umbrele aruncate de sursa de elevație. Live (GPU) calculează în 3D; dalele (CPU) calculează pe fiecare dală în raza de căutare. Aceeași direcție a luminii ca la Phong și hillshade."
+        "Cast shadows of the elevation source: the bare ground with a terrain model (DTM, e.g. World hillshade), buildings and trees too with a surface model (DSM). Darkens a pixel wherever the ground between it and the sun rises above the sun's own angle in the sky. Live (GPU) marches every pixel's ray over the view, in the 3D view; Tiles (CPU) computes them per tile within the Search Radius (256 px by default). Shares Phong/Hillshade's light direction. On real relief most slopes are under 30°, so long shadows need a low sun: the outer rim of the pad.|Umbrele aruncate de sursa de elevație. Live (GPU) calculează în 3D; dalele (CPU) calculează pe fiecare dală în raza de căutare. Aceeași direcție a luminii ca la Phong și hillshade."
     );
     {
         const s = settings.shadow;

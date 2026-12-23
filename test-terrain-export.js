@@ -191,7 +191,7 @@ assert.strictEqual(E.crsWkt(9999), '');
 // ── the GeoTIFF writer ─────────────────────────────────────────────────────
 const values = new Float32Array([1.5, -2.25, 0, 123456.789, NaN, 3.4028235e38]);
 const buffer = E.encodeFloat32GeoTiff(values, 3, 2, g3857, {
-    description: 'DetectLab elevation export', software: 'DetectLab', copyright: '© Mapterhorn · mapterhorn.com'
+    description: 'DetectLab elevation export', software: 'DetectLab', copyright: '© World hillshade · mapterhorn.com'
 });
 const tiff = readTiff(buffer);
 assert.strictEqual(tiff.ifd, 8);
@@ -229,7 +229,7 @@ assert.deepStrictEqual(tag(34735, TAGS.SHORT, 16), E.geoKeyDirectoryFor(3857, fa
 assert.strictEqual(Buffer.from(tag(42113, TAGS.ASCII, 4)).toString('latin1'), 'nan\0', 'GDAL_NODATA');
 assert.strictEqual(Buffer.from(tag(270, TAGS.ASCII, 27)).toString('latin1'), 'DetectLab elevation export\0');
 assert.strictEqual(Buffer.from(tag(305, TAGS.ASCII, 10)).toString('latin1'), 'DetectLab\0');
-assert.strictEqual(Buffer.from(tag(33432, TAGS.ASCII, 32)).toString('utf8'), '© Mapterhorn · mapterhorn.com\0', 'ASCII tags carry UTF-8');
+assert.strictEqual(Buffer.from(tag(33432, TAGS.ASCII, 37)).toString('utf8'), '© World hillshade · mapterhorn.com\0', 'ASCII tags carry UTF-8');
 const pixels = new Float32Array(buffer.slice(strip, strip + 24));
 for (let i = 0; i < values.length; i++) {
     if (Number.isNaN(values[i])) assert.ok(Number.isNaN(pixels[i]), `sample ${i} stays NaN`);
@@ -247,7 +247,7 @@ assert.throws(() => E.encodeFloat32GeoTiff(values, 4, 2, g3857), /values for 4×
 
 // ── picture metadata ───────────────────────────────────────────────────────
 const jpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0xff, 0xd9]);
-const meta = { url: 'https://detectlab.example/#12/46/21', description: 'DetectLab view', software: 'DetectLab', copyright: 'Map data: © Mapterhorn' };
+const meta = { url: 'https://detectlab.example/#12/46/21', description: 'DetectLab view', software: 'DetectLab', copyright: 'Map data: © World hillshade' };
 E.embedImageMetadata(new Blob([jpeg], { type: 'image/jpeg' }), meta).then(async out => {
     const bytes = new Uint8Array(await out.arrayBuffer());
     assert.strictEqual(bytes[0], 0xff); assert.strictEqual(bytes[1], 0xd8);
@@ -269,7 +269,7 @@ E.embedImageMetadata(new Blob([jpeg], { type: 'image/jpeg' }), meta).then(async 
     }
     assert.strictEqual(exif[0x010e], 'DetectLab view');
     assert.strictEqual(exif[0x0131], 'DetectLab');
-    assert.strictEqual(exif[0x8298], 'Map data: (c) Mapterhorn', 'EXIF is 7-bit ASCII');
+    assert.strictEqual(exif[0x8298], 'Map data: (c) World hillshade', 'EXIF is 7-bit ASCII');
     assert.match(exif[0x0132], /^\d{4}:\d{2}:\d{2} \d{2}:\d{2}:\d{2}$/);
     assert.strictEqual(bytes[bytes.length - 2], 0xff); assert.strictEqual(bytes[bytes.length - 1], 0xd9, 'the picture itself is untouched');
 
@@ -287,13 +287,13 @@ E.embedImageMetadata(new Blob([jpeg], { type: 'image/jpeg' }), meta).then(async 
     });
     assert.deepStrictEqual(text[0], ['Description', 'tEXt', 'DetectLab view']);
     assert.deepStrictEqual(text[1], ['Source', 'tEXt', meta.url]);
-    assert.deepStrictEqual(text[2], ['Copyright', 'tEXt', 'Map data: © Mapterhorn'], 'Latin-1 text goes in a tEXt chunk');
+    assert.deepStrictEqual(text[2], ['Copyright', 'tEXt', 'Map data: © World hillshade'], 'Latin-1 text goes in a tEXt chunk');
     assert.deepStrictEqual(text[3], ['Software', 'tEXt', 'DetectLab']);
 
-    const unicode = await (await E.embedImageMetadata(new Blob([png], { type: 'image/png' }), { ...meta, copyright: 'Sursă: Mapterhorn' })).arrayBuffer();
+    const unicode = await (await E.embedImageMetadata(new Blob([png], { type: 'image/png' }), { ...meta, copyright: 'Sursă: World hillshade' })).arrayBuffer();
     const itxt = readPngChunks(new Uint8Array(unicode)).filter(c => c.type === 'iTXt');
     assert.strictEqual(itxt.length, 1, 'text outside Latin-1 goes in an iTXt chunk');
-    assert.strictEqual(Buffer.from(itxt[0].body.subarray(14)).toString('utf8'), 'Sursă: Mapterhorn');
+    assert.strictEqual(Buffer.from(itxt[0].body.subarray(14)).toString('utf8'), 'Sursă: World hillshade');
 
     const gif = Uint8Array.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]);
     const same = await (await E.embedImageMetadata(new Blob([gif], { type: 'image/gif' }), meta)).arrayBuffer();
@@ -607,7 +607,7 @@ E.embedImageMetadata(new Blob([jpeg], { type: 'image/jpeg' }), meta).then(async 
     const shellCache = Number((sw.match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1]);
     assert.ok(shellCache >= 471, 'installed PWAs refetch the shell');
     for (const asset of ['js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=20261222-lidar-source', 'js/terrain-kernels.js?v=5',
-        'js/vendor/tz-lookup.js?v=1', 'js/terrain-ramps-library.js?v=1', 'js/terrain-ramps.js?v=1', 'js/lidar-hillshade.js?v=2', 'js/terrain-options.js?v=15', 'js/terrain-tiles.js?v=12', 'js/terrain-gl.js?v=8', 'js/visualization-modes.js?v=20261223-lidar-light-fix']) {
+        'js/vendor/tz-lookup.js?v=1', 'js/terrain-ramps-library.js?v=1', 'js/terrain-ramps.js?v=1', 'js/lidar-hillshade.js?v=3', 'js/terrain-options.js?v=16', 'js/terrain-tiles.js?v=12', 'js/terrain-gl.js?v=10', 'js/visualization-modes.js?v=20261223-shade-info']) {
         assert.ok(html.includes(asset) && sw.includes(asset), `${asset} is tagged in index.html and precached`);
     }
     // Options reads the ramp library and the time-zone lookup as it builds.

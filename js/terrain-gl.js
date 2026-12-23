@@ -273,6 +273,8 @@
     const LIDAR_SHADE_ID = 'dl-gl-lidar-shade';
     const LIDAR_OUTLINE_ID = 'dl-gl-lidar-outline';
     const LIDAR_OUTLINE_SRC = 'dl-gl-lidar-outline-src';
+    const LIDAR_VEIL_ID = 'dl-gl-lidar-veil';
+    const LIDAR_VEIL_SRC = 'dl-gl-lidar-veil-src';
     /** Texels a tile leaves empty take the height of the valid texels around
      *  them (a few rings), so the edge of the data is not a cliff; what is
      *  still empty becomes the DEM floor, which is never lit. */
@@ -438,6 +440,9 @@
             if (slot === 'lidar') {
                 const ids = [...lidarLayers.values()].map((entry) => entry.id).filter((id) => map.getLayer(id));
                 if (map.getLayer(LIDAR_SHADE_ID)) ids.push(LIDAR_SHADE_ID);
+                /* Over the live shade: it dims that shade (and the basemap)
+                 * outside the traced coverage only — see lidarOutline. */
+                if (map.getLayer(LIDAR_VEIL_ID)) ids.push(LIDAR_VEIL_ID);
                 return ids;
             }
             const entry = slots[slot];
@@ -786,8 +791,16 @@
              * the v489 behaviour; it read as the stand-in source cropped to
              * the layer's extent, with the LiDAR layer nowhere to be seen. */
             const viaFallback = lidarDemMode && lidarDemMode.indexOf('source:') === 0;
+            /* „Default settings” ticked: the layer is drawn exactly as
+             * published on ArcGIS, so the provider tile is never held back
+             * for the live hillshade — there is no live hillshade then (the
+             * row's applyNow removes it), and the tiles paint raw
+             * (DLLidarHillshade.params reads the same tick). */
+            const asPublished = !!(shade && shade.lidarDefault);
             const live =
-                viaFallback || !H || !L || typeof L.covers !== 'function' ? null : (coords, signal) => L.covers(coords.z, coords.x, coords.y, signal);
+                asPublished || viaFallback || !H || !L || typeof L.covers !== 'function'
+                    ? null
+                    : (coords, signal) => L.covers(coords.z, coords.x, coords.y, signal);
             let removed = false;
             for (const key of [...lidarLayers.keys()])
                 if (!wanted.includes(key)) {
@@ -852,7 +865,7 @@
             }
             /* Where the layers' data is: the dashed coverage outline,
              * derived from the tiles (js/lidar-hillshade.js outline()). */
-            lidarOutline(wanted.map((key) => H && H.layer(key)));
+            lidarOutline(wanted.map((key) => H && H.layer(key)), !asPublished);
             return true;
         }
         /* The dashed outline of the drawn layers' coverage, so the user can
@@ -862,18 +875,55 @@
          * back to its published extent rectangle. Each call supersedes the
          * last (a light turn re-enters lidar()): only the newest answer is
          * drawn. */
+        /* The veil over the ground outside the traced coverage: the live
+         * shade (archive or composite) fills the whole published rectangle,
+         * so behind the provider's fine tiles a coarser hillshade showed
+         * wherever the layer itself has no data, and the rectangle passed
+         * for the layer's extent. The veil — the world with the traced
+         * rings cut out as holes — dims everything outside the coverage the
+         * outline walks, and nothing inside it: the layer's own pixels and
+         * shading are untouched. Ring orientation follows the vector-tile
+         * convention (outer one way, holes the other; the signed area
+         * decides), as the outline's fallback rectangle already does. */
+        function orientRing(ring, negative) {
+            let area = 0;
+            for (let i = 0; i < ring.length; i++) {
+                const p = ring[i],
+                    q = ring[(i + 1) % ring.length];
+                area += p[0] * q[1] - q[0] * p[1];
+            }
+            return (area < 0) === negative ? ring : ring.slice().reverse();
+        }
+        function veilRings(rings) {
+            const world = [
+                [-180, -85.0511],
+                [180, -85.0511],
+                [180, 85.0511],
+                [-180, 85.0511],
+                [-180, -85.0511]
+            ];
+            return [orientRing(world, true), ...rings.filter((r) => r && r.length > 2).map((r) => orientRing(r, false))];
+        }
+        function removeLidarVeil() {
+            if (map.getLayer(LIDAR_VEIL_ID)) map.removeLayer(LIDAR_VEIL_ID);
+            if (map.getSource(LIDAR_VEIL_SRC)) map.removeSource(LIDAR_VEIL_SRC);
+        }
         let lidarOutlineStamp = 0;
         function removeLidarOutline() {
             lidarOutlineStamp++;
             if (map.getLayer(LIDAR_OUTLINE_ID)) map.removeLayer(LIDAR_OUTLINE_ID);
             if (map.getSource(LIDAR_OUTLINE_SRC)) map.removeSource(LIDAR_OUTLINE_SRC);
         }
-        function lidarOutline(defs) {
+        function lidarOutline(defs, wantVeil) {
             const list = (defs || []).filter(Boolean);
             if (!list.length) {
                 removeLidarOutline();
+                removeLidarVeil();
                 return;
             }
+            /* Drawn exactly as published (the tick): no veil over the
+             * surroundings either — what the publisher's map shows. */
+            if (wantVeil === false) removeLidarVeil();
             const H = root.DLLidarHillshade;
             const stamp = ++lidarOutlineStamp;
             const rect = (b) =>
@@ -903,6 +953,7 @@
                     });
                     if (!rings.length) {
                         removeLidarOutline();
+                        removeLidarVeil();
                         return;
                     }
                     const data = {
@@ -911,6 +962,33 @@
                             { type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: rings } }
                         ]
                     };
+                    if (wantVeil !== false) {
+                        const veilData = {
+                            type: 'FeatureCollection',
+                            features: [
+                                {
+                                    type: 'Feature',
+                                    properties: {},
+                                    geometry: { type: 'Polygon', coordinates: veilRings(rings) }
+                                }
+                            ]
+                        };
+                        const veilSource = map.getSource(LIDAR_VEIL_SRC);
+                        if (veilSource && typeof veilSource.setData === 'function') veilSource.setData(veilData);
+                        else {
+                            removeLidarVeil();
+                            map.addSource(LIDAR_VEIL_SRC, { type: 'geojson', data: veilData });
+                            map.addLayer(
+                                {
+                                    id: LIDAR_VEIL_ID,
+                                    type: 'fill',
+                                    source: LIDAR_VEIL_SRC,
+                                    paint: { 'fill-color': '#050507', 'fill-opacity': 0.4 }
+                                },
+                                map.getLayer(LIDAR_OUTLINE_ID) ? LIDAR_OUTLINE_ID : beforeIdOf('matcap')
+                            );
+                        }
+                    }
                     const source = map.getSource(LIDAR_OUTLINE_SRC);
                     if (source && typeof source.setData === 'function') source.setData(data);
                     else {
@@ -1309,15 +1387,24 @@
                     } else if (mode === 'lidar') {
                         /* The row's hillshade, lit from the LiDAR elevation:
                          * the paint is the row's own (direction, altitude,
-                         * exaggeration, colours, method). */
+                         * exaggeration, colours, method). With the „Default
+                         * settings” tick the layer is instead drawn exactly
+                         * as published on ArcGIS: no live hillshade at all,
+                         * the provider's own tiles raw (their params read
+                         * the tick in js/lidar-hillshade.js). */
+                        const asPublished = !!(settings.shade && settings.shade.lidarDefault);
                         const paint = hillshadePaint(settings.shade, layer.options.opacity);
                         if (stack.external) {
                             /* 3D: the viewer's own hillshade layer reads the
                              * DEM the terrain is draped on, and takes the
                              * row's settings (its own paint rules, its own
-                             * opacity). */
+                             * opacity). As published: no live shade on the
+                             * terrain either. */
                             stack.lidar(settings.shade, keys, layer.options.opacity);
-                            root.DetectLabMap3D?.applyHillshade?.(settings.shade);
+                            root.DetectLabMap3D?.applyHillshade?.(asPublished ? null : settings.shade);
+                        } else if (asPublished) {
+                            stack.lidarShade(null);
+                            stack.lidar(settings.shade, keys, layer.options.opacity);
                         } else {
                             const H = root.DLLidarHillshade;
                             const defs = H ? keys.map((key) => H.layer(key)).filter(Boolean) : [];

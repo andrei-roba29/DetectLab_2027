@@ -63,13 +63,13 @@
      * window.terrainRasterSources() says (tiles, zoom, attribution). */
     var BUILTIN_TERRAIN = {
         mapterhorn: {
-            name: 'Mapterhorn - Terrarium',
+            name: 'World hillshade - Terrarium',
             infoUrl: 'https://mapterhorn.com/',
-            attribution: '© Mapterhorn',
-            attributionNote: 'Mapterhorn is made of open national DEMs: its attribution page lists the line of each, name the ones under your view.',
+            attribution: '© World hillshade',
+            attributionNote: 'World hillshade is made of open national DEMs: its attribution page lists the line of each, name the ones under your view.',
             licenseName: "Each source's own open licence",
             licenseUrl: 'https://mapterhorn.com/attribution/',
-            description: 'Mapterhorn terrain tiles with Terrarium encoding: a worldwide pyramid on 512 px tiles (Copernicus GLO-30 with national LiDAR swaps). Sparse at the low zooms: a tile it does not have answers 404 and the parent stands in.'
+            description: 'World hillshade terrain tiles with Terrarium encoding: a worldwide pyramid on 512 px tiles (Copernicus GLO-30 with national LiDAR swaps). Sparse at the low zooms: a tile it does not have answers 404 and the parent stands in.'
         },
         esri: {
             name: 'Esri World Elevation - LERC',
@@ -286,7 +286,7 @@
         });
     }
 
-    /* ── how a source compares with Mapterhorn (terrain-viewer's verdicts) ── */
+    /* ── how a source compares with World hillshade (terrain-viewer's verdicts) ── */
     var GLO30 = (LIB.mapterhornBest && LIB.mapterhornBest.GLOBAL) || 30;
     var ISO_RE = /^([A-Z]{3}) - /;
     function compareWithMapterhorn(source, metric) {
@@ -611,9 +611,9 @@
         var basemapLib = (LIB.basemap || []).filter(function (s) { return s.bounds; });
 
         add({
-            section: 'Terrain', key: 'mapterhorn', label: 'Mapterhorn', color: OVERLAY_COLORS.mapterhorn,
-            note: "Mapterhorn's own coverage tiles: which national source covers each area, where it falls back to Copernicus GLO-30.",
-            leaves: [{ id: 'mapterhorn', label: 'Mapterhorn coverage', color: OVERLAY_COLORS.mapterhorn, url: 'https://mapterhorn.com/', view: true }]
+            section: 'Terrain', key: 'mapterhorn', label: 'World hillshade', color: OVERLAY_COLORS.mapterhorn,
+            note: "World hillshade's own coverage tiles: which national source covers each area, where it falls back to Copernicus GLO-30.",
+            leaves: [{ id: 'mapterhorn', label: 'World hillshade coverage', color: OVERLAY_COLORS.mapterhorn, url: 'https://mapterhorn.com/', view: true }]
         });
         var lidar = defs.filter(function (d) { return d.group === 'lidar' && defBbox(d); });
         add({
@@ -752,7 +752,7 @@
         return { key: 'other', label: 'Other sources', color: '#888', root: 'other', section: 'Static' };
     }
     function coverageSourcePrefix(leafId, label) {
-        var p = leafId === 'mapterhorn' ? 'Mapterhorn' : leafId.indexOf('lib:') === 0 ? 'Terrain library'
+        var p = leafId === 'mapterhorn' ? 'World hillshade' : leafId.indexOf('lib:') === 0 ? 'Terrain library'
             : leafId.indexOf('blib:') === 0 ? 'Basemap library' : leafId.indexOf('terrain:') === 0 ? 'Your terrain'
             : leafId.indexOf('raster:') === 0 ? 'Your sources' : leafId.indexOf('qms:') === 0 || leafId === 'qmsAll' ? 'QMS'
             : leafId.indexOf('allmaps:') === 0 ? 'Allmaps' : '';
@@ -979,7 +979,7 @@
     function mapterhornAttribution(env) {
         if (!attributionTable) {
             attributionTable = env.fetch(MAPTERHORN_ATTRIBUTION).then(function (res) {
-                if (!res.ok) throw new Error('Mapterhorn attribution ' + res.status);
+                if (!res.ok) throw new Error('World hillshade attribution ' + res.status);
                 return res.json();
             }).then(function (rows) {
                 var by = {};
@@ -1005,7 +1005,7 @@
         });
     }
     /**
-     * Mapterhorn's coverage for a view: one feature per national source
+     * World hillshade's coverage for a view: one feature per national source
      * area, `source` naming it; `glo30` is the Copernicus fallback.
      */
     function loadMapterhornCoverage(view, options) {
@@ -1050,7 +1050,7 @@
                         properties: {
                             overlay: 'mapterhorn', label: (meta && meta.name) || code, color: OVERLAY_COLORS.mapterhorn,
                             detail: [meta && meta.producer, meta && meta.license, meta && meta.resolution != null ? meta.resolution + ' m' : null,
-                                code === 'glo30' ? 'Copernicus GLO-30 fallback' : null].filter(Boolean).join(' · ') || 'Mapterhorn coverage',
+                                code === 'glo30' ? 'Copernicus GLO-30 fallback' : null].filter(Boolean).join(' · ') || 'World hillshade coverage',
                             url: (meta && meta.website) || 'https://mapterhorn.com/attribution/', hollow: code === 'glo30', opacity: 0.12,
                             resolutionM: meta && meta.resolution != null ? Number(meta.resolution) : null, source: code,
                             useAs: 'terrain', useId: 'mapterhorn'
@@ -1220,7 +1220,7 @@
     function allmapsTileUrl(annotationUrl) { return 'https://allmaps.xyz/{z}/{x}/{y}.png?url=' + encodeURIComponent(annotationUrl); }
 
     /* ═══════════════════════════════════════════════════════════════════
-     *  DATA PROVENANCE AT A POINT — AWS header, Mapterhorn coverage tile
+     *  DATA PROVENANCE AT A POINT — AWS header, World hillshade coverage tile
      * ═══════════════════════════════════════════════════════════════════ */
     var AWS_SOURCE_PREFIXES = {
         srtm: { name: 'SRTM', resolutionM: 30 }, eudem: { name: 'EU-DEM (Europe)', resolutionM: 30 },

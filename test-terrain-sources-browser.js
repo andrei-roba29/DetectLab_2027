@@ -15,7 +15,7 @@ const root = __dirname;
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 for (const asset of ['js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=20261222-lidar-source',
     'js/terrain-kernels.js?v=5', 'js/vendor/tz-lookup.js?v=1', 'js/terrain-ramps-library.js?v=1', 'js/terrain-ramps.js?v=1',
-    'js/lidar-hillshade.js?v=2', 'js/terrain-options.js?v=15', 'js/terrain-tiles.js?v=12', 'js/terrain-gl.js?v=8', 'js/visualization-modes.js?v=20261223-lidar-light-fix', 'js/terrain-sheet.js?v=9', 'css/terrain-sheet.css?v=10']) {
+    'js/lidar-hillshade.js?v=3', 'js/terrain-options.js?v=16', 'js/terrain-tiles.js?v=12', 'js/terrain-gl.js?v=10', 'js/visualization-modes.js?v=20261223-shade-info', 'js/terrain-sheet.js?v=9', 'css/terrain-sheet.css?v=10']) {
     assert(read('index.html').includes(asset) && read('sw.js').includes(asset), 'missing asset ' + asset);
 }
 assert(Number((read('sw.js').match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1]) >= 471, 'the service worker cache name');
@@ -378,7 +378,7 @@ const server = http.createServer((request, response) => {
             leaves: document.querySelectorAll('.ts-cov-leaf').length
         }));
         check(tree.headings.join('|') === 'Terrain|Basemaps · Static|Basemaps · Historical', 'the catalogs are three sections: ' + tree.headings.join(' · '));
-        check(['Mapterhorn', 'National elevation datasets', 'Terrain library', 'Your terrain sources', 'Your basemaps and overlays', 'Basemap library', 'DetectLab layers', 'Historical maps and imagery', 'NextGIS QMS', 'Old maps (Allmaps)'].every((g) => tree.groups.includes(g)), 'every catalog group is there');
+        check(['World hillshade', 'National elevation datasets', 'Terrain library', 'Your terrain sources', 'Your basemaps and overlays', 'Basemap library', 'DetectLab layers', 'Historical maps and imagery', 'NextGIS QMS', 'Old maps (Allmaps)'].every((g) => tree.groups.includes(g)), 'every catalog group is there');
         const leavesWanted = await ev(() => {
             const lib = window.DETECTLAB_SOURCE_LIBRARY, saved = JSON.parse(localStorage.getItem('dl.sources.v1'));
             return lib.terrain.filter((s) => s.bounds).length + lib.basemap.filter((s) => s.bounds).length
@@ -414,7 +414,7 @@ const server = http.createServer((request, response) => {
         await ev(() => { const f = document.querySelector('input[aria-label="Search the checked catalogs…"]'); f.value = ''; f.dispatchEvent(new Event('input', { bubbles: true })); });
 
         await ev(() => document.querySelector('.ts-cov-leaf input[data-leaf="mapterhorn"]').click());
-        check(await until(() => __t.coverage() && __t.coverage().getLayers().length >= 4), 'Mapterhorn coverage is decoded from its vector tiles');
+        check(await until(() => __t.coverage() && __t.coverage().getLayers().length >= 4), 'World hillshade coverage is decoded from its vector tiles');
         check(await ev(() => Array.from(__t.coverage().getLayers()).some((l) => l.feature.properties.label === 'AHN' && /Rijkswaterstaat/.test(l.feature.properties.detail))), 'each area names its national source');
         check(await ev(() => {
             const badge = document.querySelector('.ts-cov-leaf input[data-leaf="mapterhorn"]').closest('.ts-cov-leaf').querySelector('.ts-src-badge');

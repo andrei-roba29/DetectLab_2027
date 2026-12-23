@@ -1,6 +1,6 @@
 // ADAF-style detection in the LIDAR Scanner (js/lidar-scanner-adaf.js):
 // SLRM relief signal + geometric barrow/ringfort/enclosure detector, run
-// separately on the Mapterhorn terrarium DEM and the Esri World Elevation
+// separately on the World hillshade terrarium DEM and the Esri World Elevation
 // LERC DEM, with only cross-confirmed candidates kept.
 // Usage: node test-lidar-scanner-adaf.js
 'use strict';
@@ -13,7 +13,7 @@ const assert = require('assert');
 const read = (f) => fs.readFileSync(path.join(__dirname, f), 'utf8');
 const A = require('./js/lidar-scanner-adaf.js');
 
-console.log('[Test] LIDAR Scanner ADAF detection (Mapterhorn + Esri LERC)...');
+console.log('[Test] LIDAR Scanner ADAF detection (World hillshade + Esri LERC)...');
 
 /* ── 1. the detector on synthetic relief ─────────────────────────────── */
 {
@@ -117,15 +117,15 @@ async function fakeScanTest() {
     }
     const env = {
         sources: {
-            mapterhorn: { attribution: '© Mapterhorn' },
+            mapterhorn: { attribution: '© World hillshade' },
             esri: { attribution: 'Esri World Elevation' }
         },
-        elevation: (def, coords) => def.attribution.indexOf('Mapterhorn') !== -1
+        elevation: (def, coords) => def.attribution.indexOf('World hillshade') !== -1
             ? elevationFor([[120, 80], [-220, -160]])(def, coords)   /* two mounds */
             : elevationFor([[120, 80]])(def, coords)                  /* only the shared one */
     };
     const result = await A.detectForPoint(C.lat, C.lng, 500, env);
-    assert.equal(result.bySource.mapterhorn.candidates.length, 2, 'Mapterhorn sees both mounds');
+    assert.equal(result.bySource.mapterhorn.candidates.length, 2, 'World hillshade sees both mounds');
     assert.equal(result.bySource.esri.candidates.length, 1, 'Esri sees only the shared mound');
     assert.equal(result.confirmed.length, 1, 'cross-check keeps only the candidate both DEMs confirm');
     const conf = result.confirmed[0];
@@ -139,7 +139,7 @@ async function fakeScanTest() {
     await assert.rejects(
         A.detectForPoint(C.lat, C.lng, 500, { sources: { mapterhorn: {} }, elevation: env.elevation }),
         /Esri/, 'a missing Esri source refuses the cross-checked scan instead of silently degrading');
-    console.log('  ✓ two-source scan: Mapterhorn 2 candidates, Esri 1, confirmed 1 at the right place');
+    console.log('  ✓ two-source scan: World hillshade 2 candidates, Esri 1, confirmed 1 at the right place');
 }
 
 /* ── 5. scanner integration in a vm DOM ───────────────────────────────── */
