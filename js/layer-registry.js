@@ -5218,6 +5218,25 @@
         if (def.minNativeZoom != null) opts.minNativeZoom = def.minNativeZoom;
         if (def.maxNativeZoom != null) opts.maxNativeZoom = def.maxNativeZoom;
         Object.keys(extra || {}).forEach(function (key) { opts[key] = extra[key]; });
+        /* Historical maps extend over the zoom levels they do not have: a
+         * pyramid that begins at z8 (or z10) is shown, scaled down, at
+         * every coarser zoom instead of vanishing below its first level,
+         * and over-zoomed past its deepest level as before. Leaflet does
+         * both when the layer's own range spans the whole map range and
+         * the NATIVE range is declared separately — so the caller's
+         * minZoom (the first level the pyramid has, as every historical
+         * call site passes it) becomes the native floor and the layer
+         * itself shows from zoom 0. The 3D mirror and the GL raster source
+         * read the same native range (minNativeZoom / source minzoom). */
+        var historical = (def.group && def.group.indexOf('hist') === 0) ||
+            (def.id && (def.id.indexOf('hist.') === 0 || def.id.indexOf('premium.') === 0));
+        if (historical) {
+            if (opts.minNativeZoom == null) {
+                var nativeMin = (extra && extra.minZoom != null) ? extra.minZoom : def.minZoom;
+                if (nativeMin != null) opts.minNativeZoom = nativeMin;
+            }
+            opts.minZoom = 0;
+        }
         return opts;
     }
 

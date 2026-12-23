@@ -100,7 +100,7 @@ const ASSETS = [
     'css/styles.css?v=20261223-shade-info-coverage',
     'css/terrain-sheet.css?v=10',
     'js/visualization-modes.js?v=20261223-shade-info',
-    'js/map-app.js?v=20261223-hist-world-maps',
+    'js/map-app.js?v=20261223-hist-zoom-clamp',
     'js/vertical-opacity-control.js?v=20261223-hist-world-maps'
 ];
 ASSETS.forEach((asset) => ok(html.includes(asset) && sw.includes("'" + asset + "'"),

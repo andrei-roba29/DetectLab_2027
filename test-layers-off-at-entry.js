@@ -247,7 +247,7 @@ function workerRace() {
         // and terrain-sources-ui.js by v485 (the layers in the elevation
         // select); the files are the same.
         const RETAGGED = {
-            'js/map-app.js': '?v=20261223-hist-world-maps',
+            'js/map-app.js': '?v=20261223-hist-zoom-clamp',
             'js/visualization-modes.js': '?v=20261223-shade-info',
             'js/terrain-sources-ui.js': '?v=20261222-lidar-source'
         };

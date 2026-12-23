@@ -110,11 +110,13 @@ console.log('[Test] Austro-Ungaria sec XIX — PMTiles historical map...');
     assert.ok(at('js/layer-registry.js') < at('js/vendor/pmtiles.js') && at('js/vendor/pmtiles.js') < at('js/historical-pmtiles.js') &&
         at('js/historical-pmtiles.js') < at('js/layer-panel-rows.js'),
         'the module loads after the registry and the pmtiles library, before the row chrome');
-    assert.ok(flat.includes('js/historical-pmtiles.js?v=' + TAG), 'index.html loads the module, versioned');
+    assert.ok(flat.includes('js/historical-pmtiles.js?v=20261223-hist-zoom-clamp'), 'index.html loads the module, versioned');
     ['js/historical-pmtiles.js', 'js/layer-registry.js', 'js/map-app.js', 'js/layer-panel-rows.js',
         'js/vertical-opacity-control.js', 'js/subscriptions.js'].forEach(file => {
-        assert.ok(flat.includes(file + '?v=' + TAG), 'index.html re-tags ' + file);
-        assert.ok(sw.includes("'" + file + '?v=' + TAG + "'"), 'sw.js precaches the re-tagged ' + file);
+        const tag = file === 'js/historical-pmtiles.js' || file === 'js/layer-registry.js' || file === 'js/map-app.js'
+            ? '20261223-hist-zoom-clamp' : TAG;
+        assert.ok(flat.includes(file + '?v=' + tag), 'index.html re-tags ' + file);
+        assert.ok(sw.includes("'" + file + '?v=' + tag + "'"), 'sw.js precaches the re-tagged ' + file);
     });
     /* The premium gate, second line: a programmatic call (the map-side opacity
      * mirror switches a layer on by dispatching `change` on its checkbox)
@@ -263,7 +265,7 @@ const translations = parseTranslations(translationsSource);
     console.log('  ✓ the curated coverage (14 countries), mirrored by the country filter');
 }
 
-/* ── the coverage rectangle follows the archive header ──────────────────── */
+/* ── the coverage rectangle stays hidden: the archive range is extended ── */
 {
     const start = mapApp.indexOf('window.updatePremiumMapCoverageVisibility = function() {');
     const end = mapApp.indexOf('// Listen for zoom changes', start);
@@ -289,7 +291,7 @@ const translations = parseTranslations(translationsSource);
 
     shown.add(layer);
     refresh();
-    assert.equal(visible(), true, 'below the archive\'s first level the rectangle says where the map is');
+    assert.equal(visible(), false, 'below the archive\'s first level the tiles show, scaled down — no rectangle');
     zoom = 8; refresh();
     assert.equal(visible(), false, 'at the archive\'s own first level the tiles are there');
     zoom = 15; refresh();
@@ -300,7 +302,7 @@ const translations = parseTranslations(translationsSource);
     assert.equal(visible(), false, 'an archive with tiles from z0 never needs the rectangle');
     shown.delete(layer); header = { minzoom: 8, maxzoom: 14 }; zoom = 5; refresh();
     assert.equal(visible(), false, 'the rectangle is only for a layer that is on the map');
-    console.log('  ✓ the coverage rectangle is driven by the archive header, not by a guessed zoom');
+    console.log('  ✓ no coverage rectangle at any zoom: the archive range is extended, not marked');
 }
 
 /* ── 5. the module against a stub archive ───────────────────────────────── */
@@ -465,6 +467,7 @@ function makeSandbox(options) {
         assert.equal(layer.options.pane, api.paneName(ID));
         assert.equal(layer.options.tileSize, 256);
         assert.equal(layer.options.minZoom, 0);
+        assert.equal(layer.options.minNativeZoom, 0);
         assert.equal(layer.options.maxZoom, 20);
         assert.equal(layer.options.maxNativeZoom, 14);
         assert.equal(layer.options.opacity, 0.8);
@@ -566,7 +569,8 @@ function makeSandbox(options) {
         const layer = api.leafletLayer(ID, map);
         api.toggle(ID, true);
         await settle();
-        assert.equal(layer.options.minZoom, 8);
+        assert.equal(layer.options.minZoom, 0, 'the layer shows below the archive range too, scaled down');
+        assert.equal(layer.options.minNativeZoom, 8, 'the archive first level is the native floor');
         assert.equal(layer.options.maxNativeZoom, 12);
         assert.deepEqual([layer.options.bounds.getSouthWest().lat, layer.options.bounds.getNorthEast().lng], [42, 26]);
         assert.equal(layer.redraws, 1, 'the layer is redrawn once, with the archive\'s own window');

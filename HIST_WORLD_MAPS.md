@@ -90,6 +90,14 @@ reads (`minzoom`/`maxzoom`/bounds), tile loading, abort-on-unload and the status
 line error reporting are shared with the Austro-Hungary sheet — a broken archive
 reaches its row's status line verbatim and is not retried per tile.
 
+Every historical map extends over the zoom levels its pyramid does not have
+(v497): the Leaflet layer's own range is the whole map range and the archive's
+header window is declared as the native range (`minNativeZoom`/`maxNativeZoom`),
+so below the first level its tiles show scaled down and above the deepest they
+show scaled up — in the 2D view, in the GL sources (`minzoom`/`maxzoom`) and in
+the 3D mirror alike. The red coverage rectangle that used to mark the
+out-of-range zooms no longer shows.
+
 ## 5. Extending the catalogue
 
 Append rows to the `HIST_WORLD_MAPS` literal in `js/layer-registry.js`

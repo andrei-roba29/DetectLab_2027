@@ -11,8 +11,9 @@
 //      (Universitatea „Ștefan cel Mare” din Suceava · sursă bukowina1856.eu).
 //   3. Premium gating: rows are registered with the premium group, and the
 //      toggle functions are wrapped by subscriptions.js PREMIUM_TOGGLE_FNS.
-//   4. Red coverage rectangle shows whenever the zoom is OUTSIDE the
-//      service's available LOD interval (runtime simulation of
+//   4. The maps extend over the zoom levels they do not have natively
+//      (tile2dOptions clamps to the LOD range), so the red coverage
+//      rectangle no longer shows at any zoom (runtime simulation of
 //      updatePremiumMapCoverageVisibility).
 //
 // Run: node test-premium-historical-arcgis-maps.js  (from repo root)
@@ -69,6 +70,17 @@ assert.match(galiciaBlock, /bounds:\s*GALICIA1855_BOUNDS/, 'Galicia tile request
 // Both default their native ceiling to 14 (service maxLOD 14).
 assert.match(mapApp, /TRANSYLVANIA1859_TILE_MAX_NATIVE_Z !== undefined[^;]*:\s*14/, 'Transylvania maxNativeZoom defaults to 14');
 assert.match(mapApp, /GALICIA1855_TILE_MAX_NATIVE_Z !== undefined[^;]*:\s*14/, 'Galicia maxNativeZoom defaults to 14');
+
+// Zoom extension: DL.tile2dOptions clamps a historical layer to its native
+// LOD range, so it shows (scaled) below its first LOD and over-zooms past
+// its deepest one; a non-historical XYZ definition keeps the caller's floor.
+const transOpts = registry.tile2dOptions('premium.transylvania-1859', { minZoom: 7, maxZoom: 20, maxNativeZoom: 14 });
+assert.strictEqual(transOpts.minZoom, 0, 'the layer shows below its first LOD');
+assert.strictEqual(transOpts.minNativeZoom, 7, 'the first LOD (minLOD 7) is its native floor');
+assert.strictEqual(transOpts.maxNativeZoom, 14, 'its native ceiling is kept');
+const baseOpts = registry.tile2dOptions('base.imagery', { minZoom: 3 });
+assert.strictEqual(baseOpts.minZoom, 3, 'a non-historical layer keeps the caller floor');
+assert.strictEqual(baseOpts.minNativeZoom, undefined, 'and gains no native floor');
 
 // ── 2. Coverage bounds + exact names ────────────────────────────────
 assert.match(mapApp, /transylvania1859:\s*\{[^}]*bounds:\s*\[\[45\.2059,\s*22\.2319\],\s*\[47\.7300,\s*26\.7037\]\]/,
@@ -212,15 +224,13 @@ function runCoverageSim(zoom) {
     return shown;
 }
 
-// Transylvania: rectangle below z7 and above z14, hidden for z7..z14.
+// The maps extend over every zoom now (tile2dOptions clamps the Leaflet
+// layer to the native LOD range), so the rectangle never shows: the tiles
+// themselves are visible, scaled, below z7/z6 and above z14.
 for (let z = 3; z <= 20; z++) {
     const shown = runCoverageSim(z);
-    const expectT = z < 7 || z > 14;
-    const expectG = z < 6 || z > 14;
-    assert.strictEqual(shown.has('transylvania1859'), expectT,
-        'Transylvania red rectangle at z' + z + ' (expected ' + expectT + ')');
-    assert.strictEqual(shown.has('galicia1855'), expectG,
-        'Galicia red rectangle at z' + z + ' (expected ' + expectG + ')');
+    assert.strictEqual(shown.has('transylvania1859'), false, 'Transylvania red rectangle gone at z' + z);
+    assert.strictEqual(shown.has('galicia1855'), false, 'Galicia red rectangle gone at z' + z);
 }
 
 // ── 6. Service worker already caches tiles.arcgis.com (offline-safe) ─
@@ -231,5 +241,5 @@ console.log('  ✓ exact names + copyright info popups inside PREMIUM → Hărț
 console.log('  ✓ digitization credit (Universitatea „Ștefan cel Mare” din Suceava · bukowina1856.eu)');
 console.log('    in the ⓘ popup, the Leaflet attribution and the offline-maps descriptions');
 console.log('  ✓ premium gating (group category, master switch, wrapped toggles)');
-console.log('  ✓ red coverage rectangle whenever zoom is outside the available LOD range');
+console.log('  ✓ no red coverage rectangle at any zoom: the LOD range is extended over every zoom');
 console.log('OK — ArcGIS premium historical maps wired correctly.');

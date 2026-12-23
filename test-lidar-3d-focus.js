@@ -51,7 +51,7 @@ const focusSource = read('js/lidar-3d-focus.js');
 
 /* Every build that changes the LiDAR 3D focus path bumps its own tag. */
 const TAG = '20261118-all-lidar-sublayers';
-const TAG_MIRROR = '20261216-bitmap-tiles';
+const TAG_MIRROR = '20261223-hist-zoom-clamp';
 const TAG_VIEWER = '20261223-lidar-light-fix';
 const TAG_CSS = '20261220-lidar-globe';
 
