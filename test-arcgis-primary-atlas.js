@@ -40,7 +40,7 @@ assert.doesNotMatch(styles, /atlas-primary|atlas-view|legacy-map-tab|atlas-mode-
 assert.doesNotMatch(index, /leaflet-maplibre-gl|globe-base-layer/,
     'the retired MapLibre globe basemap is not loaded by the shell');
 assert(index.includes('js/map3d-terrain.js?v=20261223-lidar-relight') &&
-       index.includes('js/layer-registry.js?v=20261222-austro-hungary-19') &&
+       index.includes('js/layer-registry.js?v=20261223-hist-world-maps') &&
        index.includes('js/map3d-mirror.js?v=20261216-bitmap-tiles'),
     'the 3D terrain viewer, its shared layer registry and the 2D→3D mirror are loaded');
 
@@ -74,7 +74,7 @@ const order = [
     'js/globe-arcgis-gate.js?v=20261013-handoff-zoom',
     'js/globe-country-picker.js?v=20261219-default-basemaps',
     'js/country-dock.js?v=20261218-terrain-viewer-only',
-    'js/map-app.js?v=20261222-austro-hungary-19',
+    'js/map-app.js?v=20261223-hist-world-maps',
     'js/offline-maps.js?v=20261221-layers-off'
 ];
 order.forEach((asset) => assert(index.includes(asset), 'index.html loads ' + asset));

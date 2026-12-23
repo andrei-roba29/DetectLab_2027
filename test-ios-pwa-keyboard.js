@@ -149,7 +149,7 @@ for (const url of [
     // Re-tagged by the Hoards release (the premium toggle list gained the
     // hoards group) and again by v486 (Austro-Ungaria sec XIX); still the
     // iOS-flow build of the module.
-    'js/subscriptions.js?v=20261222-austro-hungary-19'
+    'js/subscriptions.js?v=20261223-hist-world-maps'
 ]) {
     assert(html.includes(url) && sw.includes(url), `${url} must be loaded and precached`);
 }

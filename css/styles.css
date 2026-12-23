@@ -8403,6 +8403,15 @@
     display: none !important;
 }
 
+/* Historical-world PMTiles catalogue (js/historical-world-maps.js): the
+   search field's own hiding, and region headings left with no visible
+   sheet under the country filter, the viewport pass or the search. Unlike
+   the two filters above it is not tied to a panel state class — the module
+   recomputes it after every pass. */
+#transpPanel .hist-world-search-hidden {
+    display: none !important;
+}
+
 /* ── Danish layers (js/danish-layers.config.js + js/danish-layers.js) ───────
    The rows are generated in the same style as the other countries' rows:
    the shared glass `.dl-sublayer-row` box, the `.apm-toggle-switch` pill

@@ -5786,5 +5786,263 @@
         } catch (e) { /* a broken config must not take the catalogue down */ }
     }());
 
+    /* ═══════════════════════════════════════════════════════════════════════
+     *  HISTORICAL-WORLD PMTILES CATALOGUE — 171 archives (HIST_WORLD_MAPS.md)
+     * -----------------------------------------------------------------------
+     *  One PMTiles v3 archive per row, in the public Supabase bucket `Harti`
+     *  (path template in HIST_WORLD_MAPS_BASE below). `b` is the map's REAL
+     *  extent [west, south, east, north]: the archive's own listed box where
+     *  that box is already sheet-sized, otherwise the extent of the region
+     *  the map is named for (a uezd town, a gubernia, an oblast). `c` is the
+     *  ISO-A2 list of the country picker's real polygons (the 50 m atlas in
+     *  data/countries-50m.json) that this extent intersects — recomputed
+     *  from the atlas by test-historical-world-maps.js, so the lists cannot
+     *  drift from the geometry. An empty `c` means the extent meets no
+     *  selectable country (United States, Central Asia): the row then shows
+     *  only while no country is locked.
+     *
+     *  NO attribution is carried, by request: `attribution` stays empty and
+     *  the archives' embedded metadata is never read or shown. The 2D layer
+     *  is js/historical-pmtiles.js; the rows are rendered, grouped by region
+     *  with a search field, by js/historical-world-maps.js. z starts above
+     *  premium.austro-hungary-19 (668) so the new panes never slide under it.
+     * ═══════════════════════════════════════════════════════════════════════ */
+    (function registerHistWorldMaps() {
+        var BASE = 'https://dacboefvooxgsngxkavx.supabase.co/storage/v1/object/public/Harti/etomesto/sqlitedb/';
+        var SPECIAL = { wwii: 'WWII', vsnh: 'VSNH', rkka: 'RKKA', blr: 'BLR', ssr: 'SSR' };
+        function titleOf(name) {
+            var tokens = String(name).split('-').filter(Boolean);
+            var out = [];
+            tokens.forEach(function (tok, i) {
+                var last = i === tokens.length - 1;
+                var merged = tok.match(/^(\d{4})[0-9a-f]{4,}$/i);
+                if (merged) { out.push(merged[1]); return; }       /* 1919184f92 → 1919 */
+                if (tokens.length === 1) {
+                    var glued = tok.match(/^(.*?)((?:1[7-9]|20)\d\d)$/);
+                    if (glued) { out.push(glued[1]); out.push(glued[2]); return; }  /* mosobl1792 */
+                }
+                if (last && tokens.length > 1 && /^\d{5,}$/.test(tok)) return;          /* upload serial */
+                if (last && tokens.length > 1 && tok.length >= 5 && /\d/.test(tok) && /[a-z]/i.test(tok) &&
+                    !/^\d+(km|m|versty)$/i.test(tok) && !/versty/i.test(tok)) return;  /* hash suffix */
+                out.push(tok);
+            });
+            return out.map(function (t) {
+                var low = t.toLowerCase();
+                if (SPECIAL[low]) return SPECIAL[low];
+                if (/^\d+$/.test(t) || /^\d+[a-z]+$/i.test(t)) return t;   /* 1916, 2km, 100m */
+                if (/^[a-z]+$/i.test(t) && t.length <= 2) return t.toUpperCase();
+                return t.charAt(0).toUpperCase() + t.slice(1);
+            }).join(' ');
+        }
+        var DATA = [
+        { s: "america_usa_1875", n: "united-states-1875", z: [5,9], b: [-125,24,-66,50], r: "america", c: [] },
+        { s: "asia_pochva-1971", n: "middle-asia-1971", z: [0,9], b: [52,35.5,75,45.5], r: "asia", c: [] },
+        { s: "asia_turkmenistan_pochva-1946", n: "turkmenistan-pochva-turkmenistan-1946", z: [1,10], b: [52,37,66.5,43], r: "asia", c: [] },
+        { s: "asia_uzbekistan_tashkent_golodnaya-step-1910", n: "golodnaya-step-1910", z: [2,11], b: [66.8,40.2,70.2,41.9], r: "asia", c: [] },
+        { s: "astrahan_astrakhanskaya-guberniya-1869", n: "astrakhanskaya-guberniya-1869", z: [2,11], b: [43,45,54.5,49.8], r: "astrahan", c: ['RU'] },
+        { s: "chita_srednyaya-sibir-1920", n: "srednyaya-sibir-1920-chita", z: [2,11], b: [101,50.5,126,62], r: "chita", c: ['RU'] },
+        { s: "ekaterinburg_zaozerskiy-kray-1926", n: "zaozerskiy-kray-1926", z: [2,11], b: [57.5,55.5,62.8,59.5], r: "ekaterinburg", c: ['RU'] },
+        { s: "europe_azerbaijan_pochva-1991", n: "azerbaijan-pochva-azerb-1991", z: [2,11], b: [45,38.3,50,42], r: "europe", c: ['RU','GE','AZ','AM'] },
+        { s: "europe_estonia_topo-2km-1938", n: "estonia-topo-2km-1938", z: [8,12], b: [19.6875,56.559482,32.34375,60.239811], r: "europe", c: ['RU','LV','FI','EE'] },
+        { s: "europe_germany_karte-des-deutschen-reiches", n: "karte-des-deutschen-reiches-kenigsberg", z: [13,17], b: [19.335938,54.188155,22.895508,56.022948], r: "europe", c: ['RU','PL','LT'] },
+        { s: "europe_moldova_pochva-1971", n: "moldova-pochva-moldova-1971", z: [2,11], b: [26.3,45.7,30.2,48.5], r: "europe", c: ['UA','RO','MD'] },
+        { s: "europe_moldova_topo-wwii-1km", n: "moldova-wwii-1km", z: [9,13], b: [26.015625,44.590467,30.9375,48.922499], r: "europe", c: ['UA','RO','MD'] },
+        { s: "europe_moldova_trehverstovka", n: "moldova-trehverstovka", z: [9,13], b: [26.015625,44.590467,30.9375,48.922499], r: "europe", c: ['UA','RO','MD'] },
+        { s: "europe_poland_1937", n: "poland-1937-3k-blr", z: [6,12], b: [11.25,47.5,33.75,58.813742], r: "europe", c: ['UA','SE','SK','RU','RO','PL','MD','LT','LV','HU','DE','EE','DK','CZ','BY','AT'] },
+        { s: "geologicheskaya-karta-moskvy", n: "geologicheskaya-karta-mo", z: [7,11], b: [33.75,54.162434,42.1875,57.326521], r: "moscow", c: ['RU'] },
+        { s: "irkutsk_bayanday-2versty-1916", n: "bayanday-2versty-1916", z: [4,13], b: [101.3,52.5,104,53.9], r: "irkutsk", c: ['RU'] },
+        { s: "irkutsk_srednyaya-sibir-1920", n: "srednyaya-sibir-1920-irkutsk", z: [2,11], b: [91,51,113,62], r: "irkutsk", c: ['RU'] },
+        { s: "ivanovo_seredskiy-uezd-1925", n: "seredskiy-uezd-1925", z: [3,12], b: [40.5,56.8,42,57.8], r: "ivanovo", c: ['RU'] },
+        { s: "kaluga_meschovskiy-uezd-1890", n: "meschovskiy-uezd-1890-ff9a7", z: [5,14], b: [34.7,53.8,36,54.9], r: "kaluga", c: ['RU'] },
+        { s: "kareliya_petrozavodskiy-uezd-1925", n: "kologrivskiy-rayon-1934", z: [2,11], b: [32.8,60.9,36.2,62.9], r: "kareliya", c: ['RU'] },
+        { s: "kazakhstan_kazakhskaya-ssr-1944", n: "kazakhskaya-ssr-1944", z: [0,9], b: [46.5,40.5,87.5,55.2], r: "asia", c: ['RU','GE','AZ'] },
+        { s: "kazan_chistopol_chistopolskiy-uezd-1910", n: "chistopolskiy-uezd-1910", z: [4,13], b: [49.3,54.9,51.7,56], r: "kazan", c: ['RU'] },
+        { s: "kazan_ug-kazani-1925", n: "ug-kazani-1925", z: [6,15], b: [45,52.48278,50.625,55.776573], r: "kazan", c: ['RU'] },
+        { s: "kostroma_kologrivskiy-rayon-1934", n: "kologrivskiy-rayon-1934", z: [3,12], b: [43.2,58.2,45.1,59.5], r: "kostroma", c: ['RU'] },
+        { s: "krasnoyarsk_krasnoyarskiy-kray-1946", n: "krasnoyarskiy-kray-1946", z: [0,9], b: [80,51,113,77], r: "krasnoyarsk", c: ['RU'] },
+        { s: "krasnoyarsk_sredniy-enisey-1914", n: "sredniy-enisey-1914", z: [0,9], b: [87.5,53.5,97,58.5], r: "krasnoyarsk", c: ['RU'] },
+        { s: "krasnoyarsk_srednyaya-sibir-1920", n: "srednyaya-sibir-1920-2", z: [2,11], b: [88,51.5,116,62], r: "krasnoyarsk", c: ['RU'] },
+        { s: "krym_kerch-okrest-1853", n: "kerch-okrest-1853", z: [6,15], b: [35.8,44.95,37,45.95], r: "crimea", c: ['RU'] },
+        { s: "krym_rayon-kerchi", n: "rayon-kerchi", z: [6,15], b: [35.8,44.95,37,45.95], r: "crimea", c: ['RU'] },
+        { s: "moscow_1852-depo-kart", n: "moskva-1853-fitingoff", z: [11,15], b: [37.265625,55.478853,38.144531,56.072035], r: "moscow", c: ['RU'] },
+        { s: "moscow_1853_serpukhovskoy-uezd", n: "serpukhovskoy-uezd-1853", z: [9,15], b: [36.5625,54.572062,38.671875,55.37911], r: "moscow", c: ['RU'] },
+        { s: "moscow_1873_guberniya", n: "mosgub-1873-ed5swd", z: [8,12], b: [33.75,54.162434,40.78125,57.326521], r: "moscow", c: ['RU'] },
+        { s: "moscow_1931-vsnh", n: "mosobl-1931", z: [10,14], b: [36.210938,55.178868,38.671875,56.36525], r: "moscow", c: ['RU'] },
+        { s: "moscow_1951", n: "moskow-1951", z: [12,16], b: [37.265625,55.528631,37.96875,55.924586], r: "moscow", c: ['RU'] },
+        { s: "moscow_1989-oblast", n: "moscow-1989-oblast", z: [2,11], b: [35.2,54.1,41,57.1], r: "moscow", c: ['RU'] },
+        { s: "moscow_atlas-1933_geologicheskaya", n: "mosatlas33-geologicheskaya", z: [0,9], b: [35.8,54.6,40,56.9], r: "moscow", c: ['RU'] },
+        { s: "moscow_atlas-1933_okrestnosti", n: "mosatlas33-okrestnosti", z: [4,13], b: [35.7,54.7,39.9,56.7], r: "moscow", c: ['RU'] },
+        { s: "moscow_atlas-1933_pochvennaya", n: "mosatlas33-pochvennaya", z: [0,9], b: [35.8,54.6,40,56.9], r: "moscow", c: ['RU'] },
+        { s: "moscow_atlas-1933_promrayon", n: "mosatlas33-promrayon", z: [2,11], b: [36.3,55.1,38.8,56.4], r: "moscow", c: ['RU'] },
+        { s: "moscow_avto-1989", n: "avto-1989-mos", z: [3,12], b: [35.5,54.5,40.5,56.9], r: "moscow", c: ['RU'] },
+        { s: "moscow_bogorodskiy-uezd-1873", n: "bogorodskiy-uezd-1873", z: [3,12], b: [37.8,55.4,39.1,56.4], r: "moscow", c: ['RU'] },
+        { s: "moscow_depo-1848", n: "moskva-depo-1848", z: [11,15], b: [36.914062,55.37911,38.320312,56.072035], r: "moscow", c: ['RU'] },
+        { s: "moscow_depo-1850", n: "moskva-depo-1850", z: [11,15], b: [36.914062,55.37911,38.320312,56.072035], r: "moscow", c: ['RU'] },
+        { s: "moscow_depo-1856", n: "moskva-depo-1856", z: [11,15], b: [37.089844,55.478853,38.144531,55.973798], r: "moscow", c: ['RU'] },
+        { s: "moscow_dmitrov-100m", n: "dmitrov-100m-48045", z: [10,16], b: [36.914062,55.973798,37.96875,56.752723], r: "moscow", c: ['RU'] },
+        { s: "moscow_dmitrovskiy-uezd-1810", n: "dmitrovskiy-uezd-1810", z: [4,13], b: [36.6,55.8,38.1,57], r: "moscow", c: ['RU'] },
+        { s: "moscow_dmitrovskiy-uezd-1913", n: "dmitrovskiy-uezd-1913", z: [4,13], b: [36.6,55.8,38.1,57], r: "moscow", c: ['RU'] },
+        { s: "moscow_egoryevskiy-uezd-1923", n: "egoryevskiy-uezd-1923", z: [9,13], b: [37.96875,54.572062,40.78125,56.170023], r: "moscow", c: ['RU'] },
+        { s: "moscow_geometr-moscow-gub-1797", n: "geometr-moscow-gub-1797", z: [3,12], b: [35.2,54.1,41,57.1], r: "moscow", c: ['RU'] },
+        { s: "moscow_gidrogeolog", n: "mos-gidrogeo1911", z: [11,13], b: [34.980469,54.775346,39.550781,56.848972], r: "moscow", c: ['RU'] },
+        { s: "moscow_hodynskoe-pole-1916", n: "hodynskoe-pole-1916", z: [13,17], b: [37.397461,55.72711,37.617188,55.85065], r: "moscow", c: ['RU'] },
+        { s: "moscow_istrinskoe-glubiny", n: "istrinskoe-vdhr-rybonka", z: [10,16], b: [36.5625,55.973798,36.914062,56.170023], r: "moscow", c: ['RU'] },
+        { s: "moscow_kanal-moskva-sever", n: "kanal-moskva-sever", z: [10,16], b: [36.914062,55.973798,37.617188,56.752723], r: "moscow", c: ['RU'] },
+        { s: "moscow_kanal-moskva-ug", n: "kanal-moskva-ug", z: [11,17], b: [37.441406,55.875311,37.792969,56.267761], r: "moscow", c: ['RU'] },
+        { s: "moscow_kashirskiy-uezd-1833", n: "kashirskiy-uezd-1833", z: [3,12], b: [37.5,54.4,38.9,55.4], r: "moscow", c: ['RU'] },
+        { s: "moscow_klinskiy-uezd-1733", n: "klinskiy-uezd-1733", z: [3,12], b: [36.1,55.8,37.4,56.9], r: "moscow", c: ['RU'] },
+        { s: "moscow_krasno-polyanskiy-1940", n: "krasno-polyanskiy-1940", z: [5,14], b: [36.9,55.9,38.1,56.9], r: "moscow", c: ['RU'] },
+        { s: "moscow_kusov", n: "kusov-moscow-gov", z: [9,13], b: [34.453125,54.572062,40.078125,56.944974], r: "moscow", c: ['RU'] },
+        { s: "moscow_leninskiy-rayon-1929", n: "leninskiy-rayon-1929", z: [4,13], b: [37.1,55.1,38.4,55.9], r: "moscow", c: ['RU'] },
+        { s: "moscow_lesoparki-leshozy-1956", n: "mosobl-1956-adm", z: [1,10], b: [35.2,54.1,41,57.1], r: "moscow", c: ['RU'] },
+        { s: "moscow_mos-okrest-xx", n: "mos-okrest-190x", z: [5,14], b: [35.7,54.7,39.9,56.7], r: "moscow", c: ['RU'] },
+        { s: "moscow_moskovskaya-gub-1800", n: "moskovskaya-gub-1800", z: [2,11], b: [35.2,54.1,41,57.1], r: "moscow", c: ['RU'] },
+        { s: "moscow_moskovskiy-uezd-1919", n: "moskovskiy-uezd-1919184f92", z: [10,14], b: [36.5625,55.37911,38.320312,56.36525], r: "moscow", c: ['RU'] },
+        { s: "moscow_mosobl-1909", n: "mosobl-1909", z: [4,13], b: [35.2,54.1,41,57.1], r: "moscow", c: ['RU'] },
+        { s: "moscow_mosobl-1915", n: "moscow-maevskiy-1915", z: [3,12], b: [35.2,54.1,41,57.1], r: "moscow", c: ['RU'] },
+        { s: "moscow_mosobl-1917", n: "mosobl-1917", z: [3,12], b: [35.2,54.1,41,57.1], r: "moscow", c: ['RU'] },
+        { s: "moscow_mosobl-1947", n: "mosobl-1947", z: [9,13], b: [34.453125,53.330873,40.78125,57.326521], r: "moscow", c: ['RU'] },
+        { s: "moscow_mosobl-sh-1959", n: "mosobl-sh-1959", z: [2,11], b: [35.2,54.1,41,57.1], r: "moscow", c: ['RU'] },
+        { s: "moscow_oblast-1930-vsnkh", n: "mosobl-1930-vsnkh", z: [1,10], b: [32.3,51.5,42.8,57.6], r: "moscow", c: ['UA','RU','BY'] },
+        { s: "moscow_okrest-1923", n: "msk-okrest-1923", z: [4,13], b: [35.7,54.7,39.9,56.7], r: "moscow", c: ['RU'] },
+        { s: "moscow_okrestnost-1931", n: "moscow-okrest-1931", z: [5,14], b: [35.7,54.7,39.9,56.7], r: "moscow", c: ['RU'] },
+        { s: "moscow_osushenie-mos-tvr-1898", n: "osushenie-mos-tvr-1898", z: [2,11], b: [34.8,54.9,38.6,57.6], r: "moscow", c: ['RU'] },
+        { s: "moscow_pestovskoe-glubiny", n: "pestovskoe-vdhr", z: [11,17], b: [37.441406,55.973798,37.792969,56.170023], r: "moscow", c: ['RU'] },
+        { s: "moscow_pgm-bogorodskogo-uezda", n: "pgm-bogorodskogo-uezda", z: [10,14], b: [37.265625,55.37911,39.375,56.559482], r: "moscow", c: ['RU'] },
+        { s: "moscow_pgm-bronnickogo-uezda", n: "pgm-bronnickiy-uezd", z: [11,15], b: [37.792969,55.078367,39.375,55.776573], r: "moscow", c: ['RU'] },
+        { s: "moscow_pgm-nikitskogo-uezda", n: "pgm-nikitsk-j2h0j7", z: [11,15], b: [37.265625,55.078367,38.496094,55.776573], r: "moscow", c: ['RU'] },
+        { s: "moscow_pgm-serpukhovskogo-uezda", n: "pgm-serpukhov-kg474g", z: [11,15], b: [36.914062,54.775346,38.320312,55.37911], r: "moscow", c: ['RU'] },
+        { s: "moscow_pgm-volokolamskogo-uezda", n: "pgm-volokolamsk-h3c9l1", z: [10,14], b: [34.804688,55.578345,36.5625,56.559482], r: "moscow", c: ['RU'] },
+        { s: "moscow_pgm-voskresenskogo-uezda", n: "pgm-voskresenskogo-uezda", z: [11,15], b: [36.035156,55.677584,37.96875,56.36525], r: "moscow", c: ['RU'] },
+        { s: "moscow_pochva-mosgub-1923", n: "pochva-mosgub-1923", z: [2,11], b: [35.2,54.1,41,57.1], r: "moscow", c: ['RU'] },
+        { s: "moscow_podmoskovye-1956-okhota", n: "podmoskovye-1956-okhota", z: [5,11], b: [35.7,54.7,39.9,56.7], r: "moscow", c: ['RU'] },
+        { s: "moscow_rkka-solnechnogorsk-250", n: "rkka-solnechnogorsk-250-2c429", z: [12,16], b: [36.738281,56.072035,37.177734,56.267761], r: "moscow", c: ['RU'] },
+        { s: "moscow_russland-1km", n: "karta-moscau-nem-1941", z: [5,14], b: [35.5,54.7,39.7,56.6], r: "moscow", c: ['RU'] },
+        { s: "moscow_ruza_ruzskoe-glubiny", n: "ruzskoe-vdhr-rybka", z: [11,17], b: [35.683594,55.677584,36.210938,55.875311], r: "moscow", c: ['RU'] },
+        { s: "moscow_sheremetyevo-dolgoprudniy-1956-1963", n: "sheremetyevo-dolgoprudniy-1963", z: [13,17], b: [37.353516,55.899956,37.529297,56.022948], r: "moscow", c: ['RU'] },
+        { s: "moscow_vereyskiy-uezd-1896", n: "vereyskiy-uezd-1896", z: [4,13], b: [35.6,54.9,36.8,55.8], r: "moscow", c: ['RU'] },
+        { s: "moscow_vsnh-1927", n: "moscow-vsnh-1927", z: [6,15], b: [33.75,52.48278,39.375,58.813742], r: "moscow", c: ['RU'] },
+        { s: "moscow_vtu-vostok-moskvy", n: "vtu-vostok-moskvy", z: [5,14], b: [37.4,54.8,40.9,56.4], r: "moscow", c: ['RU'] },
+        { s: "moscow_xviii_guberniya", n: "xviii-guberniya", z: [2,11], b: [35.2,54.1,41,57.1], r: "moscow", c: ['RU'] },
+        { s: "moskva_1946", n: "mos-1946-0dca6", z: [9,13], b: [35.859375,54.572062,38.671875,56.170023], r: "moscow", c: ['RU'] },
+        { s: "moskva_bronnitsy_uezd-bronnitskiy-1896", n: "uezd-bronnitskiy-1896", z: [3,12], b: [37.9,55.1,39.1,56.1], r: "moscow", c: ['RU'] },
+        { s: "moskva_dmitrov_dmitrovskiy-uezd-1790", n: "dmitrovskiy-uezd-1790", z: [9,13], b: [35.859375,55.776573,39.375,56.944974], r: "moscow", c: ['RU'] },
+        { s: "moskva_eco-1993", n: "moscow-eco-1993", z: [2,11], b: [35.2,54.1,41,57.1], r: "moscow", c: ['RU'] },
+        { s: "moskva_glazomerniy-plan-okrugi-moskvy", n: "glazomerniy-plan-1822", z: [11,15], b: [36.738281,55.279115,37.96875,55.973798], r: "moscow", c: ['RU'] },
+        { s: "moskva_guberniya-1845", n: "mosguberniya-1845", z: [3,12], b: [35.2,54.1,41,57.1], r: "moscow", c: ['RU'] },
+        { s: "moskva_kashira_kashirskiy-uezd-1820", n: "kashirskiy-uezd-1820", z: [4,13], b: [37.5,54.4,38.9,55.4], r: "moscow", c: ['RU'] },
+        { s: "moskva_kashira_okruga", n: "kashirskaya-okruga", z: [4,13], b: [37.3,54.4,39,55.5], r: "moscow", c: ['RU'] },
+        { s: "moskva_klin_klinskiy-uezd-1928", n: "klinskiy-uezd-1928", z: [9,13], b: [35.15625,55.776573,37.96875,56.944974], r: "moscow", c: ['RU'] },
+        { s: "moskva_kolomna_kolomenskiy-okrug-1930", n: "kolomenskiy-okrug-1930", z: [3,12], b: [37.5,54.5,39.1,55.7], r: "moscow", c: ['RU'] },
+        { s: "moskva_kolomna_kolomenskiy-uezd-1790", n: "kolomenskiy-uezd-1790", z: [9,13], b: [37.265625,54.572062,40.078125,55.776573], r: "moscow", c: ['RU'] },
+        { s: "moskva_kolomna_kolomenskiy-uezd-1927", n: "kolomenskiy-uezd-1927", z: [3,12], b: [37.5,54.5,39.1,55.7], r: "moscow", c: ['RU'] },
+        { s: "moskva_kolomna_lager-1818", n: "kolomna-lager-1818", z: [6,15], b: [33.75,52.48278,39.375,55.776573], r: "moscow", c: ['RU'] },
+        { s: "moskva_kolomna_uezd-generalnaya", n: "kolomenskiy-uezd-1835", z: [4,13], b: [37.5,54.5,39.1,55.7], r: "moscow", c: ['RU'] },
+        { s: "moskva_mesherskiy-1781", n: "mesherskiy-1781", z: [13,17], b: [37.353516,55.652798,37.485352,55.72711], r: "moscow", c: ['RU'] },
+        { s: "moskva_mos-guberniya-1784", n: "mos-guberniya-1784", z: [3,12], b: [35.2,54.1,41,57.1], r: "moscow", c: ['RU'] },
+        { s: "moskva_mos-guberniya-1866", n: "mos-guberniya-1866", z: [3,12], b: [35.2,54.1,41,57.1], r: "moscow", c: ['RU'] },
+        { s: "moskva_mos-guberniya-1928", n: "mos-guberniya-1928", z: [3,12], b: [35.2,54.1,41,57.1], r: "moscow", c: ['RU'] },
+        { s: "moskva_mos-guberniya-south-1817", n: "mos-guberniya-south-1817", z: [4,13], b: [35.2,54.1,41,55.4], r: "moscow", c: ['RU'] },
+        { s: "moskva_moscowskaya-oblast-1934", n: "moscowskaya-oblast-1934", z: [1,10], b: [32.3,51.5,42.8,57.6], r: "moscow", c: ['UA','RU','BY'] },
+        { s: "moskva_moscowskiy-uezd-1802", n: "moscowskiy-uezd-1802-aa462", z: [4,13], b: [36.7,55.2,38,56.2], r: "moscow", c: ['RU'] },
+        { s: "moskva_mosoblast-1931", n: "mosoblast-1931", z: [2,11], b: [32.3,51.5,42.8,57.6], r: "moscow", c: ['UA','RU','BY'] },
+        { s: "moskva_mosoblast-1935", n: "mosoblast-1935", z: [2,11], b: [32.3,51.5,42.8,57.6], r: "moscow", c: ['UA','RU','BY'] },
+        { s: "moskva_mozhaysk_mozhayskiy-rayon-1930", n: "mozhayskiy-rayon-1930", z: [5,14], b: [35.4,55,36.7,56], r: "moscow", c: ['RU'] },
+        { s: "moskva_mozhaysk_mozhayskiy-uezd-1850", n: "mozhayskiy-uezd-1850-187cc", z: [9,13], b: [35.15625,54.977614,36.5625,56.170023], r: "moscow", c: ['RU'] },
+        { s: "moskva_n37-4-5", n: "n37-4-5", z: [12,16], b: [37.617188,55.776573,37.880859,55.973798], r: "moscow", c: ['RU'] },
+        { s: "moskva_noginsk_bogorodskiy-uezd-1929", n: "bogorodskiy-uezd-1929", z: [9,13], b: [37.265625,55.37911,39.375,56.559482], r: "moscow", c: ['RU'] },
+        { s: "moskva_okrest-1930", n: "moskva-okrest-1930", z: [6,15], b: [33.75,52.48278,39.375,58.813742], r: "moscow", c: ['RU'] },
+        { s: "moskva_okrestnosti-1880", n: "mos-1880", z: [3,12], b: [35.7,54.7,39.9,56.7], r: "moscow", c: ['RU'] },
+        { s: "moskva_pgm-moscowskogo-uezda-1802", n: "pgm-moscowskogo-uezda-1802", z: [5,14], b: [36.7,55.2,38,56.2], r: "moscow", c: ['RU'] },
+        { s: "moskva_podolsk_1853", n: "moskva-podolsk-1853-76127", z: [12,16], b: [37.441406,55.229023,37.880859,55.478853], r: "moscow", c: ['RU'] },
+        { s: "moskva_podolsk_1853-1v", n: "podolsk-uezd-1853-1v", z: [5,14], b: [36.9,54.8,38.2,56], r: "moscow", c: ['RU'] },
+        { s: "moskva_podolsk_vsnh-1922", n: "podolsk-vsnh-1922-87f46", z: [11,15], b: [37.441406,55.279115,38.144531,55.776573], r: "moscow", c: ['RU'] },
+        { s: "moskva_ruza_ruzskiy-rayon-1930", n: "ruzskiy-rayon-1930", z: [5,14], b: [35.6,55.2,36.8,56.2], r: "moscow", c: ['RU'] },
+        { s: "moskva_semitopo-1862", n: "semitopo-moskva-1862-d306a", z: [8,12], b: [33.75,54.162434,40.78125,57.326521], r: "moscow", c: ['RU'] },
+        { s: "moskva_serpukhov_serpukhovskoy-okrug-1929", n: "serpukhovskoy-okrug-1929", z: [4,13], b: [36.4,54.2,38.4,55.7], r: "moscow", c: ['RU'] },
+        { s: "moskva_serpukhov_serpukhovskoy-uezd-1790", n: "serpukhovskoy-uezd-1790", z: [10,14], b: [36.5625,54.572062,39.023438,55.578345], r: "moscow", c: ['RU'] },
+        { s: "moskva_serpukhov_serpukhovskoy-uezd-1929", n: "serpukhovskoy-uezd-1929", z: [5,14], b: [36.8,54.4,38,55.4], r: "moscow", c: ['RU'] },
+        { s: "moskva_serpukhov_uezd-serpukhovskoy-1894", n: "uezd-serpukhovskoy-1894", z: [3,12], b: [36.8,54.4,38,55.4], r: "moscow", c: ['RU'] },
+        { s: "moskva_shaturskiy-lespromkhoz-1990", n: "shaturskiy-lespromkhoz-1990", z: [3,12], b: [38.8,55,40.3,56.1], r: "moscow", c: ['RU'] },
+        { s: "moskva_taldomskiy-rayon-1936", n: "taldomskiy-rayon-1936", z: [5,14], b: [36.8,56.2,38.3,57.3], r: "moscow", c: ['RU'] },
+        { s: "moskva_vereya_vereyskiy-rayon-1930", n: "vereyskiy-rayon-1930", z: [5,14], b: [35.6,54.9,36.8,55.8], r: "moscow", c: ['RU'] },
+        { s: "moskva_volokolamsk_uezd-1848", n: "volokolamskiy-uezd-1848", z: [4,13], b: [35.3,55.5,36.6,56.6], r: "moscow", c: ['RU'] },
+        { s: "moskva_volokolamsk_volokolamskiy-uezd-1817", n: "volokolamskiy-uezd-1817", z: [5,14], b: [35.3,55.5,36.6,56.6], r: "moscow", c: ['RU'] },
+        { s: "moskva_yegoryevsk_egoryevskiy-rayon-1930e", n: "egoryevskiy-rayon-1930e", z: [3,12], b: [38.4,54.8,39.7,56], r: "moscow", c: ['RU'] },
+        { s: "moskva_zagryaznenie-moskovskoy-oblasti", n: "zagryaznenie-mosoblasti", z: [8,12], b: [33.75,54.162434,40.78125,57.326521], r: "moscow", c: ['RU'] },
+        { s: "moskva_zaraysk_uezd-1835", n: "zarayskiy-uezd-1835", z: [9,13], b: [37.96875,54.162434,40.078125,55.37911], r: "moscow", c: ['RU'] },
+        { s: "moskva_zarayskiy-egoryevskiy-uezd-1800", n: "zarayskiy-egoryevskiy-uezd-1800-55cc8", z: [4,13], b: [38.2,54.2,39.7,55.9], r: "moscow", c: ['RU'] },
+        { s: "moskva_zvenigorod_zvenigorodskiy-rayon-1936", n: "zvenigorodskiy-rayon-1936", z: [4,13], b: [36.3,55.2,37.4,56.2], r: "moscow", c: ['RU'] },
+        { s: "moskva_zvenigorod_zvenigorodskiy-uezd-1927", n: "zvenigorodskiy-uezd-1927", z: [4,13], b: [36.3,55.2,37.4,56.2], r: "moscow", c: ['RU'] },
+        { s: "mosobl1792", n: "mosobl1792", z: [2,11], b: [35.2,54.1,41,57.1], r: "moscow", c: ['RU'] },
+        { s: "nn_gorkovskaya-oblast-1947", n: "gorkovskaya-oblast-1947-3a119", z: [3,12], b: [43.6,54.8,46.8,57.6], r: "nn", c: ['RU'] },
+        { s: "novosibirsk_novosibirskaya-oblast-1948", n: "novosibirskaya-oblast-1948", z: [2,11], b: [76.3,53.4,84.8,57.6], r: "novosibirsk", c: ['RU'] },
+        { s: "orenburg_vsnh-n-39-129-b", n: "vsnh-n-39-129-b", z: [6,15], b: [50.625,52.48278,56.25,55.776573], r: "orenburg", c: ['RU'] },
+        { s: "penza_penzenskaya-gub-1902", n: "penzenskaya-gub-1902", z: [3,12], b: [41.7,52.1,46.9,54.7], r: "penza", c: ['RU'] },
+        { s: "penza_penzenskiy-okrug-1930", n: "penzenskiy-okrug-1930", z: [3,12], b: [41.7,52.1,46.9,54.7], r: "penza", c: ['RU'] },
+        { s: "podmos1939", n: "mosobl-1939-s4xsaz", z: [8,12], b: [33.75,54.162434,40.78125,57.326521], r: "moscow", c: ['RU'] },
+        { s: "rkka_pribaltika", n: "rkka-pribaltika-2km", z: [8,12], b: [19.6875,53.330873,29.53125,60.239811], r: "baltic", c: ['RU','PL','LT','LV','FI','EE','BY'] },
+        { s: "ryazan_mikhaylovskiy-uezd-1800", n: "mikhaylovskiy-uezd-1800-a5032", z: [4,13], b: [38.4,53.7,39.7,54.8], r: "ryazan", c: ['RU'] },
+        { s: "ryazan_pronsk_pronskiy-uezd-1800", n: "pronskiy-uezd-1800-6a427", z: [4,13], b: [38.5,53.6,39.7,54.7], r: "ryazan", c: ['RU'] },
+        { s: "ryazan_ranenburgskiy-dankovskiy-uezd-1800", n: "ranenburgskiy-dankovskiy-uezd-1800-6f5f3", z: [4,13], b: [38.1,52.7,40.5,53.8], r: "ryazan", c: ['RU'] },
+        { s: "ryazan_ryazanskaya-guberniya-1802", n: "ryazanskaya-guberniya-1802", z: [3,12], b: [38,52.7,42.6,55.4], r: "ryazan", c: ['RU'] },
+        { s: "ryazan_ryazanskiy-spasskiy-uezd-1800", n: "ryazanskiy-spasskiy-uezd-1800-7aab9", z: [4,13], b: [39.2,54,41.1,55], r: "ryazan", c: ['RU'] },
+        { s: "ryazan_ryazhsk_ryazhskiy-uezd-1800", n: "ryazhskiy-uezd-1800-5bad0", z: [4,13], b: [39.4,53.2,40.7,54.2], r: "ryazan", c: ['RU'] },
+        { s: "ryazan_sapozhok_sapozhkovskiy-uezd-1800", n: "sapozhkovskiy-uezd-1800-2c905", z: [4,13], b: [39.1,53.4,40.3,54.5], r: "ryazan", c: ['RU'] },
+        { s: "ryazan_skopin_skopinskiy-uezd-1800", n: "skopinskiy-uezd-1800-aa1a3", z: [4,13], b: [39,53.3,40.1,54.3], r: "ryazan", c: ['RU'] },
+        { s: "samara_vsnh-n-39-125", n: "vsnh-n-39-125", z: [4,13], b: [48.3,52.3,52.3,54.6], r: "samara", c: ['RU'] },
+        { s: "samara_vsnh-n-39-137-b", n: "vsnh-n-39-137-b", z: [6,15], b: [45,48.922499,50.625,52.48278], r: "samara", c: ['RU'] },
+        { s: "samara_vsnh-n-39-138", n: "vsnh-n-39-138", z: [5,14], b: [45,48.922499,56.25,55.776573], r: "samara", c: ['RU'] },
+        { s: "saratov_vsnh-n-39-109-g", n: "vsnh-n-39-109-g", z: [6,15], b: [45,52.48278,50.625,55.776573], r: "saratov", c: ['RU'] },
+        { s: "saratov_zolotoe-arheo", n: "zolotoe-arheo", z: [5,14], b: [45.7,51.2,46.8,52.3], r: "saratov", c: ['RU'] },
+        { s: "smolensk_gzhatskiy-uezd-1801", n: "gzhatskiy-uezd-1801", z: [3,12], b: [34.4,55,35.6,56.1], r: "smolensk", c: ['RU'] },
+        { s: "smolensk_sychevskiy-uezd-1801", n: "sychevskiy-uezd-1801", z: [3,12], b: [33.7,55.3,34.9,56.4], r: "smolensk", c: ['RU'] },
+        { s: "smolensk_uezd-1801", n: "smolenskiy-uezd-1801", z: [4,13], b: [31.3,54.2,32.9,55.4], r: "smolensk", c: ['RU','BY'] },
+        { s: "tomsk_1933", n: "tomsk-1933-plan", z: [7,16], b: [84.375,55.776573,87.1875,57.326521], r: "tomsk", c: ['RU'] },
+        { s: "tver_ivankovskoe-vdhr", n: "glubiny-ivankovskogo-vdhrn", z: [10,16], b: [35.507812,56.559482,37.265625,56.944974], r: "tver", c: ['RU'] },
+        { s: "tver_moskovskoe-more", n: "ivan-vdh", z: [8,14], b: [35.15625,55.776573,37.96875,57.326521], r: "tver", c: ['RU'] },
+        { s: "tver_spirovskiy-rayon-1931", n: "spirovskiy-rayon-1931", z: [3,12], b: [34.4,56.9,35.7,58], r: "tver", c: ['RU'] },
+        { s: "vladimir_vladimir-sudogodskiy-uezd-1800", n: "vladimir-sudogodskiy-uezd-1800", z: [3,12], b: [39.9,55.5,41.4,56.6], r: "vladimir", c: ['RU'] },
+        { s: "vladimir_vladimirskaya-guberniya-1801", n: "vladimirskaya-guberniya-1801", z: [3,12], b: [39.1,55.2,43.9,57.3], r: "vladimir", c: ['RU'] },
+        { s: "vladimir_vyaznikovskiy-uezd-1800", n: "vyaznikovskiy-uezd-1800-51475", z: [3,12], b: [41.5,55.7,42.8,56.8], r: "vladimir", c: ['RU'] },
+        { s: "vladimir_yuriev-polskiy-uezd-1800", n: "yuriev-polskiy-uezd-1800", z: [4,13], b: [39,56,40.4,57], r: "vladimir", c: ['RU'] }
+        ];
+        try {
+            DATA.forEach(function (m, i) {
+                var id = 'premium.hist-' + m.s;
+                if (BY_ID[id]) return;
+                var safe = m.s.replace(/[^A-Za-z0-9_-]/g, '_');
+                API.register({
+                    id: id,
+                    group: 'hist-premium',
+                    z: 669 + i,
+                    kind: 'pmtiles',
+                    title: ALL_LANG_TITLE(titleOf(m.n)),
+                    url: BASE + m.s + '/' + m.n + '.pmtiles',
+                    tileSize: 256,
+                    minZoom: m.z[0], maxZoom: 20, maxNativeZoom: m.z[1],
+                    opacity: 0.80,
+                    bounds: [[m.b[1], m.b[0]], [m.b[3], m.b[2]]],
+                    countries: m.c.slice(),
+                    attribution: '',
+                    cors: 'unknown', proxy: 'never',
+                    slug: m.s, mapName: m.n, region: m.r,
+                    ui: {
+                        toggle: 'histWorldToggle_' + safe,
+                        slider: 'histWorldOpacity_' + safe,
+                        pct: 'histWorldPct_' + safe,
+                        status: 'histWorldStatus_' + safe,
+                        fn: 'DetectLabHistWorldMaps.toggleMap',
+                        fnKey: id,
+                        configId: m.s,
+                        var2d: '_histWorldMapLayer_' + safe,
+                        parent: 'histPremiumToggle'
+                    },
+                    notes: 'PMTiles v3 archive on Supabase Storage; read with HTTP range requests — never through the tile proxy. No attribution is carried, by request.'
+                });
+            });
+        } catch (e) { /* a broken catalogue must not take the registry down */ }
+    }());
+
     return API;
 }));

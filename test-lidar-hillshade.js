@@ -222,7 +222,7 @@ async function main() {
     /* ── 1. the shell that serves the new files ─────────────────────────── */
     for (const asset of [
         'js/lidar-hillshade.js?v=1',
-        'js/map-app.js?v=20261222-austro-hungary-19',
+        'js/map-app.js?v=20261223-hist-world-maps',
         'js/visualization-modes.js?v=20261223-lidar-relight',
         'js/terrain-options.js?v=12',
         'js/terrain-tiles.js?v=11',

@@ -360,7 +360,26 @@
         var controls = host.querySelectorAll('[id$="SubLayers"] input[type="range"], [id$="SubLayers"] .apm-toggle-switch input');
         Array.prototype.forEach.call(controls, function (control) {
             var row = subRowFor(control, host);
+            /* A catalogue section that merely CONTAINS preview rows (the
+             * historical-world PMTiles catalogue, js/historical-world-maps.js)
+             * is not itself a row: subRowFor walks up to the section, and
+             * tagging it would box the whole catalogue as one card. Its rows
+             * are tagged by the preview scan below instead. */
+            if (row && !row.hasAttribute('data-preview-layer') &&
+                typeof row.querySelector === 'function' && row.querySelector('[data-preview-layer]')) return;
             if (row && !row.classList.contains('dl-sublayer-row')) {
+                row.classList.add('dl-sublayer-row');
+                tagged++;
+            }
+        });
+
+        /* Rows rendered at runtime for a PMTiles catalogue carry their
+         * registry id (data-preview-layer) but sit deeper than a direct
+         * child of a *SubLayers container, so the control walk above cannot
+         * see them as rows. Tag them by the attribute they already carry:
+         * the same glass box as every other historical sublayer row. */
+        Array.prototype.forEach.call(host.querySelectorAll('[data-preview-layer]'), function (row) {
+            if (row && row.classList && !row.classList.contains('dl-sublayer-row')) {
                 row.classList.add('dl-sublayer-row');
                 tagged++;
             }
@@ -540,6 +559,18 @@
                 later('glass', markGlass, 40);
                 schedule();
             }).observe(eu, { childList: true });
+        }
+
+        /* The historical-world PMTiles catalogue is rendered at runtime too
+         * (js/historical-world-maps.js): watch its section the same way, so
+         * a fresh render is glass-tagged and photographed without waiting
+         * for the next click inside the window. */
+        var histWorld = DOC.getElementById('histWorldMapsSection');
+        if (histWorld) {
+            new root.MutationObserver(function () {
+                later('glass', markGlass, 40);
+                schedule();
+            }).observe(histWorld, { childList: true });
         }
 
         host.addEventListener('click', schedule, true);

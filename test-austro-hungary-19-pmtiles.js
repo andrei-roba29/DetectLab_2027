@@ -37,7 +37,8 @@ const ARCHIVE = 'https://dacboefvooxgsngxkavx.supabase.co/storage/v1/object/publ
 const CREDIT = '© Library of Congress, Geography and Map Division — Spezialkarte der österreichisch-ungarischen Monarchie (1:75 000)';
 const TITLE_RO = 'Austro-Ungaria sec XIX';
 const COUNTRIES = ['AT', 'BA', 'HR', 'CZ', 'HU', 'IT', 'MD', 'ME', 'PL', 'RO', 'RS', 'SK', 'SI', 'UA'];
-const TAG = '20261222-austro-hungary-19';
+const TAG = '20261223-hist-world-maps'; /* re-tagged by v488 (historical-world catalogue); translations.js kept its v486 tag */
+const TAG_TRANSLATIONS = '20261222-austro-hungary-19';
 const UI_LANGS = ['en', 'ro', 'de', 'fr', 'it', 'es', 'pl', 'uk', 'hu', 'cs', 'sk', 'nl', 'bg', 'el', 'pt', 'da', 'sv', 'no', 'fi', 'et', 'lv', 'lt', 'hr', 'sr', 'sl'];
 const BOX = [10.33, 40.25, 28.02, 53.00];            /* west, south, east, north */
 
@@ -110,7 +111,7 @@ console.log('[Test] Austro-Ungaria sec XIX — PMTiles historical map...');
         at('js/historical-pmtiles.js') < at('js/layer-panel-rows.js'),
         'the module loads after the registry and the pmtiles library, before the row chrome');
     assert.ok(flat.includes('js/historical-pmtiles.js?v=' + TAG), 'index.html loads the module, versioned');
-    ['js/historical-pmtiles.js', 'js/layer-registry.js', 'js/translations.js', 'js/map-app.js', 'js/layer-panel-rows.js',
+    ['js/historical-pmtiles.js', 'js/layer-registry.js', 'js/map-app.js', 'js/layer-panel-rows.js',
         'js/vertical-opacity-control.js', 'js/subscriptions.js'].forEach(file => {
         assert.ok(flat.includes(file + '?v=' + TAG), 'index.html re-tags ' + file);
         assert.ok(sw.includes("'" + file + '?v=' + TAG + "'"), 'sw.js precaches the re-tagged ' + file);
@@ -122,6 +123,8 @@ console.log('[Test] Austro-Ungaria sec XIX — PMTiles historical map...');
         'subscriptions.js wraps the row switch (premium-only ON)');
     assert.ok(read('js/vertical-opacity-control.js').includes("austrohu19MapOpacitySlider: 'austrohu19MapToggle'"),
         'the map-side opacity mirror is wired to the row switch');
+    assert.ok(flat.includes('js/translations.js?v=' + TAG_TRANSLATIONS) && sw.includes("'js/translations.js?v=" + TAG_TRANSLATIONS + "'"),
+        'translations.js keeps its v486 tag (this release adds no menu strings)');
     assert.ok(flat.includes('js/terrain-export.js?v=4') && sw.includes("'js/terrain-export.js?v=4'"),
         'the export module is re-tagged and precached');
     const cache = Number((sw.match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1] || 0);
@@ -224,7 +227,18 @@ const translations = parseTranslations(translationsSource);
 /* ── 4. the country coverage ────────────────────────────────────────────── */
 {
     const module = require('./js/historical-pmtiles.js');
-    assert.deepEqual(module.ids(), [ID]);
+    /* ids() is registry-aware since v488: the founding archive first, then
+     * every other PMTiles definition (the 171-archive historical-world
+     * catalogue, pinned in test-historical-world-maps.js). */
+    assert.equal(module.ids()[0], ID);
+    assert.equal(module.ids().length, 172, 'the founding archive plus the 171 catalogue archives');
+    assert.ok(module.ids().includes('premium.hist-moscow_1852-depo-kart'));
+    assert.deepEqual(module.countries('premium.hist-moscow_1852-depo-kart'), ['RU'],
+        'a catalogue map answers with its registry country list');
+    assert.equal(module.availableFor('premium.hist-america_usa_1875', 'RU'), false,
+        'a map with no picker country is not offered under a locked country');
+    assert.equal(module.availableFor('premium.hist-america_usa_1875', ''), true,
+        '…but the global view still offers it');
     assert.deepEqual(module.countries(ID), COUNTRIES);
     assert.notEqual(module.countries(ID), module.COVERAGE[ID], 'the list is handed out as a copy');
     COUNTRIES.forEach(iso => assert.equal(module.availableFor(ID, iso), true, iso + ' is covered'));

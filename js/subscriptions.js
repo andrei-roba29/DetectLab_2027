@@ -651,6 +651,11 @@
         // generic layer-details popup.
         if (target.closest('[data-premium-checkout]')) return;
 
+        // The historical-world catalogue's search field (js/historical-world-maps.js)
+        // is browsing, not a layer switch: a free visitor may search the locked
+        // catalogue to see what the subscription would unlock.
+        if (target.closest('#histWorldSearch')) return;
+
         var row = target.closest('.transp-layer-row[data-category="premium"]');
         if (!row) return;
 
@@ -748,6 +753,35 @@
                 return fn.apply(this, arguments);
             };
         });
+
+        /* The historical-world PMTiles catalogue (js/historical-world-maps.js):
+         * one wrapped toggle for all 171 rows (`toggleMap(id, on)`, plus the
+         * catalogue-wide `toggleAll(false)` the master switch calls), exactly
+         * like CENAGIS below. Turning a sheet OFF stays free. */
+        var histWorld = window.DetectLabHistWorldMaps;
+        if (histWorld && typeof histWorld.toggleMap === 'function' && !histWorld._premiumToggleWrapped) {
+            var toggleHistWorldMap = histWorld.toggleMap;
+            histWorld.toggleMap = function (mapId, on) {
+                if (on === true && !isPremium()) {
+                    applyPremiumUI();
+                    openPremiumModal();
+                    return;
+                }
+                return toggleHistWorldMap.apply(this, arguments);
+            };
+            if (typeof histWorld.toggleAll === 'function') {
+                var toggleAllHistWorld = histWorld.toggleAll;
+                histWorld.toggleAll = function (on) {
+                    if (on === true && !isPremium()) {
+                        applyPremiumUI();
+                        openPremiumModal();
+                        return;
+                    }
+                    return toggleAllHistWorld.apply(this, arguments);
+                };
+            }
+            histWorld._premiumToggleWrapped = true;
+        }
 
         var euMaps = window.DetectLabEuMaps;
         if (euMaps && typeof euMaps.toggleCenagisLayer === 'function' && !euMaps._premiumToggleWrapped) {

@@ -11,7 +11,10 @@
  *   The first archive is „Austro-Ungaria sec XIX” (premium.austro-hungary-19
  *   in js/layer-registry.js): the Spezialkarte der österreichisch-ungarischen
  *   Monarchie 1:75 000 (Library of Congress, Geography and Map Division),
- *   JPEG tiles, z0–z14.
+ *   JPEG tiles, z0–z14. The same reader serves the 171-archive
+ *   historical-world catalogue (premium.hist-*, HIST_WORLD_MAPS.md), whose
+ *   rows js/historical-world-maps.js renders and switches through the
+ *   generic toggle/opacity functions below.
  *
  * WHAT IT GUARANTEES
  *   • the zoom range and the extent come from the archive HEADER at runtime;
@@ -146,9 +149,17 @@
         return (def && def.attribution) || '';
     }
 
-    /** The curated coverage of a map: the ISO-A2 codes it is offered for. */
+    /** The curated coverage of a map: the ISO-A2 codes it is offered for.
+     *  COVERAGE above is the hand-curated list of the founding archive; the
+     *  historical-world catalogue (js/layer-registry.js, HIST_WORLD_MAPS.md)
+     *  carries its own per-map list, computed from the country picker's real
+     *  polygons intersecting each map's real extent. Both are the same kind
+     *  of answer — a curated ISO list, never the archive's bounding box —
+     *  so the fallback reads the definition's own `countries`. */
     function countries(id) {
-        return (COVERAGE[id] || []).slice();
+        if (COVERAGE[id]) return COVERAGE[id].slice();
+        var def = defOf(id);
+        return (def && Array.isArray(def.countries) ? def.countries : []).slice();
     }
 
     /** Is the map offered for this country? No country = the global view. */
@@ -636,7 +647,22 @@
     var api = {
         VERSION: VERSION,
         COVERAGE: COVERAGE,
-        ids: function () { return Object.keys(COVERAGE); },
+        ids: function () {
+            /* The founding archive first (COVERAGE order), then every other
+             * PMTiles definition the registry knows (the historical-world
+             * catalogue). A registry without list() (a test stub) leaves the
+             * curated list as the whole answer. */
+            var out = Object.keys(COVERAGE);
+            var r = registry();
+            if (r && typeof r.list === 'function') {
+                try {
+                    r.list().forEach(function (def) {
+                        if (def && def.kind === 'pmtiles' && out.indexOf(def.id) === -1) out.push(def.id);
+                    });
+                } catch (e) { /* the curated list stands */ }
+            }
+            return out;
+        },
         countries: countries,
         availableFor: availableFor,
         title: title,
