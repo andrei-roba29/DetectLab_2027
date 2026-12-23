@@ -365,7 +365,12 @@
         try {
             tile = await promise;
         } catch (error) {
-            // Sparse coverage past the global overview. Stay on this dataset.
+            /* Sparse coverage (Mapterhorn past its overview answers 404):
+             * the parent tile stands in, at every zoom — a hole in a sparse
+             * pyramid is not "elevation unavailable", and failing the tile
+             * put that message on the whole row for what is a missing tile
+             * among the rest. (At z=0 there is no parent; the throw stands.) */
+            if (source.sparse && coords.z > 0) return overzoom(source, coords);
             if (z <= 12 || (!source.sparse && source.encoding !== 'lerc')) throw error;
             return overzoom(source, coords);
         }

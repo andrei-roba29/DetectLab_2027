@@ -178,7 +178,7 @@ function panel() {
     assert.strictEqual(credit.textContent, '© LIDAR CS - LAKI III', 'the credit is the layer\'s');
     /* No archive in this page: the tiles are the provider's own hillshades. */
     assert.strictEqual(shown().length, 1, 'and one note says what the light does not do');
-    assert(shown()[0].textContent.includes('so the light (direction and altitude) is already in them and does not change them'));
+    assert(shown()[0].textContent.includes('the relief is lit live from the elevation source above'));
     assert(shown()[0].textContent.includes('The other modes keep the elevation source you had'));
     /* With the archive, the relief is lit live from it. */
     window.DetectLabLidar = { isConfigured: () => true };
@@ -189,7 +189,7 @@ function panel() {
     delete window.DetectLabLidar;
     options.update();
     assert.strictEqual(shown().length, 1);
-    assert(shown()[0].textContent.includes('so the light (direction and altitude) is already in them'));
+    assert(shown()[0].textContent.includes('the relief is lit live from the elevation source above'));
 
     /* An elevation source is chosen again. */
     select.value = 'dem-b';
@@ -223,10 +223,10 @@ async function main() {
     for (const asset of [
         'js/lidar-hillshade.js?v=1',
         'js/map-app.js?v=20261223-hist-world-maps',
-        'js/visualization-modes.js?v=20261223-lidar-relight',
-        'js/terrain-options.js?v=12',
-        'js/terrain-tiles.js?v=11',
-        'js/terrain-gl.js?v=5'
+        'js/visualization-modes.js?v=20261223-lidar-light-fix',
+        'js/terrain-options.js?v=13',
+        'js/terrain-tiles.js?v=12',
+        'js/terrain-gl.js?v=6'
     ]) {
         assert(html.includes('src="' + asset + '"') && sw.includes("'" + asset + "'"), asset + ' is tagged in index.html and precached');
     }
@@ -733,6 +733,72 @@ async function main() {
     assert.deepStrictEqual([...liveMap.layers.keys()], []);
     assert.deepStrictEqual([...liveMap.sources.keys()], []);
     assert.strictEqual(live.lidarShade(paint), false, 'no DEM source, no hillshade');
+
+    /* ── 6c. no readable archive: the elevation source stands in as the DEM ── */
+    /* The registry js/terrain-tiles.js reads its sources from (the real one
+     * is the layer registry; this suite never loaded it). */
+    global.DetectLabLayers = {
+        terrainSource: () => ({
+            provider: 'mapterhorn',
+            tiles: ['https://tiles.mapterhorn.com/{z}/{x}/{y}.webp'],
+            encoding: 'terrarium',
+            tileSize: 512,
+            maxzoom: 18,
+            attribution: '© Mapterhorn'
+        }),
+        TERRAIN_PROVIDERS: { 'aws-terrarium': { tiles: ['https://example.invalid/{z}/{x}/{y}.png'], encoding: 'terrarium', tileSize: 256, maxzoom: 15 } },
+        config: () => ({ terrain: {} })
+    };
+    /* The production shape of the bug: the signed URL is absent or expired. */
+    global.DetectLabLidar = { isConfigured: () => false };
+    const demAdds = () => liveMap.calls.filter((call) => call[0] === 'addSource' && call[1] === 'dl-gl-lidar-dem').length;
+    const addsBefore = demAdds();
+    assert.strictEqual(await live.lidarDem(def, 'mapterhorn'), true, 'the elevation source stands in as the DEM');
+    const fallbackSource = liveMap.getSource('dl-gl-lidar-dem');
+    assert.deepStrictEqual(fallbackSource.tiles, ['dl-dem://mapterhorn/{z}/{x}/{y}']);
+    assert.strictEqual(fallbackSource.tileSize, 256);
+    assert.strictEqual(fallbackSource.minzoom, 0);
+    assert.strictEqual(fallbackSource.maxzoom, 19, 'the readable zoom of the source, its overzoom level included');
+    assert.deepStrictEqual(fallbackSource.bounds, H.BOUNDS.cs917, 'over the LiDAR extent, not the whole world');
+    assert.strictEqual(await live.lidarDem(def, 'mapterhorn'), true);
+    assert.strictEqual(demAdds(), addsBefore + 1, 'the fallback source is added once, like the archive');
+    /* The hillshade over it: the same row paint — direction, altitude,
+     * exaggeration, colours — so the light now moves the relief. */
+    assert.strictEqual(live.lidarShade(turned), true);
+    assert.strictEqual(live.lidarShade(GL.hillshadePaint({ ...shade, azimuth: 200, altitude: 60 }, 0.5)), true);
+    assert.deepStrictEqual(
+        liveMap.getLayer('dl-gl-lidar-shade').paint,
+        GL.hillshadePaint({ ...shade, azimuth: 200, altitude: 60 }, 0.5),
+        'the fallback hillshade carries the light of the row'
+    );
+    /* ...and where the fallback source has elevation, the baked tile of
+     * the provider is held back, as where the archive has it. (The
+     * elevation reads are stubbed for these two tiles: the real source
+     * has heights at both, past the archive edge as well.) */
+    live.lidar(shade, ['cs917'], 0.5);
+    const realElevation = T.elevation;
+    T.elevation = async (source, coords) =>
+        coords.x === 9203 ? new Float32Array(4).fill(NaN) : new Float32Array(4).fill(100);
+    H.frame = async () => small;
+    try {
+        assert.deepStrictEqual(await protocols['dl-lidar']({ url: 'dl-lidar://cs917/1/14/9202/5877' }, null), { data: null });
+        const bakedFallback = await protocols['dl-lidar']({ url: 'dl-lidar://cs917/1/14/9203/5877' }, null);
+        assert.deepStrictEqual(Array.from(bakedFallback.data.data), drawn, 'where the fallback has no elevation, the baked tile shows');
+    } finally {
+        T.elevation = realElevation;
+        H.frame = realFrame;
+    }
+    /* The archive configured but unreadable (an expired token): same fallback. */
+    global.DetectLabLidar = { isConfigured: () => true, header: async () => { throw new Error('signed URL expired'); } };
+    assert.strictEqual(await live.lidarDem(def, 'mapterhorn'), true, 'an unreadable archive falls back the same way');
+    /* Neither archive nor a usable source: no DEM, the baked tiles only. */
+    global.DetectLabLidar = { isConfigured: () => false };
+    assert.strictEqual(await live.lidarDem(def, 'esri'), false, 'a LERC source cannot stand in');
+    assert.strictEqual(await live.lidarDem(def, 'custom'), false, 'a source without tiles cannot stand in');
+    assert.strictEqual(liveMap.getSource('dl-gl-lidar-dem'), null, 'and nothing is left installed');
+    live.clear('lidar');
+    delete global.DetectLabLayers;
+    global.DetectLabLidar = archive;
     // The hillshade alone, with no baked layer left: its removal is told too.
     const aloneMap = fakeMap();
     const alone = GL.stackFor(aloneMap);
@@ -760,9 +826,14 @@ async function main() {
         'a LiDAR layer is kept apart from the elevation source the other modes read'
     );
     assert(!options.includes("fold('LiDAR Romania|LiDAR România', false)"), 'the layers are not in a fold of their own');
-    assert(options.includes('so the light (direction and altitude) is already in them and does not change them'), 'and the note says that the light is in the tiles without the archive');
-    assert(options.includes('the relief is lit live from the LiDAR elevation archive'), 'and that it is lit live with it');
+    assert(options.includes('the relief is lit live from the elevation source above'), 'and the note says that without a readable archive the elevation source stands in as the DEM');
+    assert(options.includes('the relief is lit live from it'), 'and that it is lit live with the archive');
     assert(modes.includes('const key = options.settings.shade.lidar;'), 'the row reads the layer the select has chosen');
+    assert(gl.includes('stack.lidarDem(defs, settings.shade.source)'), 'and the row passes its elevation source in as the fallback DEM');
+    assert(gl.includes("lidarDemMode = 'source:' + fallbackSourceId"), 'so the fallback is what the baked tiles are held back for');
+    assert(modes.includes("layer.on('tileload'"), 'and a tile that arrives clears the row\'s message again');
+    assert(read('js/terrain-tiles.js').includes('if (source.sparse && coords.z > 0) return overzoom(source, coords);'), 'and a sparse DEM tile stands in with its parent instead of failing the row');
+    assert(read('js/map3d-terrain.js').includes('var on = !!snapshot && !!snapshot.enabled'), 'and the 3D lighting row off clears its latched failure');
     assert(modes.includes("gl.layer(map, 'lidar', snapshot, picked, row.name)"), 'and draws it with MapLibre when it is there');
     assert(modes.includes('H.leafletLayer(map, snapshot, picked, row.name)'), 'or as a Leaflet overlay without it');
     assert(!/localStorage[^\n]*lidar/i.test(modes) && !/localStorage[^\n]*lidar/i.test(options), 'the choice is for this visit: nothing is remembered');

@@ -231,7 +231,14 @@
      * the row's own hillshade (direction, altitude, exaggeration, colours,
      * method) is drawn from it, live, exactly as terrain-viewer draws its
      * hillshade from its DEM. The baked tiles stay for the ground the
-     * archive has no elevation for. */
+     * archive has no elevation for.
+     * When the archive cannot be read at all (no signed URL in the deployment,
+     * or its header fails — an expired token reads exactly like that), the
+     * elevation source the row keeps for the other modes stands in as the
+     * live DEM over the LiDAR extent: coarser than the archive, but the
+     * row's light (direction and altitude) still moves the relief instead of
+     * doing nothing. The provider's tiles are then held back where that
+     * source has data, as they are where the archive has. */
     const LIDAR_DEM = 'lidar-pmtiles';
     const LIDAR_DEM_ID = 'dl-gl-lidar-dem';
     const LIDAR_SHADE_ID = 'dl-gl-lidar-shade';
@@ -359,8 +366,9 @@
             if (!record || Number(m[2]) !== record.rev) return { data: null };
             if (abortController && abortController.signal && abortController.signal.aborted) return { data: null };
             const coords = { x: Number(m[4]), y: Number(m[5]), z: Number(m[3]) };
-            /* The archive has elevation for this ground: the live hillshade
-             * draws it, and the provider's own light is not stacked under it. */
+            /* The live hillshade's DEM has elevation for this ground: the
+             * live hillshade draws it, and the provider's own light is not
+             * stacked under it. */
             if (record.live && (await record.live(coords, abortController && abortController.signal))) return { data: null };
             return { data: await lidarBitmap(record, coords, abortController) };
         });
@@ -531,6 +539,11 @@
         }
         /* ── the LiDAR hillshade of the row: the archive as a DEM, lit live ── */
         let lidarDemKey = null;
+        /* Which DEM the live hillshade reads: 'archive', or 'source:<id>' for
+         * the elevation source standing in while the archive cannot be read
+         * (see lidarDem). Null before either is installed. lidar() asks it
+         * where the provider's baked tiles are held back. */
+        let lidarDemMode = null;
         function removeLidarShade() {
             if (!map.getLayer(LIDAR_SHADE_ID)) return false;
             map.removeLayer(LIDAR_SHADE_ID);
@@ -543,19 +556,18 @@
             removeLidarShade();
             if (had) map.removeSource(LIDAR_DEM_ID);
             lidarDemKey = null;
+            lidarDemMode = null;
             return had;
         }
         /** The archive as a raster-dem source, over the extent of the LiDAR
          *  layers the row draws (one definition, or several: the union of
-         *  their extents). Resolves false when there is no archive (the baked
-         *  tiles are then all there is) or its header cannot be read. */
-        function lidarDem(def) {
-            const L = root.DetectLabLidar;
-            if (!L || typeof L.isConfigured !== 'function' || !L.isConfigured() || typeof L.header !== 'function') {
-                /* No archive: whatever DEM source is there is not wanted. */
-                removeLidarDem();
-                return Promise.resolve(false);
-            }
+         *  their extents). When the archive is not configured or its header
+         *  cannot be read, `fallbackSourceId` (the elevation source the row
+         *  keeps for the other modes) is installed over the same extent
+         *  instead, so the row's light still moves the relief. Resolves
+         *  false only when neither DEM can be had — the baked tiles are then
+         *  all there is. */
+        function lidarDem(def, fallbackSourceId) {
             const defs = (Array.isArray(def) ? def : [def]).filter((d) => d && Array.isArray(d.bounds) && d.bounds.length === 4);
             const bounds = defs.length
                 ? [
@@ -566,6 +578,57 @@
                   ]
                 : null;
             const attribution = [...new Set(defs.map((d) => d.attribution).filter(Boolean))].join(' ');
+            /* The elevation source as the live DEM, read through the same
+             * dl-dem protocol the row's own DEM uses (heights decoded by
+             * js/terrain-tiles.js, re-encoded as Terrarium). */
+            const fallback = () => {
+                let source = null;
+                try {
+                    source = fallbackSourceId && T ? T.sources()[fallbackSourceId] : null;
+                } catch {
+                    source = null;
+                }
+                /* The same usable-source test as liveDem() above: image
+                 * tiles in Terrarium / Mapbox encoding, nothing that needs
+                 * a loader or a protocol. */
+                const encoding = (source && source.encoding) || 'terrarium';
+                if (
+                    !source ||
+                    source.missingKey ||
+                    source.protocol ||
+                    source.load ||
+                    !(source.tiles && source.tiles.length) ||
+                    (encoding !== 'terrarium' && encoding !== 'mapbox')
+                )
+                    return false;
+                const key = 'fallback:' + fallbackSourceId + '|' + JSON.stringify(bounds);
+                if (key === lidarDemKey && map.getSource(LIDAR_DEM_ID)) return true;
+                removeLidarDem();
+                const minzoom = source.minzoom || 0;
+                const maxzoom = Number.isFinite(T.maxZoom(source)) ? Math.max(T.maxZoom(source), minzoom) : 18;
+                const spec = {
+                    type: 'raster-dem',
+                    tiles: [demUrl(fallbackSourceId)],
+                    tileSize: 256,
+                    encoding: 'terrarium',
+                    minzoom,
+                    maxzoom,
+                    attribution: attribution || source.attribution || 'LiDAR elevation (fallback DEM)'
+                };
+                if (bounds) spec.bounds = bounds;
+                map.addSource(LIDAR_DEM_ID, spec);
+                lidarDemKey = key;
+                lidarDemMode = 'source:' + fallbackSourceId;
+                return true;
+            };
+            const L = root.DetectLabLidar;
+            if (!L || typeof L.isConfigured !== 'function' || !L.isConfigured() || typeof L.header !== 'function') {
+                /* No archive: the elevation source stands in, and whatever
+                 * DEM source is there is replaced by it (or removed). */
+                const ok = fallback();
+                if (!ok) removeLidarDem();
+                return Promise.resolve(ok);
+            }
             return L.header()
                 .then((header) => {
                     const key = JSON.stringify([bounds, header.minZoom, header.maxZoom]);
@@ -583,9 +646,17 @@
                     if (bounds) spec.bounds = bounds;
                     map.addSource(LIDAR_DEM_ID, spec);
                     lidarDemKey = key;
+                    lidarDemMode = 'archive';
                     return true;
                 })
-                .catch(() => false);
+                /* The archive is configured but could not be read (an expired
+                 * signed URL reads exactly like this): the elevation source
+                 * stands in, so the light is not dead. */
+                .catch(() => {
+                    const ok = fallback();
+                    if (!ok) removeLidarDem();
+                    return ok;
+                });
         }
         /** The row's hillshade over that DEM: MapLibre's native hillshade
          *  layer, with the row's paint. A change of paint is a paint write;
@@ -632,8 +703,9 @@
          *  exaggeration and opacity (js/lidar-hillshade.js). A layer whose
          *  settings did not move keeps its tiles; one whose settings moved is
          *  asked for them again and painted from the pixels already held.
-         *  Where the archive has elevation for a tile, the tile is not drawn:
-         *  the live hillshade above it is that ground's relief. */
+         *  Where the live hillshade's DEM (the archive, or the elevation
+         *  source standing in for it) has elevation for a tile, the tile is
+         *  not drawn: the live hillshade above it is that ground's relief. */
         function removeLidar(key) {
             const entry = lidarLayers.get(key);
             if (!entry) return;
@@ -655,8 +727,34 @@
                 changed();
             }
             const L = root.DetectLabLidar;
-            const live =
-                H && L && typeof L.covers === 'function' ? (coords, signal) => L.covers(coords.z, coords.x, coords.y, signal) : null;
+            /* Where the provider's baked tile is held back: where the DEM the
+             * live hillshade reads has elevation. With the archive that is its
+             * coverage question; with the elevation source standing in for an
+             * unreadable archive, whether that source reads heights here (the
+             * same grids the dl-dem source is drawn from, so no tile is
+             * fetched twice). */
+            let fallbackSource = null;
+            if (lidarDemMode && lidarDemMode.indexOf('source:') === 0) {
+                try {
+                    fallbackSource = T ? T.sources()[lidarDemMode.slice('source:'.length)] : null;
+                } catch {
+                    fallbackSource = null;
+                }
+            }
+            const live = fallbackSource
+                ? async (coords) => {
+                      try {
+                          const grid = await T.elevation(fallbackSource, coords);
+                          if (!grid || !grid.length) return false;
+                          for (let i = 0; i < grid.length; i++) if (Number.isFinite(grid[i])) return true;
+                          return false;
+                      } catch {
+                          return false;
+                      }
+                  }
+                : H && L && typeof L.covers === 'function'
+                  ? (coords, signal) => L.covers(coords.z, coords.x, coords.y, signal)
+                  : null;
             let removed = false;
             for (const key of [...lidarLayers.keys()])
                 if (!wanted.includes(key)) {
@@ -1105,7 +1203,7 @@
                         } else {
                             const H = root.DLLidarHillshade;
                             const defs = H ? keys.map((key) => H.layer(key)).filter(Boolean) : [];
-                            stack.lidarDem(defs).then((live) => {
+                            stack.lidarDem(defs, settings.shade.source).then((live) => {
                                 if (!attached || bound !== stack) return;
                                 stack.lidarShade(live ? paint : null);
                                 stack.lidar(settings.shade, keys, layer.options.opacity);
@@ -1171,7 +1269,7 @@
     }
 
     const api = {
-        VERSION: '2026-12-23-terrain-gl-v5',
+        VERSION: '2026-12-23-terrain-gl-v6',
         ORDER,
         hillshadePaint,
         colorReliefPaint,

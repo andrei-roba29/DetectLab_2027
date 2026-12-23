@@ -39,7 +39,7 @@ assert.doesNotMatch(styles, /atlas-primary|atlas-view|legacy-map-tab|atlas-mode-
  * drapes the historical layers over a DEM; see MAP_3D_TERRAIN.md. */
 assert.doesNotMatch(index, /leaflet-maplibre-gl|globe-base-layer/,
     'the retired MapLibre globe basemap is not loaded by the shell');
-assert(index.includes('js/map3d-terrain.js?v=20261223-lidar-relight') &&
+assert(index.includes('js/map3d-terrain.js?v=20261223-lidar-light-fix') &&
        index.includes('js/layer-registry.js?v=20261223-hist-world-maps') &&
        index.includes('js/map3d-mirror.js?v=20261216-bitmap-tiles'),
     'the 3D terrain viewer, its shared layer registry and the 2D→3D mirror are loaded');

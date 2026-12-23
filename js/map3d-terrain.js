@@ -5886,10 +5886,27 @@
     /** The DEM the live layers read: the provider the terrain itself uses. */
     function liveDem() {
         var ts = terrainSource();
-        if (!ts || !ts.tiles || !ts.tiles.length || ts.missingKey) return null;
         /* The layers decode Terrarium / Mapbox Terrain-RGB images; a LERC or
          * protocol-backed DEM has no image tiles for them to read. */
-        if (ts.encoding !== 'terrarium' && ts.encoding !== 'mapbox') return null;
+        var usable = !!ts && !!ts.tiles && !!ts.tiles.length && !ts.missingKey &&
+            (ts.encoding === 'terrarium' || ts.encoding === 'mapbox');
+        if (!usable) {
+            /* The terrain's DEM is the LiDAR archive and it could not be
+             * read (its descriptor carries no tiles): the lighting layers
+             * read the registry DEM instead of failing the row outright.
+             * They fetch their own tiles, so they can shade the relief
+             * even while the draped terrain itself stays flat. */
+            var fb = REGISTRY.terrainSource();
+            if (!fb || !fb.tiles || !fb.tiles.length || fb.missingKey ||
+                (fb.encoding !== 'terrarium' && fb.encoding !== 'mapbox')) return null;
+            return {
+                template: fb.tiles[0],
+                encoding: fb.encoding,
+                tileSize: fb.tileSize || 256,
+                minzoom: fb.minzoom || 0,
+                maxzoom: fb.maxzoom
+            };
+        }
         var dem = {
             template: ts.tiles[0],
             encoding: ts.encoding,
@@ -5915,14 +5932,24 @@
         if (!map || !state.open) return true;
         var api = root.DetectLabLiveLighting;
         if (!api || typeof api.create !== 'function') return false;
+        /* The row off always works — and clears a failure latched earlier,
+         * so turning it on again really does retry (the row's message says
+         * exactly that) instead of reporting the same failure for ever. */
+        var on = !!snapshot && !!snapshot.enabled && Number(snapshot.master == null ? 1 : snapshot.master) > 0;
+        if (!on) {
+            liveLightingFailed = false;
+            if (liveLighting) {
+                try { liveLighting.apply(snapshot); } catch (e) { pushError('live lighting: ' + String((e && e.message) || e)); }
+            }
+            return true;
+        }
         if (liveLightingFailed) return false;
         var fresh = false;
         if (!liveLighting) {
             var dem = liveDem();
-            if (!dem) {
-                liveLightingFailed = true;
-                return false;
-            }
+            /* No DEM yet is not a failure to latch: the archive header may
+             * still be on its way, and the next pass tries again. */
+            if (!dem) return false;
             try {
                 liveLighting = api.create(MAPLIBRE || root.maplibregl, map, {
                     dem: dem,
