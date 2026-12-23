@@ -1266,7 +1266,7 @@
 // large settings group (js/terrain-options.js). js/lidar-hillshade.js,
 // js/terrain-gl.js, js/terrain-options.js and css/terrain-sheet.css changed.
 // Installed PWAs must refetch them.
-const CACHE_NAME = 'detectlab-v499-hist-native-calibration';
+const CACHE_NAME = 'detectlab-v500-hist-lowzoom-guard';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1360,7 +1360,7 @@ const PRECACHE_URLS = [
   'js/visualization-modes.js?v=20261223-shade-info',
   'js/map3d-terrain.js?v=20261223-lidar-light-fix',
   // v486: „Austro-Ungaria sec XIX” (PMTiles) — see the CACHE_NAME note.
-  'js/historical-pmtiles.js?v=20261223-hist-zoom-clamp',
+  'js/historical-pmtiles.js?v=20261223-hist-lowzoom-guard',
   // v488: the historical-world catalogue's panel rows (see the CACHE_NAME note).
   'js/historical-world-maps.js?v=20261223-hist-world-maps',
   // v487: the LiDAR relief lit live, the live lighting layers' lifecycle (see the CACHE_NAME note).
@@ -1370,9 +1370,9 @@ const PRECACHE_URLS = [
   'js/visualization-modes.js?v=20261223-lidar-relight',
   'js/map3d-live-lighting.js?v=5',
   'js/map3d-terrain.js?v=20261223-lidar-relight',
-  'js/layer-registry.js?v=20261223-hist-native-calibration',
+  'js/layer-registry.js?v=20261223-hist-lowzoom-guard',
   'js/translations.js?v=20261222-austro-hungary-19',
-  'js/map-app.js?v=20261223-hist-native-calibration',
+  'js/map-app.js?v=20261223-hist-lowzoom-guard',
   'js/layer-panel-rows.js?v=20261223-hist-world-maps',
   'js/vertical-opacity-control.js?v=20261223-hist-world-maps',
   'js/subscriptions.js?v=20261223-hist-world-maps',
@@ -1402,7 +1402,7 @@ const PRECACHE_URLS = [
   'js/apm-next/apm-ui.js?v=20261221-layers-off',
   // v482: the „Historical images” switch and year bar (see the CACHE_NAME note).
   'data/historical-imagery-catalog.js?v=20261221-historical-images',
-  'js/historical-imagery.js?v=20261221-historical-images',
+  'js/historical-imagery.js?v=20261223-hist-lowzoom-guard',
   'js/historical-imagery-ui.js?v=20261221-historical-images',
   'css/historical-imagery.css?v=20261221-historical-images',
   'css/styles.css?v=20261223-shade-info-coverage',

@@ -1153,6 +1153,16 @@
             return periods[entry.key];
         }
 
+        /* Out-of-range zooms composite at the map zoom (registry helper):
+         * Leaflet's native level scaling mints 4^gap tiles and froze the
+         * tab when a deep-native source was enabled from a far zoom-out. */
+        function patchNativeRange(layer, loaderKind) {
+            var DL = registry();
+            if (DL && DL.patchHistoricalTileLayer) {
+                try { DL.patchHistoricalTileLayer(layer, loaderKind); } catch (err) { /* keep Leaflet's own rendering */ }
+            }
+        }
+
         function buildLayer(entry) {
             var map = getMap();
             if (!map || !L) return null;
@@ -1167,8 +1177,16 @@
             if (entry.tileSize) options.tileSize = entry.tileSize;
             var extent = boundsOf(entry);
             if (extent) options.bounds = extent;
-            if (entry.type === 'tms') return L.tileLayer(entry.url, options);
-            if (entry.type === 'wms') return new C.BboxTileLayer(entry.url, options);
+            if (entry.type === 'tms') {
+                var tmsLayer = L.tileLayer(entry.url, options);
+                patchNativeRange(tmsLayer);
+                return tmsLayer;
+            }
+            if (entry.type === 'wms') {
+                var wmsLayer = new C.BboxTileLayer(entry.url, options);
+                patchNativeRange(wmsLayer, 'getTileUrl');
+                return wmsLayer;
+            }
             if (entry.type === 'timelapse') {
                 var tl = new C.TimelapseLayer(options);
                 tl.year = Number(entry.key.replace(/^gtl-/, ''));

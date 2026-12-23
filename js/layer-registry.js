@@ -5274,17 +5274,176 @@
         };
     }
 
-    function probeTemplateUrl(layer, lat, lng, z) {
+    function tileTemplateUrl(layer, z, x, y) {
         var template = layer._url || '';
         if (template.indexOf('{z}') === -1) return null;
-        var t = xyzForLatLng(lat, lng, z);
-        var url = template.replace('{z}', String(z)).replace('{x}', String(t.x)).replace('{y}', String(t.y));
+        var url = template.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y));
         if (url.indexOf('{s}') !== -1) {
             var subs = (layer.options && layer.options.subdomains) || 'abc';
-            url = url.replace('{s}', String(subs[(t.x + t.y) % subs.length]));
+            url = url.replace('{s}', String(subs[(x + y) % subs.length]));
         }
         if (url.indexOf('{r}') !== -1) url = url.replace('{r}', '');
         return url;
+    }
+
+    function probeTemplateUrl(layer, lat, lng, z) {
+        var t = xyzForLatLng(lat, lng, z);
+        return tileTemplateUrl(layer, z, t.x, t.y);
+    }
+
+    /* ── bounded rendering outside the native range ─────────────────────
+     * Leaflet's own answer to "show a z13 pyramid at map zoom 5" is its
+     * minNativeZoom/maxNativeZoom level scaling: it mints every native
+     * tile under the viewport and scales the container. The tile count
+     * grows by 4 per missed level — a gap of 4 already means ~10k tiles
+     * (Königsberg at map zoom 9 froze the tab), a gap of 8 millions.
+     * So historical layers must NOT rely on that scaling: they render at
+     * the MAP zoom (bounded tile count) and composite each tile from the
+     * native pyramid:
+     *   · inside the range: the tile itself (Leaflet's own path);
+     *   · above it (overzoom): the parent tile, cropped to this tile's
+     *     quadrant and scaled up — exact;
+     *   · below it (underzoom): the native tiles covering this tile,
+     *     drawn scaled down — exact for gaps of 1–2 levels; for deeper
+     *     gaps an 8×8 sampling of blocks (one native tile per block,
+     *     stretched over the block) keeps the geography approximately
+     *     right with at most 64 loads per screen tile, at every zoom.
+     * nativeTilePlan() is the pure geometry of that; drawNativePlan()
+     * executes it against a per-source loader. */
+    function nativeTilePlan(coords, nativeMin, nativeMax, size) {
+        var plan = [];
+        var z = coords.z, x = coords.x, y = coords.y;
+        if (z > nativeMax) {
+            var div = Math.pow(2, z - nativeMax);
+            var mask = div - 1;
+            plan.push({
+                z: nativeMax, x: Math.floor(x / div), y: Math.floor(y / div),
+                sx: (x & mask) * size / div, sy: (y & mask) * size / div,
+                sw: size / div, sh: size / div, dx: 0, dy: 0, dw: size, dh: size
+            });
+            return plan;
+        }
+        if (z < nativeMin) {
+            var gap = nativeMin - z;
+            var span = Math.pow(2, gap);
+            if (gap <= 2) {
+                var cell = size / span;
+                for (var iy = 0; iy < span; iy++) {
+                    for (var ix = 0; ix < span; ix++) {
+                        plan.push({
+                            z: nativeMin, x: x * span + ix, y: y * span + iy,
+                            sx: 0, sy: 0, sw: size, sh: size,
+                            dx: ix * cell, dy: iy * cell, dw: cell, dh: cell
+                        });
+                    }
+                }
+            } else {
+                var B = 8, block = size / B, per = span / B;
+                for (var by = 0; by < B; by++) {
+                    for (var bx = 0; bx < B; bx++) {
+                        plan.push({
+                            z: nativeMin,
+                            x: x * span + Math.floor((bx + 0.5) * per),
+                            y: y * span + Math.floor((by + 0.5) * per),
+                            sx: 0, sy: 0, sw: size, sh: size,
+                            dx: bx * block, dy: by * block, dw: block, dh: block
+                        });
+                    }
+                }
+            }
+        }
+        return plan;
+    }
+
+    /* Draw a nativeTilePlan onto a canvas. `loader(z, x, y)` resolves an
+     * image element (or null for a missing tile) and may reject on a real
+     * source failure, which propagates. */
+    function drawNativePlan(plan, loader, canvas) {
+        var ctx = canvas && typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
+        if (!ctx) return Promise.resolve(false);
+        var ok = true;
+        return Promise.all(plan.map(function (p) {
+            return loader(p.z, p.x, p.y).then(function (img) {
+                if (!img) return;
+                try { ctx.drawImage(img, p.sx, p.sy, p.sw, p.sh, p.dx, p.dy, p.dw, p.dh); }
+                catch (e) { ok = false; /* tainted/blocked image: leave transparent */ }
+            });
+        })).then(function () { return ok; });
+    }
+
+    function loadTileImage(layer, url) {
+        return new Promise(function (resolve) {
+            var doc = root && root.document;
+            if (!doc || typeof doc.createElement !== 'function') { resolve(null); return; }
+            try {
+                var img = doc.createElement('img');
+                var co = layer.options && layer.options.crossOrigin;
+                if (co || co === '') img.crossOrigin = co === true ? '' : co;
+                img.onload = function () { resolve(img); };
+                img.onerror = function () { resolve(null); };
+                img.src = url;
+            } catch (e) { resolve(null); }
+        });
+    }
+
+    /* Make a Leaflet tile layer render out-of-range zooms by compositing
+     * (see above) instead of Leaflet's count-exploding level scaling.
+     * The layer's own min/maxNativeZoom options stay as the declared
+     * range (the 3D mirror reads them); only the zoom clamp is neutralised
+     * so _tileZoom follows the map zoom and the tile count stays bounded.
+     * loaderKind 'template' (XYZ: substitute {z}/{x}/{y} in layer._url)
+     * or 'getTileUrl' (WMS/Bbox: ask the layer for the native tile URL). */
+    function patchHistoricalTileLayer(layer, loaderKind) {
+        if (!layer || layer._dlNativePatched || typeof layer.createTile !== 'function') return layer;
+        var doc = root && root.document;
+        if (!doc || typeof doc.createElement !== 'function') return layer;
+        layer._dlNativePatched = true;
+        layer._clampZoom = function (z) { return z; };
+        var origCreateTile = layer.createTile;
+        var inflight = new Map();
+        if (typeof layer.on === 'function') {
+            layer.on('tileunload', function (event) {
+                var req = event && event.tile ? inflight.get(event.tile) : null;
+                if (req) req.cancelled = true;
+            });
+        }
+        layer.createTile = function (coords, done) {
+            var opts = layer.options || {};
+            var nMin = opts.minNativeZoom, nMax = opts.maxNativeZoom;
+            if (nMin == null && nMax == null) return origCreateTile.call(layer, coords, done);
+            if (nMin == null) nMin = 0;
+            if (nMax == null) nMax = opts.maxZoom == null ? 20 : opts.maxZoom;
+            if (coords.z >= nMin && coords.z <= nMax) return origCreateTile.call(layer, coords, done);
+            var size = 256;
+            try {
+                var ts = layer.getTileSize && layer.getTileSize();
+                if (ts && ts.x) size = ts.x;
+            } catch (e) { /* default 256 */ }
+            var canvas = doc.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            var req = { cancelled: false };
+            inflight.set(canvas, req);
+            var plan = nativeTilePlan(coords, nMin, nMax, size);
+            var loader = function (z, x, y) {
+                var url = null;
+                try {
+                    url = loaderKind === 'getTileUrl'
+                        ? layer.getTileUrl({ x: x, y: y, z: z })
+                        : tileTemplateUrl(layer, z, x, y);
+                } catch (e) { url = null; }
+                return url ? loadTileImage(layer, url) : Promise.resolve(null);
+            };
+            drawNativePlan(plan, loader, canvas).then(function () {
+                inflight.delete(canvas);
+                if (!req.cancelled && typeof done === 'function') done(null, canvas);
+            }, function () {
+                inflight.delete(canvas);
+                if (!req.cancelled && typeof done === 'function') done(null, canvas);
+            });
+            return canvas;
+        };
+        return layer;
     }
 
     function probeImageExists(url) {
@@ -5398,6 +5557,11 @@
         }
         var layer = Lref.tileLayer(url2d(id), tile2dOptions(id, extra));
         if (layer && !layer.options) layer.options = {};
+        /* Bounded rendering outside the native range (see
+         * patchHistoricalTileLayer): without it, enabling a z10+ sheet
+         * from a far zoom-out explodes Leaflet's tile count and hangs
+         * the tab. The calibrated range below feeds the compositor. */
+        patchHistoricalTileLayer(layer);
         var cached = _nativeRangeCache[id] || null;
         if (cached) applyNativeRange(layer, id, cached);
         var done = !!cached;
@@ -5706,6 +5870,9 @@
         /* 2D adapters */
         wms2dOptions: wms2dOptions,
         tile2dOptions: tile2dOptions,
+        patchHistoricalTileLayer: patchHistoricalTileLayer,
+        nativeTilePlan: nativeTilePlan,
+        drawNativePlan: drawNativePlan,
         historicalTileLayer: historicalTileLayer,
         _findNativeInterval: findNativeInterval,
         _nativeRangeCache: _nativeRangeCache,

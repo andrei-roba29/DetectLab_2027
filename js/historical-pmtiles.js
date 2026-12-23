@@ -378,9 +378,11 @@
         var box = headerBox(h);
         var changed = false;
         /* The layer shows at every zoom: below the archive's first level
-         * Leaflet scales that level down (minNativeZoom), above its last
-         * it scales up (maxNativeZoom) — the archive's own window is the
-         * native range, not the layer's visibility range. */
+         * and above its last, createTileComposited draws the native
+         * tiles into the map-zoom tile — the archive's own window is the
+         * native range, not the layer's visibility range. (Leaflet's
+         * native level scaling is disabled in leafletLayer: it mints
+         * 4^gap tiles under the viewport and froze the tab.) */
         if (layer.options.minZoom !== 0) { layer.options.minZoom = 0; changed = true; }
         if (layer.options.minNativeZoom !== h.minZoom) { layer.options.minNativeZoom = h.minZoom; changed = true; }
         if (layer.options.maxNativeZoom !== h.maxZoom) { layer.options.maxNativeZoom = h.maxZoom; changed = true; }
@@ -398,6 +400,14 @@
     }
 
     function release(request) {
+        if (request.urls && request.urls.length) {
+            /* composited tiles: several object URLs per element */
+            var urls = request.urls.slice();
+            request.urls.length = 0;
+            setTimeout(function () {
+                urls.forEach(function (u) { try { root.URL.revokeObjectURL(u); } catch (e) { /* already gone */ } });
+            }, 0);
+        }
         if (!request.url) return;
         var url = request.url;
         request.url = null;
@@ -470,6 +480,64 @@
         return img;
     }
 
+    /**
+     * One MAP-zoom tile outside the archive's range, composited from the
+     * native pyramid (the registry's plan): above it, the parent tile
+     * cropped to this tile's quadrant; below it, the native tiles
+     * covering it (sampled 8×8 when the gap is deep). Leaflet's own
+     * level scaling mints every native tile under the viewport — 4^gap
+     * tiles, which froze the tab when a z13 archive was enabled at map
+     * zoom 5 (Königsberg). Here the tile count is the map zoom's, always.
+     * Unloads go through the same pending registry as createTile
+     * (cancelTile); the object URLs are released there.
+     */
+    function createTileComposited(id, coords, done, nMin, nMax) {
+        var e = entry(id);
+        var DL = root.DetectLabLayers;
+        var doc = root.document;
+        var canvas = doc.createElement('canvas');
+        canvas.width = TILE_SIZE;
+        canvas.height = TILE_SIZE;
+        var request = { controller: null, url: null, urls: [], settled: false };
+        e.pending.set(canvas, request);
+        function finish() {
+            if (request.settled) return;
+            request.settled = true;
+            e.pending.delete(canvas);
+            release(request);
+            if (typeof done === 'function') done(null, canvas);
+        }
+        if (!DL || typeof DL.nativeTilePlan !== 'function' || typeof DL.drawNativePlan !== 'function') {
+            finish();   /* transparent: the registry always loads first */
+            return canvas;
+        }
+        var reported = false;
+        var plan = DL.nativeTilePlan(coords, nMin, nMax, TILE_SIZE);
+        var loader = function (z, x, y) {
+            return tile(id, z, x, y).then(function (result) {
+                if (!result) { e.tiles.missing += 1; return null; }
+                e.tiles.loaded += 1;
+                var url = root.URL.createObjectURL(result.blob);
+                request.urls.push(url);
+                return new Promise(function (resolve) {
+                    var img = doc.createElement('img');
+                    img.onload = function () { resolve(img); };
+                    img.onerror = function () { resolve(null); };
+                    img.src = url;
+                });
+            }, function (error) {
+                if (!reported) {
+                    reported = true;
+                    e.tiles.failed += 1;
+                    noteError(id, error);
+                }
+                return null;
+            });
+        };
+        DL.drawNativePlan(plan, loader, canvas).then(finish, finish);
+        return canvas;
+    }
+
     /** The Leaflet layer of a map (created on first use, then reused). */
     function leafletLayer(id, map) {
         var e = entry(id);
@@ -508,7 +576,21 @@
         }
 
         var layer = L.gridLayer(options);
-        layer.createTile = function (coords, done) { return createTile(id, coords, done); };
+        /* Out-of-range zooms are composited at the MAP zoom (see
+         * createTileComposited): Leaflet's own min/maxNativeZoom level
+         * scaling mints 4^gap native tiles under the viewport — enabling
+         * a z13 archive at map zoom 5 froze the tab (Königsberg). The
+         * declared range in options stays for the 3D mirror; only the
+         * tile-zoom clamp is neutralised, so _tileZoom follows the map
+         * zoom and the tile count stays bounded at every zoom. */
+        layer._clampZoom = function (z) { return z; };
+        layer.createTile = function (coords, done) {
+            var h = e.header;
+            var nMin = h ? h.minZoom : options.minNativeZoom;
+            var nMax = h ? h.maxZoom : options.maxNativeZoom;
+            if (coords.z >= nMin && coords.z <= nMax) return createTile(id, coords, done);
+            return createTileComposited(id, coords, done, nMin, nMax);
+        };
         layer.on('tileunload', function (event) { cancelTile(id, event.tile); });
         layer.on('tileerror', function () { /* the reason is already on the status line */ });
         e.layer = layer;

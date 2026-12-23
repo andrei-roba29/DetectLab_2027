@@ -111,6 +111,17 @@ lowest native level then shows from zoom 0 up and the highest from its
 level to the map ceiling, whatever was declared. PMTiles archives need no
 probing: the header is the truth. WMS renders at any zoom natively.
 
+One more render path had to change (v500): Leaflet's own out-of-range scaling
+mints every native tile under the viewport — 4^gap tiles — so enabling a
+z13–17 archive (Königsberg) at map zoom 5 froze the tab. Historical layers no
+longer use that scaling: out-of-range tiles are composited at the MAP zoom
+from the native pyramid — the parent tile cropped above the ceiling, the
+covering native tiles below the floor (exact for gaps of 1–2 levels, an 8×8
+sampling deeper) — so the tile count is always the map zoom's. The declared
+native range stays in `options` for the 3D mirror; only the tile-zoom clamp
+is neutralised (`DL.patchHistoricalTileLayer` for XYZ/WMS/Bbox layers, the
+compositor inside `js/historical-pmtiles.js` for archives).
+
 ## 5. Extending the catalogue
 
 Append rows to the `HIST_WORLD_MAPS` literal in `js/layer-registry.js`

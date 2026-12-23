@@ -5413,13 +5413,13 @@
          depend on. -->
     <script src="js/finland-tm35.js?v=20261019-finland-filter"></script>
     <script src="js/finland-layers.config.js?v=20261213-ro-country-titles"></script>
-    <script src="js/layer-registry.js?v=20261223-hist-native-calibration"></script>
+    <script src="js/layer-registry.js?v=20261223-hist-lowzoom-guard"></script>
     <!-- Historical images (js/historical-imagery.js): the engine behind the
          "Historical images" switch of the Raster Basemap row and the year bar
          under the map. Its catalog is generated from Iconem's terrain-viewer
          (tools/build-historical-imagery-catalog.mjs) and loads first. -->
     <script src="data/historical-imagery-catalog.js?v=20261221-historical-images"></script>
-    <script src="js/historical-imagery.js?v=20261221-historical-images"></script>
+    <script src="js/historical-imagery.js?v=20261223-hist-lowzoom-guard"></script>
     <!-- Roman roads („Drumuri romane”): the parser owns the record/geometry
          format, the layer paints the road network on canvas tiles, and the
          worker streams + parses the NDJSON off the main thread. map-app.js
@@ -5434,7 +5434,7 @@
          its dates. Must load before map-app.js. -->
     <script src="js/basemap-ge-historical.js?v=20261219-default-basemaps"></script>
     <script src="js/basemap-sources.js?v=20261219-default-basemaps"></script>
-    <script src="js/map-app.js?v=20261223-hist-native-calibration"></script>
+    <script src="js/map-app.js?v=20261223-hist-lowzoom-guard"></script>
     <script src="js/romania-heritage.js?v=20261213-legacy-hover"></script>
     <link rel="stylesheet" href="css/romania-heritage.css?v=20261102-ro-heritage">
     <link rel="stylesheet" href="css/rvt-panel.css?v=20261101-robust-train">
@@ -5472,7 +5472,7 @@
          2D layer that reads the archive with HTTP range requests, the row's
          status line and its tile photo. Loads after the registry and the
          pmtiles library, and before the row chrome that asks it for photos. -->
-    <script src="js/historical-pmtiles.js?v=20261223-hist-zoom-clamp"></script>
+    <script src="js/historical-pmtiles.js?v=20261223-hist-lowzoom-guard"></script>
     <!-- The historical-world PMTiles catalogue's panel rows (grouped by region,
          with search), built on the registry definitions and the reader above.
          Loads before the row chrome, which photographs its rows. -->

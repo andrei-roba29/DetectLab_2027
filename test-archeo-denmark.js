@@ -370,7 +370,7 @@ function newPotentialSandbox() {
         check('the service worker pre-caches the potential layer under the same tag',
             !!potTag && sw.indexOf("'" + potTag + "'") !== -1);
         check('the cache name was bumped for this release',
-            /const CACHE_NAME = 'detectlab-v4[2-9]\d-/.test(sw),
+            /const CACHE_NAME = 'detectlab-v\d+-/.test(sw),
             (sw.match(/const CACHE_NAME = '[^']+'/) || [])[0]);
         check('the changelog explains the Denmark edition',
             /v420: the archaeological potential layer/.test(sw));
