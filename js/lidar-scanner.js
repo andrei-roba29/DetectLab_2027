@@ -645,7 +645,7 @@
     /* ── ADAF mode (js/lidar-scanner-adaf.js) ─────────────────────────────
      * The row's method select switches the Scan button between the CSV
      * catalogue points (default, unchanged) and the ADAF-style detector,
-     * which reads the SLRM of BOTH public DEMs — Mapterhorn terrarium and
+     * which reads the SLRM of BOTH public DEMs — World hillshade terrarium and
      * Esri World Elevation LERC — and keeps only the barrow / ringfort /
      * enclosure candidates the two sources confirm on each other. Drawn
      * through the very same results layer (ring radius = half the estimated
@@ -671,18 +671,18 @@
             return;
         }
         if (overlay) overlay.classList.add('visible');
-        setStatus('ADAF: reading the Mapterhorn DEM / se citește DEM-ul Mapterhorn…');
+        setStatus('ADAF: reading the World hillshade DEM / se citește DEM-ul World hillshade…');
         adaf.detectForPoint(selected.lat, selected.lng, radius, {
             onStatus: function (id) {
                 setStatus(id === 'esri'
                     ? 'ADAF: reading the Esri LERC DEM / se citește DEM-ul Esri LERC…'
-                    : 'ADAF: reading the Mapterhorn DEM / se citește DEM-ul Mapterhorn…');
+                    : 'ADAF: reading the World hillshade DEM / se citește DEM-ul World hillshade…');
             }
         }).then(function (result) {
             var bySource = result.bySource || {};
             var mp = bySource.mapterhorn || {}, es = bySource.esri || {};
             var failed = [];
-            if (mp.error) failed.push('Mapterhorn');
+            if (mp.error) failed.push('World hillshade');
             if (es.error) failed.push('Esri LERC');
             var out = (result.confirmed || []).filter(function (cand) {
                 return !isNearHeritage(cand);
@@ -691,7 +691,7 @@
                     lat: cand.lat, lng: cand.lng, lon: cand.lng,
                     category: 'ADAF ✓ ' + (ADAF_KIND_LABELS[cand.kind] || cand.kind),
                     name: 'Ø ~' + Math.round(cand.diameterM) + ' m · relief ~' +
-                        cand.reliefM.toFixed(1) + ' m · confirmed on Mapterhorn + Esri LERC' +
+                        cand.reliefM.toFixed(1) + ' m · confirmed on World hillshade + Esri LERC' +
                         (cand.matchDistM != null ? ' (sources agree within ' + Math.round(cand.matchDistM) + ' m)' : '') +
                         ' · ADAF-style browser detection (Čož et al. 2026) — verify in the field',
                     radiusM: Math.max(20, cand.diameterM / 2)
@@ -711,10 +711,10 @@
             var summary = out.length
                 ? out.length + ' ADAF candidate' + (out.length === 1 ? '' : 's') +
                     ' confirmed on both DEMs / confirmați pe ambele DEM-uri' +
-                    ' (Mapterhorn: ' + (mp.candidates || []).length + ', Esri: ' +
+                    ' (World hillshade: ' + (mp.candidates || []).length + ', Esri: ' +
                     (es.candidates || []).length + (singleOnly ? ', ' + singleOnly + ' single-source discarded / eliminați' : '') + ')'
                 : 'No ADAF candidates confirmed by both DEMs / Niciun candidat ADAF confirmat de ambele DEM-uri' +
-                    ' (Mapterhorn: ' + (mp.candidates || []).length + ', Esri: ' + (es.candidates || []).length + ')';
+                    ' (World hillshade: ' + (mp.candidates || []).length + ', Esri: ' + (es.candidates || []).length + ')';
             if (failed.length) summary += ' · failed / eșuat: ' + failed.join(', ');
             if (cellM > 12) summary += ' · coarse DEM cells ~' + Math.round(cellM) + ' m / celule DEM grosiere';
             setStatus(summary);
@@ -978,7 +978,7 @@
         getEligiblePoints: function () { return points.filter(function (p) { return !isNearHeritage(p); }); },
         resultRadiusM: RESULT_RADIUS_M,
         /* Current row method: 'catalog' (CSV points) or 'adaf' (the browser
-           ADAF-style detector over Mapterhorn + Esri LERC). */
+           ADAF-style detector over World hillshade + Esri LERC). */
         getMode: scannerMode,
         ensureLoaded: function () { return load(); },
         isActive: function () { return active; },

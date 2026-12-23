@@ -52,11 +52,11 @@
         const result = {
             mapterhorn: {
                 sparse: true,
-                label: 'Mapterhorn',
+                label: 'World hillshade',
                 tiles: ['https://tiles.mapterhorn.com/{z}/{x}/{y}.webp'],
                 tileSize: 512,
                 maxzoom: 18,
-                attribution: '© Mapterhorn · mapterhorn.com'
+                attribution: '© World hillshade · mapterhorn.com'
             },
             esri: {
                 label: 'Esri World Elevation · LERC',
@@ -109,7 +109,7 @@
             load: (coords) => window.terrainGlobal.gemTile(coords)
         };
         // The 3D view's own provider, when it is not one of the entries above
-        // already (Mapterhorn is the default there and here) or when its tiles
+        // already (World hillshade is the default there and here) or when its tiles
         // were overridden.
         if (
             !configured.missingKey &&
@@ -365,7 +365,7 @@
         try {
             tile = await promise;
         } catch (error) {
-            /* Sparse coverage (Mapterhorn past its overview answers 404):
+            /* Sparse coverage (World hillshade past its overview answers 404):
              * the parent tile stands in, at every zoom — a hole in a sparse
              * pyramid is not "elevation unavailable", and failing the tile
              * put that message on the whole row for what is a missing tile

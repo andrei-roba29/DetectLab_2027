@@ -1069,7 +1069,7 @@
 //   Prussian 1877-1920) are listed under Historical maps
 //   (js/danish-layers.config.js); installed PWAs must refetch that file.
 // v463: MapLibre GL JS 6.22 (js/maplibre-gl.js + js/maplibre-gl-worker.js),
-//   Mapterhorn as the default DEM, and live GL lighting on the 3D terrain
+//   World hillshade as the default DEM, and live GL lighting on the 3D terrain
 //   (js/map3d-live-lighting.js). Re-tags the SDK, the registry, the viewer,
 //   the visualization modes and Global Heritage.
 // v464: the Download and Snapshot fold of the terrain sheet
@@ -1155,7 +1155,7 @@
 //   (v4) changed; data/lidar-attribution.json is new. Installed PWAs must
 //   refetch them.
 // v478: Lighting Effects come back over a sparse DEM pyramid. A DEM tile the
-//   provider does not serve (Mapterhorn past its overview, a hole in the
+//   provider does not serve (World hillshade past its overview, a hole in the
 //   pyramid) now schedules the frame in which the live layers ask for the
 //   nearest ancestor that does exist — a map that was idle when the answer
 //   came used to render none, so the light stayed invisible until the user
@@ -1266,7 +1266,7 @@
 // large settings group (js/terrain-options.js). js/lidar-hillshade.js,
 // js/terrain-gl.js, js/terrain-options.js and css/terrain-sheet.css changed.
 // Installed PWAs must refetch them.
-const CACHE_NAME = 'detectlab-v494-lidar-default-arcgis';
+const CACHE_NAME = 'detectlab-v495-world-hillshade-coverage';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1357,7 +1357,7 @@ const PRECACHE_URLS = [
   // v490: the composite fallback — LiDAR tiles as base relief (see the CACHE_NAME note).
   // v489: the LiDAR hillshade lit live without a readable archive (see the CACHE_NAME note).
   'js/terrain-tiles.js?v=12',
-  'js/visualization-modes.js?v=20261223-lidar-light-fix',
+  'js/visualization-modes.js?v=20261223-shade-info',
   'js/map3d-terrain.js?v=20261223-lidar-light-fix',
   // v486: „Austro-Ungaria sec XIX” (PMTiles) — see the CACHE_NAME note.
   'js/historical-pmtiles.js?v=20261223-hist-world-maps',
@@ -1405,7 +1405,7 @@ const PRECACHE_URLS = [
   'js/historical-imagery.js?v=20261221-historical-images',
   'js/historical-imagery-ui.js?v=20261221-historical-images',
   'css/historical-imagery.css?v=20261221-historical-images',
-  'css/styles.css?v=20261223-hist-world-maps',
+  'css/styles.css?v=20261223-shade-info-coverage',
   'css/terrain-sheet.css?v=9',
   'js/visualization-modes.js?v=16',
   'js/map-app.js?v=20261221-historical-images',
@@ -2486,7 +2486,7 @@ const PRECACHE_URLS = [
   // persistent. Scriptul și DATA_URL sunt re-versionate pentru PWA.
   'js/lidar-scanner.js?v=20261104-remove-fortification-45-90249',
   // v493: ADAF-style detection in the LIDAR Scanner — SLRM detector over both
-  // Mapterhorn (terrarium) and Esri World Elevation (LERC), cross-confirmed.
+  // World hillshade (terrarium) and Esri World Elevation (LERC), cross-confirmed.
   'js/lidar-scanner-adaf.js?v=20261223-adaf-scanner',
   'js/lidar-scanner.js?v=20261223-adaf-scanner',
   // v140: „Amprenta Vegetației / Vegetation Fingerprint” (premium) — primul

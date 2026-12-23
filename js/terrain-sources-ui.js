@@ -478,9 +478,9 @@ window.initTerrainSources = function (section) {
             h('pre', { text: value }));
     }
     const VERDICTS = {
-        new: ['New data here', 'Date noi aici'], finer: ['Finer than Mapterhorn here', 'Mai fin decât Mapterhorn aici'],
-        bareearth: ['Bare-earth where Mapterhorn has a surface model', 'Teren gol unde Mapterhorn are un model de suprafață'],
-        same: ['Same grid as Mapterhorn here', 'Aceeași grilă ca Mapterhorn aici'], coarser: ['Coarser than Mapterhorn here', 'Mai grosier decât Mapterhorn aici']
+        new: ['New data here', 'Date noi aici'], finer: ['Finer than World hillshade here', 'Mai fin decât World hillshade aici'],
+        bareearth: ['Bare-earth where World hillshade has a surface model', 'Teren gol unde World hillshade are un model de suprafață'],
+        same: ['Same grid as World hillshade here', 'Aceeași grilă ca World hillshade aici'], coarser: ['Coarser than World hillshade here', 'Mai grosier decât World hillshade aici']
     };
     function sourceBlock(entry) {
         const el = h('div', { class: 'ts-src-info' });
@@ -494,7 +494,7 @@ window.initTerrainSources = function (section) {
         add(t(['Dataset page', 'Pagina setului de date']), entry.infoUrl, entry.infoUrl);
         add(t(['Extent', 'Extindere']), entry.bounds ? entry.bounds.map((v) => +v.toFixed(4)).join(', ') : '');
         add('DOI', entry.doi);
-        if (entry.compare) rows.append(h('dt', { text: t(['Compared with Mapterhorn', 'Comparat cu Mapterhorn']) }), h('dd', { text: t(VERDICTS[entry.compare.verdict]) + ' (' + S.formatRes(entry.compare.ours) + ' vs ' + S.formatRes(entry.compare.theirs) + ')' }));
+        if (entry.compare) rows.append(h('dt', { text: t(['Compared with World hillshade', 'Comparat cu World hillshade']) }), h('dd', { text: t(VERDICTS[entry.compare.verdict]) + ' (' + S.formatRes(entry.compare.ours) + ' vs ' + S.formatRes(entry.compare.theirs) + ')' }));
         if (rows.childElementCount) el.append(rows);
         if (entry.attributionNote) el.append(h('p', { class: 'ts-src-note', text: entry.attributionNote }));
         if (entry.citation) el.append(h('p', { class: 'ts-src-note', text: entry.citation }));

@@ -16,7 +16,7 @@
  * doi:10.1016/j.jasrep.2026.105733.
  *
  * Both DEMs, separately, then cross-checked: the detector runs once on the
- * Mapterhorn terrarium tiles and once on the Esri World Elevation LERC
+ * World hillshade terrarium tiles and once on the Esri World Elevation LERC
  * tiles (the tile engine of js/terrain-tiles.js decodes both), and only
  * candidates both sources agree on are drawn. The zoom follows the scanner
  * radius slider, widening so the tile count stays computable; the reported
@@ -476,7 +476,7 @@
         else if (rootRef.terrainRasterSources) sources = rootRef.terrainRasterSources();
         if (!elevation) return Promise.reject(new Error('DEM tile engine unavailable'));
         if (!sources || !sources.mapterhorn || !sources.esri)
-            return Promise.reject(new Error('Mapterhorn / Esri DEM sources unavailable'));
+            return Promise.reject(new Error('World hillshade / Esri DEM sources unavailable'));
         var runEnv = { elevation: elevation };
 
         var bySource = {};

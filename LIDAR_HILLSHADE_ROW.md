@@ -267,9 +267,12 @@ held — nothing is downloaded twice.
 
 ## Cache
 
-`CACHE_NAME = 'detectlab-v494-lidar-default-arcgis'`; re-tagged
+`CACHE_NAME = 'detectlab-v495-world-hillshade-coverage'`; re-tagged
+`js/visualization-modes.js?v=20261223-shade-info`,
+`css/styles.css?v=20261223-shade-info-coverage`. (v494:
+`CACHE_NAME = 'detectlab-v494-lidar-default-arcgis'`;
 `js/terrain-gl.js?v=9`, `js/terrain-options.js?v=16`,
-`js/lidar-hillshade.js?v=3`. (v493 bumped the shell for the ADAF scanner;
+`js/lidar-hillshade.js?v=3`.) (v493 bumped the shell for the ADAF scanner;
 v491: `CACHE_NAME = 'detectlab-v491-lidar-outline-reset'`,
 `js/terrain-gl.js?v=8`, `js/terrain-options.js?v=15`,
 `js/lidar-hillshade.js?v=2`, `css/terrain-sheet.css?v=10`.) The previous URLs
@@ -314,3 +317,14 @@ new in v484.)
   group sits at its defaults and the LiDAR layer is drawn exactly as
   published on ArcGIS (provider tiles raw, no live shading over them, no
   archive hold-back); unticking restores the settings from before the tick.
+- **v495** renames the row „Hillshade” → „LiDAR/Hillshade” (both languages)
+  and rebrands every user-facing „Mapterhorn” as „World hillshade” (source
+  ids, tile URLs and the internal `mapterhorn` keys are unchanged, so no
+  lookup breaks). The row gains an ⓘ button next to its on/off switch,
+  styled like the attribution info buttons; it opens the same layer info
+  window, which now carries a coverage map of the World hillshade redrawn
+  by us on canvas — countries from the precached
+  `data/countries-50m.json`, national LiDAR footprints gold and the
+  Copernicus GLO-30 fallback hollow, from the existing coverage vector
+  tiles (`DetectLabSources.loadMapterhornCoverage`), in the popup's dark
+  theme, with a link to the original map.

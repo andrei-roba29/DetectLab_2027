@@ -7848,6 +7848,82 @@
             color: rgba(245, 240, 235, 0.78);
         }
 
+        /* World hillshade coverage map, redrawn in the layer info window
+           (index.html: #shadeCoverageMap) — dark, on the popup's own ground. */
+        .layer-info-coverage {
+            margin-top: 12px;
+            padding-top: 10px;
+            border-top: 1px solid rgba(200, 169, 110, 0.18);
+            color: rgba(245, 240, 235, 0.78);
+        }
+
+        .layer-info-coverage-title {
+            margin-bottom: 8px;
+            color: #c8a96e;
+            font-size: 0.72rem;
+            font-weight: 600;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+        }
+
+        .layer-info-coverage canvas {
+            display: block;
+            width: 100%;
+            height: auto;
+            border: 1px solid rgba(200, 169, 110, 0.25);
+            border-radius: 6px;
+            background: #14100c;
+        }
+
+        .layer-info-coverage-legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px 14px;
+            margin-top: 8px;
+            font-size: 0.74rem;
+            line-height: 1.25;
+        }
+
+        .layer-info-coverage-legend span {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .cov-swatch {
+            width: 11px;
+            height: 11px;
+            border-radius: 2px;
+            flex: none;
+            border: 1px solid rgba(200, 169, 110, 0.7);
+        }
+
+        .cov-national {
+            background: rgba(200, 169, 110, 0.65);
+        }
+
+        .cov-fallback {
+            background: rgba(165, 165, 175, 0.15);
+            border-color: rgba(165, 165, 175, 0.6);
+            border-style: dashed;
+        }
+
+        .layer-info-coverage-status {
+            margin-top: 6px;
+            min-height: 1em;
+            font-size: 0.72rem;
+            color: rgba(245, 240, 235, 0.55);
+        }
+
+        .layer-info-coverage-link {
+            color: #c8a96e;
+            font-size: 0.74rem;
+        }
+
+        .layer-info-coverage-link:hover {
+            color: #e3c98f;
+        }
+
         .layer-info-battles-heading {
             margin-bottom: 8px;
             color: #c8a96e;

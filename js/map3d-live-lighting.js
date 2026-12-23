@@ -116,7 +116,7 @@
     function decodeTile(url, encoding, signal) {
         return fetch(url, { signal: signal, credentials: 'omit' })
             .then(function (res) {
-                /* Sparse coverage (Mapterhorn past its overview) answers 404: no tile, not an error. */
+                /* Sparse coverage (World hillshade past its overview) answers 404: no tile, not an error. */
                 if (res.status === 404 || res.status === 204) return null;
                 if (!res.ok) throw new Error('HTTP ' + res.status);
                 return res.blob();
@@ -911,7 +911,7 @@ void main() {
          *  nearest loaded ancestor. Marks what it returns as used this frame.
          *
          *  A tile the provider does not serve never arrives — past the real
-         *  coverage of the DEM (Mapterhorn declares z18 everywhere, but many
+         *  coverage of the DEM (World hillshade declares z18 everywhere, but many
          *  places have real tiles only down to z15–z17, and z12 where it falls
          *  back to GLO-30; the AWS pyramid ends at z15) or in a hole of a
          *  sparse pyramid. Asking for it again on every frame repeated the same

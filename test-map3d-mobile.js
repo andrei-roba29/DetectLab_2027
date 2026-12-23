@@ -287,7 +287,7 @@ const shellVersion = Number((swJs.match(/CACHE_NAME = 'detectlab-v(\d+)-/) || []
 assert(shellVersion >= 196,
     'sw.js cache is v196 or newer so installed PWAs get the mobile fix (found v' + shellVersion + ')');
 /* Each asset is versioned by whatever last changed it: the registry by the
- * Mapterhorn DEM becoming the default, and the viewer by the MapLibre 6.22
+ * World hillshade DEM becoming the default, and the viewer by the MapLibre 6.22
  * upgrade with the live lighting layers. */
 const TAGS = {
     'js/layer-registry.js': '20261223-hist-world-maps',

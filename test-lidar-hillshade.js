@@ -257,7 +257,7 @@ async function main() {
     for (const asset of [
         'js/lidar-hillshade.js?v=3',
         'js/map-app.js?v=20261223-hist-world-maps',
-        'js/visualization-modes.js?v=20261223-lidar-light-fix',
+        'js/visualization-modes.js?v=20261223-shade-info',
         'js/terrain-options.js?v=16',
         'js/terrain-tiles.js?v=12',
         'js/terrain-gl.js?v=9'
@@ -796,7 +796,7 @@ async function main() {
             encoding: 'terrarium',
             tileSize: 512,
             maxzoom: 18,
-            attribution: '© Mapterhorn'
+            attribution: '© World hillshade'
         }),
         TERRAIN_PROVIDERS: { 'aws-terrarium': { tiles: ['https://example.invalid/{z}/{x}/{y}.png'], encoding: 'terrarium', tileSize: 256, maxzoom: 15 } },
         config: () => ({ terrain: {} })

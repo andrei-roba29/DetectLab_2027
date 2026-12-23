@@ -2989,7 +2989,7 @@ window.buildTerrainOptions = function (rows, panels, refresh) {
         'shadow',
         'Terrain (+ buildings if DSM)|Teren (+ clădiri dacă este DSM)',
         false,
-        "Cast shadows of the elevation source: the bare ground with a terrain model (DTM, e.g. Mapterhorn), buildings and trees too with a surface model (DSM). Darkens a pixel wherever the ground between it and the sun rises above the sun's own angle in the sky. Live (GPU) marches every pixel's ray over the view, in the 3D view; Tiles (CPU) computes them per tile within the Search Radius (256 px by default). Shares Phong/Hillshade's light direction. On real relief most slopes are under 30°, so long shadows need a low sun: the outer rim of the pad.|Umbrele aruncate de sursa de elevație. Live (GPU) calculează în 3D; dalele (CPU) calculează pe fiecare dală în raza de căutare. Aceeași direcție a luminii ca la Phong și hillshade."
+        "Cast shadows of the elevation source: the bare ground with a terrain model (DTM, e.g. World hillshade), buildings and trees too with a surface model (DSM). Darkens a pixel wherever the ground between it and the sun rises above the sun's own angle in the sky. Live (GPU) marches every pixel's ray over the view, in the 3D view; Tiles (CPU) computes them per tile within the Search Radius (256 px by default). Shares Phong/Hillshade's light direction. On real relief most slopes are under 30°, so long shadows need a low sun: the outer rim of the pad.|Umbrele aruncate de sursa de elevație. Live (GPU) calculează în 3D; dalele (CPU) calculează pe fiecare dală în raza de căutare. Aceeași direcție a luminii ca la Phong și hillshade."
     );
     {
         const s = settings.shadow;

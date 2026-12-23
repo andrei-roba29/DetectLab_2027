@@ -23,7 +23,7 @@ window.initVisualizationModes = function (host) {
     // The raster basemap comes first: it is what the old Satellite row was.
     const definitions = [
         ['base', 'Raster Basemap', 100, 'Hartă de bază', 'Satellite and street maps', 'Hărți satelitare și stradale'],
-        ['shade', 'Hillshade', 100, 'Umbrire relief', 'Shaded relief from one light', 'Relief umbrit de o singură lumină'],
+        ['shade', 'LiDAR/Hillshade', 100, 'LiDAR/Hillshade', 'Shaded relief from one light', 'Relief umbrit de o singură lumină'],
         ['hypsometry', 'Elevation Hypso', 35, 'Hipsometrie', 'Colours by altitude', 'Culori după altitudine'],
         ['contours', 'Contours + GeoGrid', null, 'Curbe de nivel și grid', 'Contour lines and a coordinate grid', 'Curbe de nivel și grid de coordonate'],
         ['analysis', 'Terrain Analysis', 100, 'Analiza terenului', 'Slope, aspect, curvature', 'Pantă, orientare, curbură'],
@@ -37,6 +37,9 @@ window.initVisualizationModes = function (host) {
     // state means "collapsed to basic".
     const ADV_ICON =
         '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 15 5 5 5-5M7 9l5-5 5 5"/></svg>';
+    // The ⓘ of the attribution buttons elsewhere (index.html): a circled i.
+    const INFO_ICON =
+        '<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2" /><circle cx="12" cy="7.5" r="1.3" fill="currentColor" /><rect x="10.8" y="10.5" width="2.4" height="7" rx="1.2" fill="currentColor" /></svg>';
     const advancedOn = {};
     const paintAdv = {};
     const strings = {
@@ -435,6 +438,7 @@ window.initVisualizationModes = function (host) {
         el.dataset.mode = key;
         el.innerHTML = `<div class="vm-line">
             <label class="vm-text" for="vm-on-${key}"><span class="vm-name"></span><small></small></label>
+            ${key === 'shade' ? `<button type="button" class="layer-info-btn vm-info" title="Layer info" aria-label="Layer info">${INFO_ICON}</button>` : ''}
             <label class="apm-toggle-switch"><input type="checkbox" id="vm-on-${key}"><span class="apm-toggle-track"></span></label>
         </div>
         <div class="vm-body" hidden>
@@ -475,6 +479,17 @@ window.initVisualizationModes = function (host) {
             setMode(key, row.box.checked);
             commit(key);
         };
+        if (key === 'shade') {
+            // The ⓘ next to the on/off switch opens the layer info window, as
+            // the attribution buttons elsewhere do. The window itself reveals
+            // the World hillshade coverage map (index.html), redrawn dark.
+            const infoBtn = find('.vm-info');
+            if (infoBtn) infoBtn.addEventListener('click', (event) => {
+                event.stopPropagation();
+                if (typeof window.showLayerInfo === 'function')
+                    window.showLayerInfo('LiDAR/Hillshade', '© World hillshade · mapterhorn.com', t(row.about));
+            });
+        }
         if (row.range) {
             row.range.oninput = () => {
                 updateRow(row);

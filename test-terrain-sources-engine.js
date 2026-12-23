@@ -73,7 +73,7 @@ const jsonResponse = (body, init) => Object.assign({
 (async () => {
     section('Ground resolution');
     near(S.gsdFromZoom(18, 0, 256), 0.5972, 0.001, 'one 256 px pixel at z18 on the equator');
-    near(S.gsdFromZoom(18, 0, 512), 0.2986, 0.001, 'Mapterhorn 512 px tiles are half that');
+    near(S.gsdFromZoom(18, 0, 512), 0.2986, 0.001, 'World hillshade 512 px tiles are half that');
     near(S.gsdFromZoom(15, 60, 256), 2.3887, 0.001, 'z15 at 60° N');
     near(S.gsdFromZoom(15, 0, 256), 4.7773, 0.001, 'z15 on the equator');
     check(S.gsdText(S.sourceGsd({ resolutionM: 0.5 })) === '50 cm/px', 'a declared grid is not an estimate');
@@ -84,7 +84,7 @@ const jsonResponse = (body, init) => Object.assign({
     section('Built-in terrains and the engine source');
     const env = {
         terrainRasterSources: () => ({
-            mapterhorn: { label: 'Mapterhorn', tiles: ['https://tiles.mapterhorn.com/{z}/{x}/{y}.webp'], tileSize: 512, maxzoom: 18, sparse: true, attribution: '© Mapterhorn' },
+            mapterhorn: { label: 'World hillshade', tiles: ['https://tiles.mapterhorn.com/{z}/{x}/{y}.webp'], tileSize: 512, maxzoom: 18, sparse: true, attribution: '© World hillshade' },
             esri: { label: 'Esri', encoding: 'lerc', tiles: ['https://elevation3d.arcgis.com/{z}/{y}/{x}'], maxzoom: 16 },
             aws: { label: 'AWS', tiles: ['https://s3/{z}/{x}/{y}.png'], maxzoom: 15 },
             maptiler: { label: 'MapTiler', encoding: 'mapbox', tiles: ['https://api.maptiler.com/{z}/{x}/{y}?key=k'], maxzoom: 12 },
@@ -119,11 +119,11 @@ const jsonResponse = (body, init) => Object.assign({
         .then(() => check(false, 'a TileJSON without tiles is refused'))
         .catch(() => check(true, 'a TileJSON without tiles is refused'));
 
-    section('Compared with Mapterhorn');
+    section('Compared with World hillshade');
     const verdict = (name, resolutionM) => S.compareWithMapterhorn({ name, resolutionM });
     check(verdict('NLD - AHN', 0.5).verdict === 'finer' && verdict('NLD - AHN', 0.5).theirs === 5, 'a finer national grid');
     check(verdict('ITA - TINITALY', 10).verdict === 'coarser', 'a coarser national grid');
-    check(verdict('MEX - INEGI', 15).verdict === 'new' && verdict('MEX - INEGI', 15).theirs === 30, 'where Mapterhorn falls back to GLO-30');
+    check(verdict('MEX - INEGI', 15).verdict === 'new' && verdict('MEX - INEGI', 15).theirs === 30, 'where World hillshade falls back to GLO-30');
     check(verdict('Global - SRTM', 30).verdict === 'same' && verdict('Global - SRTM', 90).verdict === 'coarser', 'the global fallback');
     check(verdict('FRA - IGN', 0.5).verdict === 'same', 'the same grid');
     check(verdict('X - Bathymetry 10m', 10).verdict === 'new', 'bathymetry has no counterpart');
@@ -212,7 +212,7 @@ const jsonResponse = (body, init) => Object.assign({
     check(!S.findLeaf(groups, 'reg:base.imagery') && !S.findLeaf(groups, 'reg:uat.uat') === false, 'a worldwide basemap has no footprint; a bounded layer has one');
     check(S.groupLeaves(groups, 'layers').length === 1 && S.groupLeaves(groups, 'histLayers').length === 3, 'leaves of a group include its children\'s');
     check(S.coverageGroupOfLeaf(groups, 'reg:uat.uat').key === 'reg:uat' && S.coverageGroupOfLeaf(groups, 'reg:uat.uat').root === 'layers' && S.coverageGroupOfLeaf(groups, 'reg:hist.austrian').root === 'histLayers' && S.coverageGroupOfLeaf(groups, 'mapterhorn').key === 'mapterhorn', 'a leaf knows its group and the top group it sits under');
-    check(S.coverageSourcePrefix('lib:x', 'IGN LiDAR') === 'Terrain library · ' && S.coverageSourcePrefix('mapterhorn', 'Mapterhorn coverage') === '', 'the prefix is dropped when the label already names the source');
+    check(S.coverageSourcePrefix('lib:x', 'IGN LiDAR') === 'Terrain library · ' && S.coverageSourcePrefix('mapterhorn', 'World hillshade coverage') === '', 'the prefix is dropped when the label already names the source');
 
     section('The selection in a link');
     const libLeaves = S.groupLeaves(groups, 'library').map(l => l.id);
@@ -285,7 +285,7 @@ const jsonResponse = (body, init) => Object.assign({
     check(withHole[0].geometry.type === 'Polygon' && withHole[0].geometry.coordinates.length === 2, 'a counter-clockwise ring inside a clockwise one is its hole');
     check(S.mvtFeatures(new Uint8Array(0), 0, 0, 0, decode).length === 0, 'an empty tile has no features');
 
-    section('Mapterhorn coverage for a view');
+    section('World hillshade coverage for a view');
     const attribution = [{ source: 'ahn', name: 'AHN', producer: 'Rijkswaterstaat', license: 'CC BY 4.0', resolution: 0.5, website: 'https://www.ahn.nl/' }, { source: 'glo30', name: 'Copernicus GLO-30', producer: 'ESA', license: 'open', resolution: 30 }];
     const coverageEnv = {
         fetch: url => { check(url === 'https://download.mapterhorn.com/attribution.json', 'the attribution table is asked once'); return Promise.resolve(jsonResponse(attribution)); },
@@ -299,7 +299,7 @@ const jsonResponse = (body, init) => Object.assign({
     };
     const coverage = await S.loadMapterhornCoverage([-90, 0.0001, -0.0001, 66.5], { env: coverageEnv, zoom: 2 });
     check(coverage.features.length === 2, 'the tiles of the view are decoded');
-    check(ahn0(coverage).properties.useAs === 'terrain' && ahn0(coverage).properties.useId === 'mapterhorn', 'a covered area offers Mapterhorn as its terrain');
+    check(ahn0(coverage).properties.useAs === 'terrain' && ahn0(coverage).properties.useId === 'mapterhorn', 'a covered area offers World hillshade as its terrain');
     const ahn = ahn0(coverage);
     check(ahn.properties.label === 'AHN' && ahn.properties.detail.includes('Rijkswaterstaat') && ahn.properties.resolutionM === 0.5 && !ahn.properties.hollow, 'a national source carries its attribution');
     check(coverage.features.find(f => f.properties.source === 'glo30').properties.hollow, 'the Copernicus fallback is hollow');
@@ -362,12 +362,12 @@ const jsonResponse = (body, init) => Object.assign({
     check(aws.sources[2].resolutionM === 231, 'GMTED reads its arc-seconds from the file name');
     const provEnv = { fetch: url => url.includes('attribution.json') ? Promise.resolve(jsonResponse(attribution)) : Promise.resolve({ ok: true, status: 200, arrayBuffer: () => Promise.resolve(tile.buffer.slice(tile.byteOffset, tile.byteOffset + tile.byteLength)) }), mvtDecode: decode };
     const prov = await S.fetchProvenance('mapterhorn', 10.5, 20.5, 2, provEnv);
-    check(prov.kind === 'mapterhorn' && prov.sources.map(s => s.code).join() === 'ahn,glo30' && prov.sources[0].attribution.producer === 'Rijkswaterstaat', 'Mapterhorn: the sources of the tile, joined with their attribution');
+    check(prov.kind === 'mapterhorn' && prov.sources.map(s => s.code).join() === 'ahn,glo30' && prov.sources[0].attribution.producer === 'Rijkswaterstaat', 'World hillshade: the sources of the tile, joined with their attribution');
     check(S.provenanceKind({ id: 'aws' }) === 'aws' && S.provenanceKind({ id: 'esri' }) === null, 'only the two open sources publish a lookup');
     await S.fetchProvenance('esri', 0, 0, 5, {}).then(() => check(false, 'another source says it has none'), e => check(/no per-location lookup/.test(e.message), 'another source says it has none'));
 
     section('Source info');
-    const entry = { name: 'Mapterhorn', type: 'terrarium', url: 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp', tileSize: 512, maxzoom: 18 };
+    const entry = { name: 'World hillshade', type: 'terrarium', url: 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp', tileSize: 512, maxzoom: 18 };
     const rows2 = S.tileUrlRows(entry);
     check(rows2.length === 2 && rows2[0].value === entry.url && rows2[1].value.includes('<Service name="TMS">') && rows2[1].value.includes('<BlockSizeX>512</BlockSizeX>'), 'a tile URL and the tile service GDAL reads it through');
     check(S.tileUrlRows({ url: 'ion/1' }).length === 0, 'a protocol source has no tile address to copy');

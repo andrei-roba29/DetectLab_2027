@@ -495,8 +495,9 @@ function makeClassList() {
     ['js/layer-registry.js', 'js/map-app.js', 'js/historical-pmtiles.js', 'js/historical-world-maps.js',
         'js/layer-panel-rows.js', 'js/vertical-opacity-control.js', 'js/subscriptions.js', 'css/styles.css']
         .forEach(file => {
-            assert.ok(html.includes(file + '?v=' + NEW_TAG), 'index.html tags ' + file);
-            assert.ok(sw.includes("'" + file + '?v=' + NEW_TAG + "'"), 'sw.js precaches ' + file);
+            const tag = file === 'css/styles.css' ? '20261223-shade-info-coverage' : NEW_TAG;
+            assert.ok(html.includes(file + '?v=' + tag), 'index.html tags ' + file);
+            assert.ok(sw.includes("'" + file + '?v=' + tag + "'"), 'sw.js precaches ' + file);
         });
     const cache = Number((sw.match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1] || 0);
     assert.ok(cache >= 488, 'the service-worker shell is bumped (v' + cache + ')');

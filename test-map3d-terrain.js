@@ -195,7 +195,7 @@ const TAG_REGISTRY = '20261223-hist-world-maps'; /* shared registry (re-tagged b
     assert(diag.totals.layers === layers.length, 'diagnostics covers every layer');
     assert(diag.terrain.provider === 'mapterhorn' && /tiles\.mapterhorn\.com/.test(diag.terrain.tiles[0]) &&
            diag.terrain.tileSize === 512 && diag.terrain.maxzoom === 18,
-        'the default DEM is the keyless Mapterhorn Terrarium pyramid (512 px, z0–z18)');
+        'the default DEM is the keyless World hillshade Terrarium pyramid (512 px, z0–z18)');
     assert(R.config().terrain.fallback === 'aws-terrarium',
         'the DEM the view falls back to is the AWS Terrarium source');
     assert(R.verify2d().ok, 'the registry agrees with the live 2D layers');
@@ -570,7 +570,7 @@ const TAG_REGISTRY = '20261223-hist-world-maps'; /* shared registry (re-tagged b
     assert(status.layers.length === api.registry.list().length, 'status() covers every registry layer');
     assert(status.terrain.provider === 'mapterhorn' &&
            status.terrain.tiles[0].indexOf('tiles.mapterhorn.com') !== -1,
-        'the default terrain is the keyless Mapterhorn DEM');
+        'the default terrain is the keyless World hillshade DEM');
     assert(status.errors.length === 0, 'nothing failed while booting headless');
     assert(status.layers.every(function (l) { return l.active3d === false; }),
         'a closed 3D view claims no layer');
@@ -725,7 +725,7 @@ const TAG_REGISTRY = '20261223-hist-world-maps'; /* shared registry (re-tagged b
 
     /* js/lidar-source.js reads the PMTiles header at open time; the viewer
      * builds its style from what the header said: ONE source, used by the
-     * terrain and by the hillshade layer. No Mapterhorn, no fallback. */
+     * terrain and by the hillshade layer. No World hillshade, no fallback. */
     const lidarCalls = { register: 0, header: 0, attribution: 0, protocol: [] };
     const archiveSpec = {
         type: 'raster-dem',
@@ -776,7 +776,7 @@ const TAG_REGISTRY = '20261223-hist-world-maps'; /* shared registry (re-tagged b
     const lidarStyle = lidarApi._buildStyle();
     assert(lidarStyle.terrain && lidarStyle.terrain.source === 'm3d-lidar-dem' &&
            !lidarStyle.sources['detectlab-dem'],
-        'the terrain is the archive; Mapterhorn is not used when it is configured');
+        'the terrain is the archive; World hillshade is not used when it is configured');
     assert.strictEqual(Object.keys(lidarStyle.sources).join(), 'm3d-lidar-dem',
         'one source only: the terrain and the hillshade read the same tiles (fetched once)');
     assert(lidarStyle.sources['m3d-lidar-dem'].maxzoom === 12 &&
