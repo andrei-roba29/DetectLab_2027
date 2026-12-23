@@ -98,6 +98,19 @@ show scaled up — in the 2D view, in the GL sources (`minzoom`/`maxzoom`) and i
 the 3D mirror alike. The red coverage rectangle that used to mark the
 out-of-range zooms no longer shows.
 
+The clamp is only as good as the declared native range, and for the XYZ
+premium sheets those declarations were guesses (v499): Bucovina declared
+z8–z15 while its bucket really holds z10–z14 — verified tile by tile — so
+the map vanished below z10 and above z14 because Leaflet requested
+nonexistent tiles at the declared (wrong) clamp. XYZ historical layers are
+therefore built through `DL.historicalTileLayer()` (`js/layer-registry.js`),
+which on first add probes the bucket itself (loads the tile over a point
+inside the coverage at candidate levels; a plain `<img>` needs no CORS),
+derives the true range and corrects `layer.options` and the def — the
+lowest native level then shows from zoom 0 up and the highest from its
+level to the map ceiling, whatever was declared. PMTiles archives need no
+probing: the header is the truth. WMS renders at any zoom natively.
+
 ## 5. Extending the catalogue
 
 Append rows to the `HIST_WORLD_MAPS` literal in `js/layer-registry.js`

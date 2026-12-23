@@ -75,9 +75,9 @@ assert(viewport, 'PREMIUM_VIEWPORT_REGIONS.walachia is defined');
 assert.deepStrictEqual(viewport.slice(1, 5).map(Number), [south, west, north, east], 'viewport region is the sheet footprint');
 
 /* The layer keeps zooms 0–20 and the bounds option (passed through
- * DL.tile2dOptions, which copies extra options onto the Leaflet layer). */
+ * DL.historicalTileLayer, which copies extra options onto the Leaflet layer). */
 const valahia = app.slice(app.indexOf('// Valahia 1855-1859 — XYZ tiles'), app.indexOf('// ── HARTA TRANSILVANIEI 1859'));
-assert(/DL\.tile2dOptions\('premium\.walachia-1855', \{[^}]*minZoom: 0, maxZoom: 20, bounds: WALACHIA_BOUNDS \}/.test(valahia),
+assert(/DL\.historicalTileLayer\('premium\.walachia-1855', \{[^}]*minZoom: 0, maxZoom: 20, bounds: WALACHIA_BOUNDS \}/.test(valahia),
   'walachia layer is created with bounds: WALACHIA_BOUNDS');
 
 /* ── 2. The retry wrapper: a failed tile is retried before it counts ─── */
@@ -140,10 +140,10 @@ function setup(delays) {
 }
 
 /* ── 3. Shipped: the new script tag and service-worker entry ─────────── */
-assert(html.includes('<script src="js/map-app.js?v=20261101-walachia-coverage"></script>'));
-assert(sw.includes("'js/map-app.js?v=20261101-walachia-coverage'"));
+assert(html.includes('<script src="js/map-app.js?v=20261223-hist-native-calibration"></script>'));
+assert(sw.includes("'js/map-app.js?v=20261223-hist-native-calibration'"));
 assert(html.includes('js/wms-health.js?v=20261221-viz-panel') && sw.includes("'js/wms-health.js?v=20261221-viz-panel'"));
 assert(read('js/wms-health.js').includes("'DetectLab hosted map data (Supabase)'") && !read('js/wms-health.js').includes('Finnish layer data (Supabase)'));
-assert(sw.includes("const CACHE_NAME = 'detectlab-v363-romania-train-only';"));
+assert(sw.includes("const CACHE_NAME = 'detectlab-v499-hist-native-calibration';"));
 
 console.log('Valahia 1855-1859 footprint and tile-retry checks passed.');

@@ -146,8 +146,8 @@ LAYERS.forEach(function (cfg) {
 });
 assert.match(ukBlock, /_TILE_MAX_NATIVE_Z'/, 'map-app reads the per-layer native-ceiling global');
 
-// One generic L.tileLayer call, built from DL.url2d/DL.tile2dOptions.
-assert.match(ukBlock, /L\.tileLayer\(DL\.url2d\(cfg\.reg\), DL\.tile2dOptions\(cfg\.reg/,
+// One generic DL.historicalTileLayer call, built from the shared registry.
+assert.match(ukBlock, /DL\.historicalTileLayer\(cfg\.reg/,
     'UK 2D tile layers are built from the shared registry (no duplicated URL)');
 assert.match(ukBlock, /toggleHistPremiumLayer\(true\)/, 'switching a UK sublayer on also arms the Historical maps master switch');
 

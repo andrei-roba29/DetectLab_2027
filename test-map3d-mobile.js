@@ -290,7 +290,7 @@ assert(shellVersion >= 196,
  * World hillshade DEM becoming the default, and the viewer by the MapLibre 6.22
  * upgrade with the live lighting layers. */
 const TAGS = {
-    'js/layer-registry.js': '20261223-hist-zoom-clamp',
+    'js/layer-registry.js': '20261223-hist-native-calibration',
     'js/map3d-terrain.js': '20261223-lidar-light-fix',
     'css/map3d-terrain.css': '20261220-lidar-globe',
     // Re-tagged whenever the catalogue changes: take the live one.

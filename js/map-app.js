@@ -14619,17 +14619,17 @@
                 map.getPane('pane_bucovina').style.pointerEvents = 'none';
 
                 // Reglabil live din consolă, fără redeploy: window.BUCOVINA_TILE_MAX_NATIVE_Z.
-                // Nivelul nativ real nu a fost încă verificat empiric (vezi lecția de azi cu
-                // UAT_TILE_Z: presupunerile despre nivelul nativ pot fi greșite) — dacă tile-
-                // urile lipsesc la un anumit zoom, testați alte valori aici înainte de a
-                // presupune că sursa nu are acoperire acolo.
-                window.BUCOVINA_TILE_MAX_NATIVE_Z = (window.BUCOVINA_TILE_MAX_NATIVE_Z !== undefined) ? window.BUCOVINA_TILE_MAX_NATIVE_Z : 15;
+                // Intervalul nativ real a fost verificat empiric în bucket (2026-12-23):
+                // există tile-uri z10–z14; z8/z9 și z15/z16 lipsesc (404). Valoarea veche
+                // (15) făcea harta să dispară peste z14. DL.historicalTileLayer calibrează
+                // oricum intervalul la prima activare, prin probarea bucket-ului.
+                window.BUCOVINA_TILE_MAX_NATIVE_Z = (window.BUCOVINA_TILE_MAX_NATIVE_Z !== undefined) ? window.BUCOVINA_TILE_MAX_NATIVE_Z : 14;
 
-                window._bucovinaMapLayer = L.tileLayer(DL.url2d('premium.bucovina'), DL.tile2dOptions('premium.bucovina', {
+                window._bucovinaMapLayer = DL.historicalTileLayer('premium.bucovina', {
                     minZoom: 8, maxZoom: 20,
                     maxNativeZoom: window.BUCOVINA_TILE_MAX_NATIVE_Z,
                     pane: 'pane_bucovina'
-                }));
+                });
 
                 window.toggleBucovinaMap = function (on) {
                     if (on) {
@@ -14664,11 +14664,11 @@
                 // Dacă apar și la zoom mai mare, crește valoarea aici.
                 window.AUSTROHU_TILE_MAX_NATIVE_Z = (window.AUSTROHU_TILE_MAX_NATIVE_Z !== undefined) ? window.AUSTROHU_TILE_MAX_NATIVE_Z : 13;
 
-                window._austrohuMapLayer = L.tileLayer(DL.url2d('premium.austro-hungarian'), DL.tile2dOptions('premium.austro-hungarian', {
+                window._austrohuMapLayer = DL.historicalTileLayer('premium.austro-hungarian', {
                     minZoom: 8, maxZoom: 20,
                     maxNativeZoom: window.AUSTROHU_TILE_MAX_NATIVE_Z,
                     pane: 'pane_austrohu'
-                }));
+                });
 
                 window.toggleAustrohuMap = function (on) {
                     if (on) {
@@ -14703,11 +14703,11 @@
                 // Dacă apar și la zoom mai mare, crește valoarea aici.
                 window.MOLDOVA1868_TILE_MAX_NATIVE_Z = (window.MOLDOVA1868_TILE_MAX_NATIVE_Z !== undefined) ? window.MOLDOVA1868_TILE_MAX_NATIVE_Z : 13;
 
-                window._moldova1868MapLayer = L.tileLayer(DL.url2d('premium.moldova-1868'), DL.tile2dOptions('premium.moldova-1868', {
+                window._moldova1868MapLayer = DL.historicalTileLayer('premium.moldova-1868', {
                     minZoom: 8, maxZoom: 20,
                     maxNativeZoom: window.MOLDOVA1868_TILE_MAX_NATIVE_Z,
                     pane: 'pane_moldova1868'
-                }));
+                });
 
                 window.toggleMoldova1868Map = function (on) {
                     if (on) {
@@ -14743,11 +14743,11 @@
                 // Dacă apar și la zoom mai mare, crește valoarea aici.
                 window.MOLDOVAWWII_TILE_MAX_NATIVE_Z = (window.MOLDOVAWWII_TILE_MAX_NATIVE_Z !== undefined) ? window.MOLDOVAWWII_TILE_MAX_NATIVE_Z : 13;
 
-                window._moldovaWwiiMapLayer = L.tileLayer(DL.url2d('premium.moldova-wwii'), DL.tile2dOptions('premium.moldova-wwii', {
+                window._moldovaWwiiMapLayer = DL.historicalTileLayer('premium.moldova-wwii', {
                     minZoom: 8, maxZoom: 20,
                     maxNativeZoom: window.MOLDOVAWWII_TILE_MAX_NATIVE_Z,
                     pane: 'pane_moldovawwii'
-                }));
+                });
 
                 window.toggleMoldovaWwiiMap = function (on) {
                     if (on) {
@@ -14782,11 +14782,11 @@
                 // Dacă apar și la zoom mai mare, crește valoarea aici.
                 window.POLISHTACTICAL1933_TILE_MAX_NATIVE_Z = (window.POLISHTACTICAL1933_TILE_MAX_NATIVE_Z !== undefined) ? window.POLISHTACTICAL1933_TILE_MAX_NATIVE_Z : 13;
 
-                window._polishTactical1933MapLayer = L.tileLayer(DL.url2d('premium.polish-tactical-1933'), DL.tile2dOptions('premium.polish-tactical-1933', {
+                window._polishTactical1933MapLayer = DL.historicalTileLayer('premium.polish-tactical-1933', {
                     minZoom: 8, maxZoom: 20,
                     maxNativeZoom: window.POLISHTACTICAL1933_TILE_MAX_NATIVE_Z,
                     pane: 'pane_polishtactical1933'
-                }));
+                });
 
                 window.togglePolishTactical1933Map = function (on) {
                     if (on) {
@@ -14821,11 +14821,11 @@
                 // Dacă apar și la zoom mai mare, crește valoarea aici.
                 window.WW1_TILE_MAX_NATIVE_Z = (window.WW1_TILE_MAX_NATIVE_Z !== undefined) ? window.WW1_TILE_MAX_NATIVE_Z : 11;
 
-                window._ww1MapLayer = L.tileLayer(DL.url2d('premium.ww1'), DL.tile2dOptions('premium.ww1', {
+                window._ww1MapLayer = DL.historicalTileLayer('premium.ww1', {
                     minZoom: 8, maxZoom: 20,
                     maxNativeZoom: window.WW1_TILE_MAX_NATIVE_Z,
                     pane: 'pane_ww1'
-                }));
+                });
 
                 window.toggleWw1Map = function (on) {
                     if (on) {
@@ -14860,11 +14860,11 @@
                 // Dacă apar și la zoom mai mare, crește valoarea aici.
                 window.WW2_TILE_MAX_NATIVE_Z = (window.WW2_TILE_MAX_NATIVE_Z !== undefined) ? window.WW2_TILE_MAX_NATIVE_Z : 10;
 
-                window._ww2MapLayer = L.tileLayer(DL.url2d('premium.ww2'), DL.tile2dOptions('premium.ww2', {
+                window._ww2MapLayer = DL.historicalTileLayer('premium.ww2', {
                     minZoom: 8, maxZoom: 20,
                     maxNativeZoom: window.WW2_TILE_MAX_NATIVE_Z,
                     pane: 'pane_ww2'
-                }));
+                });
 
                 window.toggleWw2Map = function (on) {
                     if (on) {
@@ -14899,11 +14899,11 @@
                 // Zoom-urile disponibile sunt 11-15.
                 window.BANAT_TILE_MAX_NATIVE_Z = (window.BANAT_TILE_MAX_NATIVE_Z !== undefined) ? window.BANAT_TILE_MAX_NATIVE_Z : 15;
 
-                window._banatMapLayer = L.tileLayer(DL.url2d('premium.banat'), DL.tile2dOptions('premium.banat', {
+                window._banatMapLayer = DL.historicalTileLayer('premium.banat', {
                     minZoom: 11, maxZoom: 20,
                     maxNativeZoom: window.BANAT_TILE_MAX_NATIVE_Z,
                     pane: 'pane_banat'
-                }));
+                });
 
                 window.toggleBanatMap = function (on) {
                     if (on) {
@@ -14962,8 +14962,7 @@
                 map.createPane('pane_walachia');
                 map.getPane('pane_walachia').style.zIndex = 650;
                 map.getPane('pane_walachia').style.pointerEvents = 'none';
-                window._walachiaMapLayer = withTileRetry(L.tileLayer(DL.url2d('premium.walachia-1855'),
-                    DL.tile2dOptions('premium.walachia-1855', { pane: 'pane_walachia', minZoom: 0, maxZoom: 20, bounds: WALACHIA_BOUNDS })),
+                window._walachiaMapLayer = withTileRetry(DL.historicalTileLayer('premium.walachia-1855', { pane: 'pane_walachia', minZoom: 0, maxZoom: 20, bounds: WALACHIA_BOUNDS }),
                     WALACHIA_RETRY_DELAYS_MS);
                 window.toggleWalachiaMap = function (on) {
                     if (on) {
@@ -15004,12 +15003,12 @@
                 // fullExtent-ul serviciului (Web Mercator -> WGS84): Transilvania.
                 var TRANSYLVANIA1859_BOUNDS = L.latLngBounds([[45.2059, 22.2319], [47.7300, 26.7037]]);
 
-                window._transylvania1859MapLayer = L.tileLayer(DL.url2d('premium.transylvania-1859'), DL.tile2dOptions('premium.transylvania-1859', {
+                window._transylvania1859MapLayer = DL.historicalTileLayer('premium.transylvania-1859', {
                     minZoom: 7, maxZoom: 20,
                     maxNativeZoom: window.TRANSYLVANIA1859_TILE_MAX_NATIVE_Z,
                     bounds: TRANSYLVANIA1859_BOUNDS,
                     pane: 'pane_transylvania1859'
-                }));
+                });
 
                 window.toggleTransylvania1859Map = function (on) {
                     if (on) {
@@ -15050,12 +15049,12 @@
                 // fullExtent-ul serviciului (Web Mercator -> WGS84): Galiția și Lodomeria.
                 var GALICIA1855_BOUNDS = L.latLngBounds([[46.8116, 18.3937], [50.8713, 26.6844]]);
 
-                window._galicia1855MapLayer = L.tileLayer(DL.url2d('premium.galicia-1855'), DL.tile2dOptions('premium.galicia-1855', {
+                window._galicia1855MapLayer = DL.historicalTileLayer('premium.galicia-1855', {
                     minZoom: 6, maxZoom: 20,
                     maxNativeZoom: window.GALICIA1855_TILE_MAX_NATIVE_Z,
                     bounds: GALICIA1855_BOUNDS,
                     pane: 'pane_galicia1855'
-                }));
+                });
 
                 window.toggleGalicia1855Map = function (on) {
                     if (on) {
@@ -15320,12 +15319,12 @@
                     var def = DL.get(cfg.reg);
                     var layerBounds = L.latLngBounds(def.bounds);
 
-                    window['_' + cfg.key + 'MapLayer'] = L.tileLayer(DL.url2d(cfg.reg), DL.tile2dOptions(cfg.reg, {
+                    window['_' + cfg.key + 'MapLayer'] = DL.historicalTileLayer(cfg.reg, {
                         minZoom: cfg.minZoom, maxZoom: 20,
                         maxNativeZoom: window[constName],
                         bounds: layerBounds,
                         pane: paneName
-                    }));
+                    });
 
                     window['toggle' + cfg.key.replace(/^[a-z]/, function (c) { return c.toUpperCase(); }) + 'Map'] = function (on) {
                         var layer = window['_' + cfg.key + 'MapLayer'];

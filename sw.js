@@ -1266,7 +1266,7 @@
 // large settings group (js/terrain-options.js). js/lidar-hillshade.js,
 // js/terrain-gl.js, js/terrain-options.js and css/terrain-sheet.css changed.
 // Installed PWAs must refetch them.
-const CACHE_NAME = 'detectlab-v498-adaf-segmentation';
+const CACHE_NAME = 'detectlab-v499-hist-native-calibration';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1370,9 +1370,9 @@ const PRECACHE_URLS = [
   'js/visualization-modes.js?v=20261223-lidar-relight',
   'js/map3d-live-lighting.js?v=5',
   'js/map3d-terrain.js?v=20261223-lidar-relight',
-  'js/layer-registry.js?v=20261223-hist-zoom-clamp',
+  'js/layer-registry.js?v=20261223-hist-native-calibration',
   'js/translations.js?v=20261222-austro-hungary-19',
-  'js/map-app.js?v=20261223-hist-zoom-clamp',
+  'js/map-app.js?v=20261223-hist-native-calibration',
   'js/layer-panel-rows.js?v=20261223-hist-world-maps',
   'js/vertical-opacity-control.js?v=20261223-hist-world-maps',
   'js/subscriptions.js?v=20261223-hist-world-maps',
