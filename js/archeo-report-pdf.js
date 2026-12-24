@@ -8,7 +8,7 @@
  *
  * Structure of the document
  *   1  Cover              — area, date, result summary, disclaimer
- *   2  Method             — the 3 sources, the 3 exclusions, the weighted score
+ *   2  Method             — the sources, the 4 exclusions, the weighted score
  *   3… Result pages       — score breakdown + APM / potential-zone / LIDAR
  *                           interpretation + estimated period + nearest sites
  *   …  Figures            — APM Next-Gen polygons, LIDAR, potential zones vs. sites
@@ -552,7 +552,8 @@
             radius: model.thresholds.siteRadiusM, buffer: model.thresholds.siteBufferM,
             total: model.thresholds.siteRadiusM + model.thresholds.siteBufferM
         }), { spaceAfter: 5 });
-        pt.para(tr('arch_report_excl_apm'), { spaceAfter: 8 });
+        pt.para(tr('arch_report_excl_apm'), { spaceAfter: 5 });
+        pt.para(tr('arch_report_excl_overlap', { road: model.thresholds.roadClearanceM }), { spaceAfter: 8 });
 
         pt.h2(tr('arch_report_score_title'));
         pt.para(tr('arch_report_score_formula', {
@@ -596,15 +597,43 @@
 
         var rejKeys = Object.keys(meta.rejected || {});
         if (rejKeys.length) {
+            var rejRows = [[tr('arch_report_tbl_reason'), tr('arch_report_tbl_value')]].concat(rejKeys.map(function (k) {
+                return [tr('arch_report_rej_' + k), String(meta.rejected[k])];
+            }));
+            // The exclusions list grew by exclusion D, so the method page
+            // is full: `table` silently skips rows that do not fit
+            // (pageBreakTable). Break the page BEFORE the heading when the
+            // table clearly will not fit, and re-draw heading + whole
+            // table on the next page — never lose a rejection reason.
+            var rejNeeded = 24 + rejRows.length * 36 + 8;
+            if (pt.y + rejNeeded > PAGE.h - 46) {
+                var firstPage = pt.finishPage();
+                pt.beginPage(tr('arch_report_method_title'));
+                pt.h2(tr('arch_report_rejected_title'));
+                pt.pageBreakTable = false;
+                pt.table(rejRows, [CONTENT_W - 90, 90]);
+                if (pt.pageBreakTable) {
+                    var secondPage = pt.finishPage();
+                    pt.beginPage(tr('arch_report_method_title'));
+                    pt.h2(tr('arch_report_rejected_title'));
+                    pt.pageBreakTable = false;
+                    pt.table(rejRows, [CONTENT_W - 90, 90]);
+                    return [firstPage, secondPage, pt.finishPage()];
+                }
+                return [firstPage, pt.finishPage()];
+            }
             pt.h2(tr('arch_report_rejected_title'));
-            pt.table(
-                [[tr('arch_report_tbl_reason'), tr('arch_report_tbl_value')]].concat(rejKeys.map(function (k) {
-                    return [tr('arch_report_rej_' + k), String(meta.rejected[k])];
-                })),
-                [CONTENT_W - 90, 90]
-            );
+            pt.table(rejRows, [CONTENT_W - 90, 90]);
+            if (pt.pageBreakTable) {
+                var firstPage2 = pt.finishPage();
+                pt.beginPage(tr('arch_report_method_title'));
+                pt.h2(tr('arch_report_rejected_title'));
+                pt.pageBreakTable = false;
+                pt.table(rejRows, [CONTENT_W - 90, 90]);
+                return [firstPage2, pt.finishPage()];
+            }
         }
-        return pt.finishPage();
+        return [pt.finishPage()];
     }
 
     function apmExplanation(tr, parts) {
@@ -931,7 +960,8 @@
         [[apmBaselineTitle(tr, model.meta), apmProvenance],
          ['UAT', detectLabOrigin + ' — UAT raster (Cloudflare R2 tiles) · © geo-spatial.org'],
          [tr('arch_report_src_pot_title'), 'RAN / CIMEC — https://ran.cimec.ro'],
-         [tr('arch_report_src_lidar_title'), 'DetectLab LIDAR Scanner (CSV) + LIDAR RO hillshade tiles']].forEach(function (row) {
+         [tr('arch_report_src_lidar_title'), 'DetectLab LIDAR Scanner (CSV) + LIDAR RO hillshade tiles'],
+         [tr('arch_report_src_overlap_title'), 'Overture Maps + VIDA footprints · OpenStreetMap roads via OpenFreeMap — © OpenStreetMap contributors, ODbL']].forEach(function (row) {
             pt.kv(row[0], row[1]);
         });
         pt.space(6);
@@ -983,7 +1013,7 @@
             var pages = [];
 
             pages.push(pageCover(pt, model));
-            pages.push(pageMethod(pt, model));
+            pageMethod(pt, model).forEach(function (p) { pages.push(p); });
             model.results.forEach(function (res) {
                 pages.push(pageResult(pt, model, res));
                 pages.push(pageResultSites(pt, model, res));

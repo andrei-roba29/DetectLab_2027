@@ -41,7 +41,7 @@ const CREDIT = '© Library of Congress, Geography and Map Division — Spezialka
 const TITLE_RO = 'Austro-Ungaria sec XIX';
 const COUNTRIES = ['AT', 'BA', 'HR', 'CZ', 'HU', 'IT', 'MD', 'ME', 'PL', 'RO', 'RS', 'SK', 'SI', 'UA'];
 const TAG = '20261223-hist-world-maps'; /* re-tagged by v488 (historical-world catalogue); translations.js kept its v486 tag */
-const TAG_TRANSLATIONS = '20261224-world-report';  // re-tagged by v506 (worldwide report strings)
+const TAG_TRANSLATIONS = '20261224-report-overlap';  // re-tagged by v507 (exclusion D strings)
 const UI_LANGS = ['en', 'ro', 'de', 'fr', 'it', 'es', 'pl', 'uk', 'hu', 'cs', 'sk', 'nl', 'bg', 'el', 'pt', 'da', 'sv', 'no', 'fi', 'et', 'lv', 'lt', 'hr', 'sr', 'sl'];
 const BOX = [10.33, 40.25, 28.02, 53.00];            /* west, south, east, north */
 
@@ -129,7 +129,7 @@ console.log('[Test] Austro-Ungaria sec XIX — PMTiles historical map...');
     assert.ok(read('js/vertical-opacity-control.js').includes("austrohu19MapOpacitySlider: 'austrohu19MapToggle'"),
         'the map-side opacity mirror is wired to the row switch');
     assert.ok(flat.includes('js/translations.js?v=' + TAG_TRANSLATIONS) && sw.includes("'js/translations.js?v=" + TAG_TRANSLATIONS + "'"),
-        'translations.js carries the current release tag (v506 worldwide report)');
+        'translations.js carries the current release tag (v507 report overlap)');
     assert.ok(flat.includes('js/terrain-export.js?v=4') && sw.includes("'js/terrain-export.js?v=4'"),
         'the export module is re-tagged and precached');
     const cache = Number((sw.match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1] || 0);

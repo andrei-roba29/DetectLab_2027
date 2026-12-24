@@ -5316,7 +5316,7 @@
     </footer>
 
     <script src="js/ios-input-focus.js?v=20261102-ios-viewport-settle"></script>
-    <script src="js/translations.js?v=20261224-world-report"></script>
+    <script src="js/translations.js?v=20261224-report-overlap"></script>
 
     <!-- Leaflet JS (from qgis2web folder) -->
     <script src="js/leaflet.js"></script>
@@ -5658,8 +5658,11 @@
     <!-- Premium "Archeological Report" / "Raport arheologic": PDF writer →
          PDF layout → the analysis layer itself (this order matters). -->
     <script src="js/pdf-writer.js?v=20260827-arch-report"></script>
-    <script src="js/archeo-report-pdf.js?v=20261224-world-report"></script>
-    <script src="js/archeo-report.js?v=20261224-world-report"></script>
+    <script src="js/archeo-report-pdf.js?v=20261224-report-overlap"></script>
+    <!-- Report exclusion D: Overture/VIDA building footprints + OSM roads.
+         Must load before archeo-report.js, which asks it for the geometry. -->
+    <script src="js/report-overlap.js?v=20261224-report-overlap"></script>
+    <script src="js/archeo-report.js?v=20261224-report-overlap"></script>
     <script src="js/tutorial.js?v=20261109-arch-report-zone"></script>
 
     <!-- AUTH MODAL -->
