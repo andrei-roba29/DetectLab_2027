@@ -142,8 +142,13 @@ assert.equal(T.tvlandmarksTemplate('trees', 'https://x/base.pmtiles'),
         assert.ok(sw.includes("'" + asset + "'"), 'precached: ' + asset);
     }
     const sourcesUi = read('js/terrain-sources-ui.js');
-    assert.ok(sourcesUi.includes('DetectLabVectorBasemap.mount(vectorBasemapBox)'), 'sheet mounts the controls');
-    assert.ok(sourcesUi.includes('Vector layers'), 'vector heading in the Basemaps fold');
+    assert.ok(sourcesUi.includes('DetectLabVectorBasemap.mount(vectorBasemapBox)'), 'the sources UI mounts the controls');
+    assert.ok(sourcesUi.includes('Vector layers'), 'vector heading in the Layers sidebar');
+    assert.ok(sourcesUi.includes('[data-mode="base"]'), 'the control host anchors under the Raster Basemap card in the sidebar');
+    const foldAt = sourcesUi.indexOf('basemapFold = fold(');
+    const foldEnd = sourcesUi.indexOf("'Raster basemaps'", foldAt);
+    assert.ok(foldAt >= 0 && foldEnd > foldAt && !sourcesUi.slice(foldAt, foldEnd).includes('vectorBasemapBox'),
+        'the vector controls left the bottom sheet fold (sidebar, under Basemap — not the sheet)');
     const bundle = read('js/vendor/landmarks/maplibre-landmarks.bundle.js');
     assert.ok(!bundle.includes('from"three"') && !bundle.includes("from 'three'"), 'three is bundled in');
     assert.ok(bundle.length > 400000, 'landmarks bundle present (' + bundle.length + ' bytes)');
