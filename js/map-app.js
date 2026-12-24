@@ -13876,21 +13876,30 @@
                     getRow: function() { return document.getElementById('satellite60sRow'); },
                     group: null
                 });
+                // The scanner, the potential analysis and the archaeological
+                // report compute on demand from worldwide sources (world DEMs,
+                // APM Next-Gen, the global inventories) — like apmNext above,
+                // their rows stay available in every country and viewport; the
+                // Romania-only inputs inside them (LiDAR bonus, RO inventory
+                // guard) degrade in place instead of hiding the tool.
                 layerDefs.push({
                     key: 'lidarScanner',
-                    bounds: ROMANIA_BOUNDS,
+                    countryIndependent: true,
+                    viewportIndependent: true,
                     getRow: function() { return document.getElementById('lidarScannerRow'); },
                     group: null
                 });
                 layerDefs.push({
                     key: 'archeoPotential',
-                    bounds: ROMANIA_BOUNDS,
+                    countryIndependent: true,
+                    viewportIndependent: true,
                     getRow: function() { return document.getElementById('archeoPotentialRow'); },
                     group: null
                 });
                 layerDefs.push({
                     key: 'archReport',
-                    bounds: ROMANIA_BOUNDS,
+                    countryIndependent: true,
+                    viewportIndependent: true,
                     getRow: function() { return document.getElementById('archReportRow'); },
                     group: null
                 });

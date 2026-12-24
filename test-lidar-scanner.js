@@ -551,6 +551,18 @@ async function main() {
     assert(removedLayers.includes(marker), 'selected marker should be removed when layer is turned off');
     assert(removedLayers.includes(circle), 'selection circle should be removed when layer is turned off');
 
+    // 7. The scanner row stays available outside Romania (v509): its
+    // registry def in js/map-app.js is country- and viewport-independent
+    // (the detectors run on worldwide DEMs), so the country filter and the
+    // viewport pass never hide it behind the Romania LiDAR coverage.
+    const mapAppSrc = fs.readFileSync(path.join(__dirname, 'js/map-app.js'), 'utf8');
+    const scannerDefAt = mapAppSrc.indexOf("key: 'lidarScanner'");
+    const scannerDef = scannerDefAt === -1 ? '' : mapAppSrc.slice(scannerDefAt, scannerDefAt + 300);
+    assert(scannerDef.includes('countryIndependent: true') &&
+        scannerDef.includes('viewportIndependent: true') &&
+        !scannerDef.includes('ROMANIA_BOUNDS'),
+        'the lidarScanner row def is not bound to Romania');
+
     console.log('✅ ALL LIDAR SCANNER TESTS PASSED');
 }
 
