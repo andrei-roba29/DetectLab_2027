@@ -14,8 +14,8 @@ const zlib = require('zlib');
 const root = __dirname;
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 for (const asset of ['js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=20261224-zoom-clamp',
-    'js/terrain-kernels.js?v=5', 'js/vendor/tz-lookup.js?v=1', 'js/terrain-ramps-library.js?v=1', 'js/terrain-ramps.js?v=1',
-    'js/lidar-hillshade.js?v=4', 'js/terrain-options.js?v=16', 'js/terrain-tiles.js?v=12', 'js/terrain-gl.js?v=10', 'js/visualization-modes.js?v=20261223-shade-info', 'js/terrain-sheet.js?v=9', 'css/terrain-sheet.css?v=11']) {
+    'js/terrain-kernels.js?v=6', 'js/vendor/tz-lookup.js?v=1', 'js/terrain-ramps-library.js?v=1', 'js/terrain-ramps.js?v=1',
+    'js/lidar-hillshade.js?v=4', 'js/terrain-options.js?v=17', 'js/terrain-tiles.js?v=13', 'js/terrain-gl.js?v=10', 'js/visualization-modes.js?v=20261223-shade-info', 'js/terrain-sheet.js?v=9', 'css/terrain-sheet.css?v=11']) {
     assert(read('index.html').includes(asset) && read('sw.js').includes(asset), 'missing asset ' + asset);
 }
 assert(Number((read('sw.js').match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1]) >= 471, 'the service worker cache name');

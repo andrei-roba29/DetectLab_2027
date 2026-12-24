@@ -2463,7 +2463,15 @@ window.buildTerrainOptions = function (rows, panels, refresh) {
     );
     {
         const d = settings.lrm;
-        d.radius = 16;
+        /* Smoothing: how the regional trend the relief is measured against
+           is smoothed. Metres (Gaussian) — the default — keeps one ground
+           distance at every zoom, blending the pyramid levels that bracket
+           it; Pixels (fast) keeps the single pyramid octave of a pixel
+           radius, whatever the zoom. `radius` is metres in the first mode
+           and pixels in the second; switching modes converts it at the
+           current resolution so the trend stays the same. */
+        d.smoothingMode = 'metres';
+        d.radius = 50;
         palette({
             ramp: 'classic/lrm-diverging',
             own: /^classic\/lrm-/,
@@ -2472,27 +2480,74 @@ window.buildTerrainOptions = function (rows, panels, refresh) {
             symmetric: true,
             range: { label: 'LRM Range (m)|Interval LRM (m)', lo: -100, hi: 100, step: 1 }
         });
-        // The slider works in octaves: each step doubles the radius.
-        const level = slider('radiusLevel', 'Smoothing Radius (px)|Rază de netezire (px)', 4, 1, 6, 1, {
+        select(
+            'smoothingMode',
+            'Smoothing|Netezire',
+            'metres',
+            [
+                ['metres', 'Metres (Gaussian)|Metri (Gaussian)'],
+                ['pixels', 'Pixels (fast)|Pixeli (rapizi)']
+            ],
+            {
+                data: d,
+                onChange: (mode) => {
+                    const res = groundResolution();
+                    d.radius =
+                        mode === 'pixels'
+                            ? clamp(Math.round(d.radius / res), 2, 64)
+                            : clamp(Math.round(d.radius * res), 1, 5000);
+                }
+            }
+        );
+        // Older saves carry only a pixel radius (no smoothingMode): they
+        // open in Metres, the radius read as metres, until Pixels is picked.
+        onSync(() => {
+            if (d.smoothingMode !== 'pixels' && d.smoothingMode !== 'metres') d.smoothingMode = 'metres';
+        });
+        const commitRadius = () => changed('radius', d, 'lrm', 'relief');
+        const metresRow = slider('radius', 'Smoothing Radius (m)|Rază de netezire (m)', 50, 1, 1000, 1, {
             data: d,
-            format: (v) => `${2 ** v} px ≈ ${meters(2 ** v * groundResolution())}`,
+            format: (v) => `${fmt(v)} m`,
+            show: () => d.smoothingMode !== 'pixels',
             commit: (v) => {
-                d.radius = 2 ** v;
-                changed('radius', d, 'lrm', 'relief');
+                d.radius = v;
+                commitRadius();
             }
         });
         withPx(
-            level.parentNode,
+            metresRow.parentNode,
             () => d.radius,
             (v) => {
                 d.radius = v;
-                changed('radius', d, 'lrm', 'relief');
+                commitRadius();
+            },
+            1,
+            5000,
+            'Smoothing Radius (m)|Rază de netezire (m)'
+        );
+        const pixelsRow = slider('radius', 'Smoothing Radius (px)|Rază de netezire (px)', 16, 2, 64, 1, {
+            data: d,
+            format: (v) => `${fmt(v)} px ≈ ${meters(v * groundResolution())}`,
+            show: () => d.smoothingMode === 'pixels',
+            commit: (v) => {
+                d.radius = v;
+                commitRadius();
+            }
+        });
+        withPx(
+            pixelsRow.parentNode,
+            () => d.radius,
+            (v) => {
+                d.radius = v;
+                commitRadius();
             },
             2,
             64,
             'Smoothing Radius (px)|Rază de netezire (px)'
         );
-        onSync(() => (d.radiusLevel = clamp(Math.round(Math.log2(d.radius)), 1, 6)));
+        /* Both sliders bind `radius` and write their build value into it;
+           the metres default must be what a fresh save starts from. */
+        d.radius = 50;
     }
     group(
         'difference',

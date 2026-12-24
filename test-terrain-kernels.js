@@ -48,6 +48,28 @@ near(
 );
 assert(run('openness')[pixel] > 0 && run('openness', { negative: true })[pixel] < 0);
 assert(run('blobness')[pixel] > 0);
+/* LRM Metres (Gaussian): the radius is in metres, turned into pixels at the
+   tile's ground resolution (m here) and blended between the pyramid levels
+   bracketing it; beyond the fetched levels it clamps to the nearest. */
+{
+    const trend = {
+        1: { padded: new Float32Array(258 ** 2).fill(100), stride: 258, scale: 2, xOffsetTiles: 0, yOffsetTiles: 0 },
+        3: { padded: new Float32Array(258 ** 2).fill(95), stride: 258, scale: 8, xOffsetTiles: 0, yOffsetTiles: 0 }
+    };
+    surface(() => 100);
+    // 8 px at this resolution lands exactly on level 3.
+    near(run('lrm', { smoothingMode: 'metres', radius: 8 * m }, null, { pyramid: trend })[pixel], 5);
+    // 4 px sits halfway (in log2) between levels 1 and 3: the blend.
+    near(run('lrm', { smoothingMode: 'metres', radius: 4 * m }, null, { pyramid: trend })[pixel], 2.5);
+    // Below the coarsest fetched level / above the finest: nearest level.
+    near(run('lrm', { smoothingMode: 'metres', radius: m }, null, { pyramid: trend })[pixel], 0);
+    near(run('lrm', { smoothingMode: 'metres', radius: 16 * m }, null, { pyramid: trend })[pixel], 5);
+    // No mode at all defaults to Metres; Pixels keeps the single octave.
+    near(run('lrm', { radius: 8 * m }, null, { pyramid: trend })[pixel], 5);
+    near(run('lrm', { smoothingMode: 'pixels', radius: 8 }, null, { pyramid: trend })[pixel], 5);
+    near(run('lrm', { smoothingMode: 'pixels', radius: 2 }, null, { pyramid: trend })[pixel], 0);
+    surface((x, y) => 100 - (x * x + y * y)); // the tests below expect the dome
+}
 near(run('ratio')[pixel], 100);
 near(run('shape')[pixel], -1);
 near(run('curvature', { type: 'gaussian' })[pixel], 40000 / m ** 4);
