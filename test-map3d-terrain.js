@@ -81,7 +81,7 @@ const skin = read('css/map3d-terrain.css');
 
 const TAG = '20261215-live-lighting';           /* MapLibre itself (6.22.0)             */
 const TAG_3D = '20261223-hist-zoom-clamp';       /* mirror (canvas tiles)          */
-const TAG_VIEWER = '20261224-toggle-anchor-controls'; /* viewer (js)           */
+const TAG_VIEWER = '20261224-drawing-window-pin'; /* viewer (js)           */
 const TAG_CSS = '20261224-anim-window-restyle';  /* viewer skin (css)              */
 const TAG_FOCUS = '20261118-all-lidar-sublayers'; /* LiDAR focus (3D, one disc)   */
 const TAG_REGISTRY = '20261223-hist-lowzoom-guard'; /* shared registry (re-tagged by v488: historical-world PMTiles catalogue) */

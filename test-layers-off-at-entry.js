@@ -247,7 +247,7 @@ function workerRace() {
         // and terrain-sources-ui.js by v485 (the layers in the elevation
         // select); the files are the same.
         const RETAGGED = {
-            'js/map-app.js': '?v=20261224-worldwide-tools',
+            'js/map-app.js': '?v=20261224-drawing-window-pin',
             'js/visualization-modes.js': '?v=20261223-shade-info',
             'js/terrain-sources-ui.js': '?v=20261224-vector-basemap',
             // apm-ui.js was re-tagged by v506 (Wikidata TRAIN source outside RO).

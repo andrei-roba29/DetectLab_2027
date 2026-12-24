@@ -2283,7 +2283,7 @@
      * the same poses. The tools' files are fetched on first open only,
      * exactly like the sheet does (js/tools.js). */
     var ANIM_FILES = ['tools-store', 'tools-ui', 'tools-animation', 'tools-animation-ui'];
-    var ANIM_VERSION = '20261225-animation-window';
+    var ANIM_VERSION = '20261224-drawing-window-pin';
 
     function ensureAnimationWindow() {
         if (animWindow) return animWindow;

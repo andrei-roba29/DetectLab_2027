@@ -118,7 +118,7 @@ console.log('[Test] Austro-Ungaria sec XIX — PMTiles historical map...');
         'js/vertical-opacity-control.js', 'js/subscriptions.js'].forEach(file => {
         const tag = file === 'js/historical-pmtiles.js' ? '20261223-hist-lowzoom-guard'
             : (file === 'js/layer-registry.js') ? '20261223-hist-lowzoom-guard'
-                : (file === 'js/map-app.js') ? '20261224-worldwide-tools' : TAG;
+                : (file === 'js/map-app.js') ? '20261224-drawing-window-pin' : TAG;
         assert.ok(flat.includes(file + '?v=' + tag), 'index.html re-tags ' + file);
         assert.ok(sw.includes("'" + file + '?v=' + tag + "'"), 'sw.js precaches the re-tagged ' + file);
     });

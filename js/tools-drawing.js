@@ -10,6 +10,7 @@
  *     layers: addLayer, removeLayer, renameLayer, setActiveLayer,
  *             setLayerHidden, setLayerColor, setLayerStrokeWidth
  *     setVisible, setOpacity, setMultiLayer, setEdit, setPersist
+ *     snapshot() / restoreSnapshot(snap)   the kept copy, for per-user cloud sync
  *     importFile(file) / importUrl(url, keepInLink) / exportBlob(scope)
  *     featureCount(layerId) / layerFeatures(layerId) / zoomToLayer(id)
  *     deleteFeature(id)
@@ -1303,6 +1304,60 @@
         return init().then(attach);
     }
 
+    /** A plain copy of everything worth keeping between visits or devices:
+     *  the (non-linked) layers with their styling, the features drawn into
+     *  them and the panel's own switches. Linked layers are excluded —
+     *  they are fetched again from their URL, never stored. */
+    function snapshot() {
+        const layers = state.layers.filter((l) => !l.sourceUrl);
+        const ids = new Set(layers.map((l) => l.id));
+        const copy = (value) => JSON.parse(JSON.stringify(value));
+        return {
+            v: 1,
+            layers: layers.map(copy),
+            activeLayerId: ids.has(state.activeLayerId) ? state.activeLayerId : (layers[0] ? layers[0].id : null),
+            visible: state.visible,
+            opacity: state.opacity,
+            multiLayer: state.multiLayer,
+            edit: state.edit,
+            features: state.features
+                .filter((f) => ids.has(layerIdOf(state.layers, f)))
+                .map(copy)
+        };
+    }
+
+    /** Replaces the kept layers and features with a snapshot's — the
+     *  signed-in user's cloud copy, say. Linked layers and their features
+     *  stay. Resolves false, changing nothing, when the snapshot carries
+     *  no usable layer. */
+    function restoreSnapshot(snap) {
+        if (!snap || !Array.isArray(snap.layers)) return Promise.resolve(false);
+        const layers = snap.layers.filter((l) => l && typeof l.id === 'string' && typeof l.name === 'string' && isHexColor(l.fillColor) && isHexColor(l.strokeColor));
+        if (!layers.length) return Promise.resolve(false);
+        const ids = new Set(layers.map((l) => l.id));
+        const features = userFeatures(Array.isArray(snap.features) ? snap.features : [])
+            .filter((f) => ids.has(f.properties.layerId));
+        const linked = state.layers.filter((l) => l.sourceUrl);
+        const linkedIds = new Set(linked.map((l) => l.id));
+        const kept = state.features.filter((f) => linkedIds.has(layerIdOf(state.layers, f)));
+        state.layers = [...linked, ...layers.map((l) => Object.assign({}, l))];
+        state.features = [...kept, ...features];
+        state.activeLayerId = ids.has(snap.activeLayerId) ? snap.activeLayerId : layers[0].id;
+        if (typeof snap.visible === 'boolean') state.visible = snap.visible;
+        if (Number.isFinite(snap.opacity)) state.opacity = Math.max(0, Math.min(1, snap.opacity));
+        if (typeof snap.multiLayer === 'boolean') state.multiLayer = snap.multiLayer;
+        if (typeof snap.edit === 'boolean') state.edit = snap.edit;
+        if (!state.layers.some((l) => l.id === state.iterator.layerId)) state.iterator.layerId = null;
+        clampIterator();
+        savePrefs();
+        schedulePersist();
+        writeLink();
+        emit('restore');
+        if (!instance) return Promise.resolve(true);
+        applyMode();
+        return reconcile().then(() => true, () => true);
+    }
+
     return {
         state,
         pure,
@@ -1316,6 +1371,8 @@
         get onClaim() { return onClaim; },
         init,
         ensure,
+        snapshot,
+        restoreSnapshot,
         isReady: () => !!instance,
         /** The mode terra-draw is in ('static' while it waits or when there
          *  is no layer), or null before it is attached. */
