@@ -2256,9 +2256,10 @@
      * The terrain-viewer Animation menu (js/tools-animation.js +
      * js/tools-animation-ui.js, mounted in the Tools sheet as a fold) also
      * lives here, in a sliding window over the 3D view: the same dark-glass
-     * card as the LiDAR focus dialog, anchored bottom-left, with an
-     * up-chevron in its header that slides the body away. The bar's camera
-     * button toggles the whole window. One engine serves both mounts (see
+     * card as the LiDAR focus dialog, anchored bottom-left, with a
+     * minimize button in its bottom bar that slides the body away. The
+     * bar's camera button toggles the whole window. One engine serves both
+     * mounts (see
      * js/tools-animation-ui.js), so the poses set in the sheet and here are
      * the same poses. The tools' files are fetched on first open only,
      * exactly like the sheet does (js/tools.js). */
@@ -2276,17 +2277,21 @@
         animWindow.innerHTML =
             '<div class="m3d-anim-head">' +
             '<h2 id="map3d-animation-title" class="m3d-anim-title">' + t('animation') + '</h2>' +
-            '<button type="button" class="m3d-anim-up" aria-expanded="true" aria-controls="map3d-animation-body">' + CHEVRON_UP + '</button>' +
             '</div>' +
             '<div id="map3d-animation-body" class="m3d-anim-body">' +
             /* initToolsAnimation fills this <details> with its own summary +
              * .tl-body; the summary stays hidden (the window header already
              * carries the title) and the details stays open. */
             '<details class="m3d-anim-fold" id="map3d-animation-fold" open></details>' +
+            '</div>' +
+            '<div class="m3d-anim-foot">' +
+            '<button type="button" class="m3d-anim-min" aria-expanded="true" aria-controls="map3d-animation-body">' +
+            CHEVRON_UP + '<span class="m3d-anim-min-label"></span>' +
+            '</button>' +
             '</div>';
         document.body.appendChild(animWindow);
         animFold = animWindow.querySelector('#map3d-animation-fold');
-        animWindow.querySelector('.m3d-anim-up').addEventListener('click', function () {
+        animWindow.querySelector('.m3d-anim-min').addEventListener('click', function () {
             setAnimationCollapsed(!animWindow.classList.contains('is-collapsed'));
         });
         refreshAnimationCopy();
@@ -2297,11 +2302,13 @@
         if (!animWindow) return;
         var title = animWindow.querySelector('.m3d-anim-title');
         if (title) title.textContent = t('animation');
-        var up = animWindow.querySelector('.m3d-anim-up');
-        if (up) {
+        var min = animWindow.querySelector('.m3d-anim-min');
+        if (min) {
             var label = t(animWindow.classList.contains('is-collapsed') ? 'animationExpand' : 'animationCollapse');
-            up.title = label;
-            up.setAttribute('aria-label', label);
+            min.title = label;
+            min.setAttribute('aria-label', label);
+            var minLabel = min.querySelector('.m3d-anim-min-label');
+            if (minLabel) minLabel.textContent = label;
         }
         if (animUI && typeof animUI.translate === 'function') animUI.translate();
     }
@@ -2311,8 +2318,8 @@
         animWindow.classList.toggle('is-collapsed', collapsed);
         var body = animWindow.querySelector('.m3d-anim-body');
         if (body) body.hidden = collapsed;
-        var up = animWindow.querySelector('.m3d-anim-up');
-        if (up) up.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        var min = animWindow.querySelector('.m3d-anim-min');
+        if (min) min.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
         refreshAnimationCopy();
     }
 

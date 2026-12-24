@@ -674,11 +674,13 @@ body:not(.is-pwa).is-3d #map3d-bar.collapsed .m3d-actions { display: flex; }
 /* ── the Animation window (js/map3d-terrain.js) ──────────────────────────
  * terrain-viewer's Animation menu over the 3D view. The same card as the
  * focus dialog above — dark glass, gold edge, Outfit — anchored to the
- * free bottom-left strip while 3D is on. The header's up-chevron slides
- * the body away (the chevron turns to point back down); the bar's camera
- * button toggles the whole window. The fold's own summary stays hidden:
- * the header carries the title. Its controls are styled by css/tools.css,
- * whose .tl-* rules are scoped to this window as well as to the sheet. */
+ * free bottom-left strip while 3D is on. The minimize button in the
+ * window's bottom bar slides the body away (its chevron turns to point
+ * back up); the bar's camera button toggles the whole window. The fold's
+ * own summary stays hidden: the header carries the title. Its controls
+ * are styled by css/tools.css, whose .tl-* rules are scoped to this
+ * window as well as to the sheet — re-skinned to this card's dark glass
+ * by the overrides further below. */
 #map3d-animation-window {
     position: fixed;
     left: 10px;
@@ -698,6 +700,8 @@ body:not(.is-pwa).is-3d #map3d-bar.collapsed .m3d-actions { display: flex; }
     font-size: 0.78rem;
     line-height: 1.3;
     color: rgba(245, 240, 235, 0.94);
+    color-scheme: dark;
+    overflow: hidden;
     animation: m3d-anim-in 0.18s ease-out;
 }
 
@@ -711,7 +715,6 @@ body:not(.is-pwa).is-3d #map3d-bar.collapsed .m3d-actions { display: flex; }
 .m3d-anim-head {
     display: flex;
     align-items: flex-start;
-    justify-content: space-between;
     gap: 10px;
 }
 
@@ -724,41 +727,191 @@ body:not(.is-pwa).is-3d #map3d-bar.collapsed .m3d-actions { display: flex; }
     color: rgba(200, 169, 110, 0.98);
 }
 
-/* The slide-up control: the same 44 px touch target as the focus dialog's
- * close button. Collapsed, the chevron rotates to point back down. */
-.m3d-anim-up {
-    background: none;
-    border: none;
-    color: rgba(245, 240, 235, 0.75);
-    font: inherit;
-    line-height: 1;
-    cursor: pointer;
-    padding: 2px 6px;
-    border-radius: 6px;
-    min-width: 44px;
-    min-height: 44px;
+/* The minimize control lives in the window's bottom bar, styled like the
+ * 3D bar's own buttons (.m3d-actions button). The chevron points down
+ * while the body is shown ("minimize") and back up while collapsed
+ * ("restore") — CHEVRON_UP points up unrotated, hence the 180° rest. */
+.m3d-anim-foot {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(184, 216, 240, 0.16);
+}
+
+.m3d-anim-min {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    flex: 0 0 auto;
+    gap: 6px;
+    width: 100%;
+    min-height: 36px;
+    padding: 5px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(184, 216, 240, 0.24);
+    background: rgba(22, 36, 62, 0.55);
+    color: inherit;
+    font: inherit;
+    font-size: 0.74rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    cursor: pointer;
 }
 
-.m3d-anim-up:hover { background: rgba(184, 216, 240, 0.14); }
+.m3d-anim-min:hover { background: rgba(22, 36, 62, 0.9); }
 
-.m3d-anim-up svg { transition: transform 0.18s ease-out; }
+.m3d-anim-min svg {
+    display: block;
+    flex: 0 0 auto;
+    transition: transform 0.18s ease-out;
+    transform: rotate(180deg);
+}
 
-#map3d-animation-window.is-collapsed .m3d-anim-up svg { transform: rotate(180deg); }
+#map3d-animation-window.is-collapsed .m3d-anim-min svg { transform: none; }
 
 .m3d-anim-body {
     overflow-y: auto;
+    overflow-x: hidden;
     min-height: 0;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(200, 169, 110, 0.55) transparent;
 }
+
+/* Nothing inside may force a sideways scroll: rows and switches shrink
+   and wrap instead of widening the card. */
+#map3d-animation-window .tl-body .tl-row > * { min-width: 0; }
+#map3d-animation-window .tl-body .tl-switch > span { overflow-wrap: anywhere; }
 
 .m3d-anim-body[hidden] { display: none; }
 
 .m3d-anim-fold { margin: 0; }
 
 #map3d-animation-window .m3d-anim-fold > summary { display: none; }
+
+/* ── the fold's controls in this card's dark glass ──────────────────────
+ * The shared .tl-* rules (css/tools.css) are tuned for the terrain sheet's
+ * light theme — white buttons, black text — which reads foreign inside
+ * this dark window. Re-skin them scoped to the window (the .tl-body
+ * infix keeps these above the shared :is(...) rules' specificity) with
+ * the same dark buttons as the rest of the 3D bar (.m3d-actions button:
+ * dark glass, pale-blue edge) and the bar's gold active state. */
+#map3d-animation-window .tl-body .tl-btn {
+    background: rgba(22, 36, 62, 0.55);
+    border: 1px solid rgba(184, 216, 240, 0.24);
+    color: rgba(245, 240, 235, 0.94);
+}
+
+#map3d-animation-window .tl-body .tl-btn:hover,
+#map3d-animation-window .tl-body .tl-btn:active { background: rgba(22, 36, 62, 0.9); }
+
+#map3d-animation-window .tl-body .tl-btn.is-set {
+    background: rgba(200, 169, 110, 0.3);
+    border-color: rgba(200, 169, 110, 0.6);
+}
+
+#map3d-animation-window .tl-body .tl-btn.is-on,
+#map3d-animation-window .tl-body .tl-btn[aria-pressed="true"] {
+    background: rgba(200, 169, 110, 0.94);
+    border-color: rgba(200, 169, 110, 1);
+    color: #060e1e;
+    font-weight: 600;
+}
+
+#map3d-animation-window .tl-body .tl-btn:disabled {
+    background: rgba(22, 36, 62, 0.25);
+    border-color: rgba(184, 216, 240, 0.12);
+    color: rgba(245, 240, 235, 0.38);
+}
+
+#map3d-animation-window .tl-body .tl-text { color: rgba(184, 216, 240, 0.92); }
+
+#map3d-animation-window .tl-body .tl-text:disabled { color: rgba(245, 240, 235, 0.38); }
+
+#map3d-animation-window .tl-body .tl-icon {
+    background: rgba(22, 36, 62, 0.55);
+    border: 1px solid rgba(184, 216, 240, 0.24);
+    color: rgba(245, 240, 235, 0.9);
+}
+
+#map3d-animation-window .tl-body .tl-icon[aria-pressed="true"] {
+    background: rgba(200, 169, 110, 0.94);
+    border-color: rgba(200, 169, 110, 1);
+    color: #060e1e;
+}
+
+#map3d-animation-window .tl-body .tl-input,
+#map3d-animation-window .tl-body .tl-select {
+    background: rgba(184, 216, 240, 0.08);
+    border: 1px solid rgba(184, 216, 240, 0.24);
+    color: rgba(245, 240, 235, 0.94);
+}
+
+#map3d-animation-window .tl-body .tl-input:disabled,
+#map3d-animation-window .tl-body .tl-select:disabled {
+    background: rgba(22, 36, 62, 0.25);
+    color: rgba(245, 240, 235, 0.38);
+}
+
+#map3d-animation-window .tl-body .tl-select option { color: #131313; background: white; }
+
+#map3d-animation-window .tl-body .tl-switch i { background: rgba(184, 216, 240, 0.28); }
+
+#map3d-animation-window .tl-body .tl-switch input:checked + i { background: rgba(200, 169, 110, 0.94); }
+
+#map3d-animation-window .tl-body .tl-switch input:checked + i::after { background: #060e1e; }
+
+#map3d-animation-window .tl-body .tl-switch input:focus-visible + i { outline: 2px solid rgba(200, 169, 110, 0.95); }
+
+#map3d-animation-window .tl-body .tl-switch:has(input:checked) > span:first-child { color: rgba(245, 240, 235, 0.45); }
+
+#map3d-animation-window .tl-body .tl-switch:has(input:not(:checked)) > span:last-child { color: rgba(245, 240, 235, 0.45); }
+
+#map3d-animation-window .tl-body .tl-switch:has(input:disabled) { color: rgba(245, 240, 235, 0.38); }
+
+#map3d-animation-window .tl-body .tl-seg { background: rgba(184, 216, 240, 0.1); }
+
+#map3d-animation-window .tl-body .tl-seg button { color: rgba(245, 240, 235, 0.75); }
+
+#map3d-animation-window .tl-body .tl-seg button[aria-pressed="true"] {
+    color: #060e1e;
+    background: rgba(200, 169, 110, 0.94);
+    box-shadow: none;
+}
+
+#map3d-animation-window .tl-body .tl-label { color: rgba(245, 240, 235, 0.85); }
+
+#map3d-animation-window .tl-body .tl-field > .tl-label { color: rgba(245, 240, 235, 0.65); }
+
+#map3d-animation-window .tl-body .tl-group { color: rgba(200, 169, 110, 0.92); }
+
+#map3d-animation-window .tl-body .tl-hint { color: rgba(245, 240, 235, 0.68); }
+
+#map3d-animation-window .tl-body .tl-note {
+    color: rgba(245, 240, 235, 0.88);
+    background: rgba(184, 216, 240, 0.08);
+}
+
+#map3d-animation-window .tl-body .tl-note.is-error { color: #ffb4a2; background: rgba(200, 60, 40, 0.18); }
+
+#map3d-animation-window .tl-body .tl-status { color: rgba(245, 240, 235, 0.68); }
+
+#map3d-animation-window .tl-body .tl-status[data-tone="error"] { color: #ffb4a2; }
+
+#map3d-animation-window .tl-body .tl-unit { color: rgba(245, 240, 235, 0.55); }
+
+#map3d-animation-window .tl-body .tl-need3d { background: rgba(184, 216, 240, 0.08); }
+
+#map3d-animation-window .tl-body .tl-poses { color: rgba(245, 240, 235, 0.62); }
+
+#map3d-animation-window .tl-body .tl-timeline > span { color: rgba(245, 240, 235, 0.62); }
+
+#map3d-animation-window .tl-body .tl-timeline > input { accent-color: rgba(200, 169, 110, 0.95); }
+
+#map3d-animation-window .tl-body .tl-bar { background: rgba(184, 216, 240, 0.18); }
+
+#map3d-animation-window .tl-body .tl-bar > i { background: rgba(200, 169, 110, 0.95); }
+
+#map3d-animation-window .tl-body .tl-video { border-top-color: rgba(184, 216, 240, 0.14); }
+
+#map3d-animation-window .tl-body .tl-video-meta { color: rgba(245, 240, 235, 0.55); }
 
 .m3d-focus-head {
     display: flex;
