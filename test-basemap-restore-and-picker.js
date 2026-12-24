@@ -268,7 +268,7 @@ const KEYS = ['wayback', 'hls', 'ge', 'google', 'bing', 'esri', 'googlesat', 'os
         'js/map3d-terrain.js': '20261223-lidar-light-fix',
         'js/terrain-options.js': '16',
         'js/visualization-modes.js': '20261223-shade-info',
-        'js/terrain-sources-ui.js': '20261222-lidar-source',
+        'js/terrain-sources-ui.js': '20261224-vector-basemap',
         'css/terrain-sheet.css': '10'
     };
     Object.keys(TAGS).forEach((file) => {

@@ -65,6 +65,8 @@
     function label(id, lang, country) {
         if (id === 'wikidata') return 'Wikidata';
         if (id === 'osm') return 'OSM'; // invariant in every language
+        if (id === 'unesco-wh') return locale(lang) === 'ro' ? 'Patrimoniul Mondial UNESCO' : 'UNESCO World Heritage';
+        if (id === 'unesco-components') return locale(lang) === 'ro' ? 'Componente UNESCO' : 'UNESCO Components';
         var idx = {group:0, inventories:1, damage:2}[id];
         var text = LABELS[locale(lang)] || LABELS.en;
         return idx === undefined ? '' : text[idx];

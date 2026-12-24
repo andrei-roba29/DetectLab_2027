@@ -249,7 +249,7 @@ function workerRace() {
         const RETAGGED = {
             'js/map-app.js': '?v=20261223-hist-lowzoom-guard',
             'js/visualization-modes.js': '?v=20261223-shade-info',
-            'js/terrain-sources-ui.js': '?v=20261222-lidar-source'
+            'js/terrain-sources-ui.js': '?v=20261224-vector-basemap'
         };
         const tag = file + (RETAGGED[file] || '?v=20261221-layers-off');
         ok(tag + ' is tagged in index.html and precached',

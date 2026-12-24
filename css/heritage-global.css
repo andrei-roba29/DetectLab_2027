@@ -7,6 +7,15 @@
     transform-origin: center center;
 }
 .heritage-global-map .maplibregl-canvas { pointer-events: none; }
+/* The vector-basemap overlay (js/vector-basemap.js): flat building fills,
+ * VIDA footprints and Liberty roads/labels. Under the heritage points
+ * (z-index 410) so site markers stay on top. */
+.vector-basemap-map {
+    position: absolute; inset: 0; z-index: 409;
+    pointer-events: none; background: transparent;
+    transform-origin: center center;
+}
+.vector-basemap-map .maplibregl-canvas { pointer-events: none; }
 /* Same compact glass row and typography as the existing Heritage sources. */
 #transpPanel .heritage-global-source { font-family: 'Outfit', sans-serif; }
 #transpPanel .heritage-global-label {

@@ -8,7 +8,15 @@ const src = fs.readFileSync('js/heritage-global.js', 'utf8');
 const translations = fs.readFileSync('js/heritage-i18n.js', 'utf8');
 const html = fs.readFileSync('index.html', 'utf8');
 assert(!html.includes('uk-heritage-layers.js'));
-assert(!src.includes('terria-catalog.prod.'));
+// The bucket archives are DetectLab's own mirrors: no source may name the
+// upstream catalog origin — except the two UNESCO exports (v504), which are
+// first-party constants read from the same catalog the mirrors come from
+// (no bucket copy exists yet). Anything else naming the origin fails here.
+const catalogUrls = src.match(/terria-catalog\.prod\.[^'"]+/g) || [];
+assert(catalogUrls.length === 2 &&
+    catalogUrls.some(u => u.includes('unesco-open-sites.geojson')) &&
+    catalogUrls.some(u => u.includes('unesco-open-components.pmtiles')),
+    'only the two UNESCO exports may name the catalog origin: ' + catalogUrls.join(','));
 class Element {
     constructor() {
         this.children = []; this.attrs = {}; this.style = {}; this.classes = new Set();
@@ -86,7 +94,7 @@ const flush = () => new Promise(r => setTimeout(r, 20));
         heritage.select(country);
         assert.equal(ids.get('globalHeritageRow').hidden, country === 'RO');
         assert.equal(doc.getElementById('heritageGlobal-inventories').hidden, country === 'RO');
-        assert.equal(ids.get('heritageSubLayers').children.length, country === 'RO' ? 3 : 0);
+        assert.equal(ids.get('heritageSubLayers').children.length, country === 'RO' ? 5 : 0);
         if (country === 'DE') {
             const title = doc.getElementById('heritageGlobal-inventories').children[0].children[0];
             assert.equal(title.textContent, 'National and regional inventories');
@@ -103,9 +111,18 @@ const flush = () => new Promise(r => setTimeout(r, 20));
             assert(layer, source.id + ' missing for ' + country);
             assert(!map.getSource('heritage-cluster-'+source.id), 'no clustered source');
             assert(!map.getLayer('heritage-'+source.id+'-cluster-bubble'), 'no cluster bubbles');
-            assert.equal(map.sources[layer.source].url, 'pmtiles://https://dacboefvooxgsngxkavx.supabase.co/storage/v1/object/public/Heritage/' + source.file);
-            assert.equal(layer['source-layer'], styles[source.id][1]);
-            assert.equal(layer.paint['circle-color'], '#123456');
+            if (source.url && source.kind === 'geojson') {
+                // UNESCO sites: the GeoJSON itself is the source data.
+                assert.equal(map.sources[layer.source].type, 'geojson');
+                assert.equal(map.sources[layer.source].data, source.url);
+            } else if (source.url) {
+                assert.equal(map.sources[layer.source].url, 'pmtiles://' + source.url);
+            } else {
+                assert.equal(map.sources[layer.source].url, 'pmtiles://https://dacboefvooxgsngxkavx.supabase.co/storage/v1/object/public/Heritage/' + source.file);
+            }
+            assert.equal(layer['source-layer'], source.sourceLayer !== undefined ? source.sourceLayer : (styles[source.id] ? styles[source.id][1] : undefined));
+            if (source.url) assert.equal(layer.paint['circle-color'][0], 'match', source.id + ' paints by category expression');
+            else assert.equal(layer.paint['circle-color'], '#123456');
             if (source.id === 'osm' || source.id === 'damage') {
                 for (const part of ['fill','line']) {
                     const shape = map.getLayer('heritage-' + source.id + '-shape-' + part);
@@ -143,14 +160,26 @@ const flush = () => new Promise(r => setTimeout(r, 20));
     heritage.toggle('inventories',true);
     await flush();
     const terrain = heritage.snapshot3D();
-    assert.equal(terrain.length,4,'all active global sources are passed to terrain');
+    assert.equal(terrain.length,6,'all active global sources are passed to terrain');
     for (const group of terrain) {
         assert(group.layers.length);
         for (const layer of group.layers) {
-            assert(layer.sourceSpec.url.startsWith('pmtiles://https://dacboefvooxgsngxkavx.supabase.co/storage/v1/object/public/Heritage/'));
-            assert(!layer.sourceSpec.url.includes('untrusted.example'));
-            assert.equal(layer.paint['circle-color'] || layer.paint['fill-color'] || layer.paint['line-color'],
-                layer.type === 'circle' ? '#123456' : group.id === 'osm' ? '#b45309' : '#b91c1c');
+            const spec = layer.sourceSpec;
+            if (spec.type === 'geojson') {
+                assert(spec.data.includes('unesco-open-sites.geojson'), 'UNESCO sites GeoJSON handed to 3D as data');
+            } else if (spec.url.includes('unesco-open-components.pmtiles')) {
+                assert(spec.url.startsWith('pmtiles://https://terria-catalog.prod.heritagewatch.ai/exports/'), 'UNESCO components PMTiles URL');
+            } else {
+                assert(spec.url.startsWith('pmtiles://https://dacboefvooxgsngxkavx.supabase.co/storage/v1/object/public/Heritage/'));
+            }
+            assert(!(spec.url || '').includes('untrusted.example'));
+            assert(!String(spec.data || '').includes('untrusted.example'));
+            if (group.id.startsWith('unesco')) {
+                assert.equal(layer.paint['circle-color'][0], 'match', group.id + ' category colours reach 3D');
+            } else {
+                assert.equal(layer.paint['circle-color'] || layer.paint['fill-color'] || layer.paint['line-color'],
+                    layer.type === 'circle' ? '#123456' : group.id === 'osm' ? '#b45309' : '#b91c1c');
+            }
             assert.equal(JSON.stringify(layer.filter),JSON.stringify(heritage.filter(heritage.sources.find(s => s.id === group.id))));
             if (layer.type !== 'circle') assert.equal(layer.minzoom,13);
         }
@@ -187,7 +216,7 @@ const flush = () => new Promise(r => setTimeout(r, 20));
     assert(danishGroup.classList.contains('heritage-merged-away'));
     assert.equal(danishBody.parentNode,ids.get('globalHeritageSubLayers'));
     assert.equal(danishBody.children.length,2);
-    assert.equal(ids.get('globalHeritageSubLayers').children.length,5);
+    assert.equal(ids.get('globalHeritageSubLayers').children.length,7);
     // The Danish module rebuilds its panel on a language change.
     const rebuiltGroup = new Element(), rebuiltBody = new Element();
     rebuiltGroup.appendChild(rebuiltBody);
@@ -197,7 +226,7 @@ const flush = () => new Promise(r => setTimeout(r, 20));
     events['detectlab:danish-panel-built']();
     assert.equal(danishBody.parentNode,null,'old Danish rows must not remain orphaned in Heritage');
     assert.equal(rebuiltBody.parentNode,ids.get('globalHeritageSubLayers'));
-    assert.equal(ids.get('globalHeritageSubLayers').children.length,5);
+    assert.equal(ids.get('globalHeritageSubLayers').children.length,7);
     heritage.select('FR');
     assert.equal(rebuiltBody.parentNode,rebuiltGroup);
     assert(!rebuiltGroup.classList.contains('heritage-merged-away'));
