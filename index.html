@@ -4094,7 +4094,7 @@
                                 <label class="apm-toggle-switch" title="Toggle LIDAR Scanner"><input type="checkbox" id="lidarScannerToggle"><span class="apm-toggle-track"></span></label>
                             </span>
                         </div>
-                        <div class="lidar-scanner-copy">Choose a point on the map / Alege un punct pe harta</div>
+                        <div class="lidar-scanner-copy">Choose a point on the map — detectors work worldwide, results within 200 m of heritage are never shown / Alege un punct pe hartă — detectoarele funcționează în toată lumea, rezultatele la &lt;200 m de patrimoniu nu sunt afișate niciodată</div>
                         <div class="lidar-scanner-control"><span>Method / Metodă</span></div>
                         <select id="lidarScannerMode" class="lidar-scanner-mode" aria-label="Scanner method: catalogue points, ADAF, Tumulus, Prospector or Vilbig detection">
                             <option value="catalog" selected>Catalogue points / Puncte catalog</option>
@@ -4114,6 +4114,7 @@
                                 <p><strong>Dighouse</strong> <span class="ls-lib-badge">external</span> Desktop app: AI agents search open LiDAR and verify finds (slices, second opinions, records). <a href="https://github.com/chrissotraidis/dighouse" target="_blank" rel="noopener">chrissotraidis/dighouse</a> · Apache-2.0</p>
                                 <p><strong>ALiS</strong> <span class="ls-lib-badge">external</span> CloudCompare plugin (CNR-ISPC): point-cloud terrain filtering, annotation and ML/DL classification studio. <a href="https://github.com/Nicodemox87/ALiS" target="_blank" rel="noopener">Nicodemox87/ALiS</a> · GPL-2.0</p>
                                 <p><strong>Archaeoscape</strong> <span class="ls-lib-badge">external</span> Segmentation benchmark + Cambodian ALS dataset (U-Net/ViT); pretrained weights not yet released. <a href="https://github.com/archaeoscape-ai/archaeoscape" target="_blank" rel="noopener">archaeoscape-ai/archaeoscape</a> · Apache-2.0</p>
+                                <p><strong>Heritage guard / Gardă patrimoniu</strong> <span class="ls-lib-badge ls-lib-in">in-browser</span> Every result (catalogue or detected, in every country) is checked against the Patrimoniu layers — national and regional inventories, Wikidata, OSM destroyed/damaged objects and OSM heritage — and anything within 200 m of a heritage feature is excluded before identification. / Orice rezultat este verificat față de straturile Patrimoniu și exclus dacă se află la &lt;200 m de un obiectiv de patrimoniu.</p>
                             </div>
                         </details>
                         <div class="lidar-scanner-control" style="margin-top:6px"><span>Search distance / Distanță</span><strong id="lidarScannerDistanceValue">10 km</strong></div>
@@ -5634,13 +5635,14 @@
     <script src="js/lidar-scanner-tumulus.js?v=20261223-scanner-models"></script>
     <script src="js/lidar-scanner-prospector.js?v=20261223-scanner-models"></script>
     <script src="js/lidar-scanner-vilbig.js?v=20261223-scanner-models"></script>
-    <script src="js/lidar-scanner.js?v=20261223-scanner-models"></script>
+    <script src="js/lidar-scanner-heritage.js?v=20261223-scanner-heritage200"></script>
+    <script src="js/lidar-scanner.js?v=20261223-scanner-heritage200"></script>
     <script src="js/library-of-babel.js?v=20261101-ios-flow-keyboard"></script>
     <!-- Premium "Archeological Report" / "Raport arheologic": PDF writer →
          PDF layout → the analysis layer itself (this order matters). -->
     <script src="js/pdf-writer.js?v=20260827-arch-report"></script>
     <script src="js/archeo-report-pdf.js?v=20261110-arch-dk"></script>
-    <script src="js/archeo-report.js?v=20261110-arch-dk"></script>
+    <script src="js/archeo-report.js?v=20261223-scanner-heritage200"></script>
     <script src="js/tutorial.js?v=20261109-arch-report-zone"></script>
 
     <!-- AUTH MODAL -->

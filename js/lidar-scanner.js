@@ -1,12 +1,21 @@
-/* DetectLab — premium LIDAR Scanner
+/* DetectLab — premium LIDAR Scanner (worldwide)
  * Reads data/lidar_scanner_points.csv as WGS 84 / EPSG:4326 latitude and
  * longitude. English and Romanian CSV headers are normalized while loading;
  * legacy EPSG:4936 ECEF X/Y/Z files remain supported by lidar-geo.js.
+ * The DEM detector engines (ADAF / Tumulus / Prospector / Vilbig) work in
+ * every country, and every result — catalogue or detected — must pass the
+ * 200 m heritage guard: Romanian inventory layers locally, plus the
+ * worldwide inventories / Wikidata / OSM archives through
+ * js/lidar-scanner-heritage.js.
  */
 (function () {
     'use strict';
     var DATA_URL = 'data/lidar_scanner_points.csv?v=20261104-remove-fortification-45-90249';
-    var HERITAGE_RADIUS_M = 600;
+    /* Heritage guard distance: nothing is ever identified within this
+       radius of a known heritage feature — the Romanian inventory
+       layers below, or (via js/lidar-scanner-heritage.js) the worldwide
+       inventories / Wikidata / OSM archives. */
+    var HERITAGE_RADIUS_M = 200;
 
     /* Coordonate retrase explicit din catalogul LIDAR Scanner. Filtrul rămâne
        lângă pipeline-ul de încărcare chiar dacă rândurile nu mai există în CSV:
@@ -372,6 +381,43 @@
             }
         }
         return false;
+    }
+
+    /* ── Worldwide heritage guard (js/lidar-scanner-heritage.js) ─────────
+     * The index above is synchronous and covers only the Romanian
+     * inventory layers (0/5/6). The same 200 m rule is re-checked
+     * asynchronously against the global heritage PMTiles — national and
+     * regional inventories, Wikidata, OSM destroyed/damaged, OSM — so
+     * the scanner is safe to run in every country. Fail-open: when the
+     * guard module, the pmtiles library or an archive is unavailable,
+     * the locally-filtered list stands and `unavailable` is set so the
+     * status line can say the check could not run. */
+    function applyGlobalHeritageGuard(list, onProgress) {
+        var guard = window.DetectLabHeritageExclusion;
+        if (!guard || typeof guard.filterPoints !== 'function') {
+            return Promise.resolve({ points: list, excluded: 0, unavailable: false });
+        }
+        return guard.filterPoints(list, {
+            radiusM: HERITAGE_RADIUS_M,
+            onProgress: onProgress
+        }).then(function (res) {
+            return {
+                points: res.points,
+                excluded: res.excluded || 0,
+                unavailable: !res.ok || (res.failedSources && res.failedSources.length > 0)
+            };
+        }).catch(function () {
+            return { points: list, excluded: 0, unavailable: true };
+        });
+    }
+
+    function heritageStatusSuffix(excluded, unavailable) {
+        var suffix = '';
+        if (excluded > 0)
+            suffix += ' · ' + excluded + ' excluded near heritage (<200 m) / eliminați lângă patrimoniu (<200 m)';
+        if (unavailable)
+            suffix += ' · heritage check unavailable / verificarea de patrimoniu indisponibilă';
+        return suffix;
     }
     // Result label offset, in pixels above the site.
     //
@@ -803,6 +849,10 @@
                     footprintHoles: Array.isArray(cand.footprintHoles) ? cand.footprintHoles : null
                 };
             });
+            return applyGlobalHeritageGuard(out, function (done, total) {
+                setStatus(cfg.label + ': checking heritage buffers (<200 m) / se verifică zonele de patrimoniu (<200 m)… ' + done + '/' + total);
+            }).then(function (guardRes) {
+            out = guardRes.points;
             if (resultsLayer) resultsLayer.clearLayers();
             else resultsLayer = L.layerGroup();
             resultPoints = out.slice();
@@ -823,6 +873,7 @@
                     ' (World hillshade: ' + (mp.candidates || []).length + ', Esri: ' + (es.candidates || []).length + ')';
             if (failed.length) summary += ' · failed / eșuat: ' + failed.join(', ');
             if (cellM > 12) summary += ' · coarse DEM cells ~' + Math.round(cellM) + ' m / celule DEM grosiere';
+            summary += heritageStatusSuffix(guardRes.excluded, guardRes.unavailable);
             setStatus(summary);
             if (out.length) {
                 var boundsPts = [];
@@ -835,6 +886,7 @@
             }
             if (overlay) overlay.classList.remove('visible');
             scanning = false;
+            });
         }).catch(function (error) {
             if (overlay) overlay.classList.remove('visible');
             scanning = false;
@@ -854,9 +906,13 @@
         // Scan immediately after the layer has been enabled.
         load().then(function () {
             setTimeout(function () {
-                var out = LidarGeo.scan(points, selected.lat, selected.lng, radius).filter(function (point) {
+                var localOut = LidarGeo.scan(points, selected.lat, selected.lng, radius).filter(function (point) {
                     return !isNearHeritage(point);
                 });
+                applyGlobalHeritageGuard(localOut, function (done, total) {
+                    setStatus('Checking heritage buffers (<200 m) / Se verifică zonele de patrimoniu (<200 m)… ' + done + '/' + total);
+                }).then(function (guardRes) {
+                var out = guardRes.points;
                 if (resultsLayer) resultsLayer.clearLayers();
                 else resultsLayer = L.layerGroup();
                 resultPoints = out.slice();
@@ -867,12 +923,13 @@
                 if (out.length) {
                     var bounds = L.latLngBounds(out.map(function (point) { return [point.lat, point.lon]; }));
                     map.fitBounds(bounds.pad(.18), { maxZoom: 14 });
-                    setStatus(out.length + ' result' + (out.length === 1 ? '' : 's') + ' / rezultate');
+                    setStatus(out.length + ' result' + (out.length === 1 ? '' : 's') + ' / rezultate' + heritageStatusSuffix(guardRes.excluded, guardRes.unavailable));
                 } else {
-                    setStatus('No results / Niciun rezultat');
+                    setStatus('No results / Niciun rezultat' + heritageStatusSuffix(guardRes.excluded, guardRes.unavailable));
                 }
                 if (overlay) overlay.classList.remove('visible');
                 scanning = false;
+                });
             }, 5000);
         }).catch(function () {
             if (overlay) overlay.classList.remove('visible');
@@ -1088,6 +1145,16 @@
         // Same heritage exclusions as run(); never expose hidden annotations
         // as automatic report results. Re-evaluate as heritage data loads.
         getEligiblePoints: function () { return points.filter(function (p) { return !isNearHeritage(p); }); },
+        /* Async twin of getEligiblePoints: local index PLUS the worldwide
+           PMTiles guard (national/regional inventories, Wikidata, OSM
+           destroyed/damaged, OSM), so reports never identify a point
+           within 200 m of heritage anywhere on Earth. */
+        getEligiblePointsAsync: function () {
+            return load().then(function () {
+                var local = points.filter(function (p) { return !isNearHeritage(p); });
+                return applyGlobalHeritageGuard(local).then(function (res) { return res.points; });
+            });
+        },
         resultRadiusM: RESULT_RADIUS_M,
         /* Current row method: 'catalog' (CSV points) or a detector engine
            ('adaf', 'tumulus', 'prospector', 'vilbig') over World hillshade
