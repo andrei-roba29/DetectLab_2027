@@ -542,18 +542,25 @@
             var features = [];
             resultPoints.forEach(function (p) {
                 var popup = resultPopupHtml(p);
+                /* Cross-validation singles (one model only) paint yellow in
+                   3D too — the per-feature coalesce in the mirror reads
+                   these properties; the green paints below stay the
+                   fallback for consensus results. */
+                var cvSingle = (p.probability === 0 && Array.isArray(p.cvEngines));
+                var stroke3d = cvSingle ? '#ffd60a' : '#8cff66';
+                var fill3d = cvSingle ? '#ffe45e' : '#39ff14';
                 features.push(feature3d(
                     resultGeometry3d(p),
                     {
-                        kind: 'lidar-result', color: '#8cff66', fillColor: '#39ff14',
-                        fillOpacity: 0.11, opacity: 0.98, weight: 2,
+                        kind: 'lidar-result', color: stroke3d, fillColor: fill3d,
+                        fillOpacity: cvSingle ? 0.16 : 0.11, opacity: 0.98, weight: 2,
                         lat: p.lat, lng: p.lng, popup: popup
                     }
                 ));
                 features.push(feature3d(
                     { type: 'Point', coordinates: [p.lng, p.lat] },
                     {
-                        kind: 'lidar-result-point', color: '#8cff66', fillColor: '#39ff14',
+                        kind: 'lidar-result-point', color: stroke3d, fillColor: fill3d,
                         fillOpacity: 0.95, opacity: 1, radius: 5,
                         lat: p.lat, lng: p.lng, label: String(p.category || ''), popup: popup
                     }
@@ -655,6 +662,12 @@
          * (a mound outline, a bank/ditch band with its hole): draw that
          * shape itself. Everything else (catalogue points, or a candidate
          * whose contour could not be traced) keeps the radius circle. */
+        /* Cross-validation singles (one model only) draw yellow: they are
+           candidates, not consensus — labelled '<50% șanse', never a %. */
+        var cvSingle = (p.probability === 0 && Array.isArray(p.cvEngines));
+        var resultStroke = cvSingle ? '#ffd60a' : '#8cff66';
+        var resultFill = cvSingle ? '#ffe45e' : '#39ff14';
+        var resultFillOpacity = cvSingle ? .16 : .11;
         var shape;
         if (hasFootprint(p) && typeof L.polygon === 'function') {
             var rings = [p.footprint];
@@ -663,10 +676,10 @@
                     if (Array.isArray(hole) && hole.length >= 4) rings.push(hole);
                 });
             }
-            var polyOptions = assignPane({color:'#8cff66',weight:2,dashArray:'3 6',fillColor:'#39ff14',fillOpacity:.11,opacity:.98,interactive:true}, PANE_CIRCLES);
+            var polyOptions = assignPane({color:resultStroke,weight:2,dashArray:'3 6',fillColor:resultFill,fillOpacity:resultFillOpacity,opacity:.98,interactive:true}, PANE_CIRCLES);
             shape = L.polygon(rings, polyOptions);
         } else {
-            var resultOptions = assignPane({radius:(p.radiusM > 0 ? p.radiusM : RESULT_RADIUS_M),color:'#8cff66',weight:2,dashArray:'3 6',fillColor:'#39ff14',fillOpacity:.11,opacity:.98,interactive:true}, PANE_CIRCLES);
+            var resultOptions = assignPane({radius:(p.radiusM > 0 ? p.radiusM : RESULT_RADIUS_M),color:resultStroke,weight:2,dashArray:'3 6',fillColor:resultFill,fillOpacity:resultFillOpacity,opacity:.98,interactive:true}, PANE_CIRCLES);
             shape = L.circle([p.lat,p.lng],resultOptions);
         }
         /* The ring reaches 3D only through the results group's ground
@@ -756,21 +769,25 @@
         }
         syncScanner3d();
     }
-    /* ── detector modes (js/lidar-scanner-adaf.js + sibling engines) ──────
+    /* ── detector engines + cross-validation ────────────────────────────
      * The row's method select switches the Scan button between the CSV
-     * catalogue points (default, unchanged) and a DEM detector engine:
-     * ADAF (barrow / ringfort / enclosure on the SLRM), Tumulus (kurgan
-     * morphometrics), Prospector (multi-channel terrain patterns) or
-     * Vilbig (LRM cluster isolation). Every engine reads BOTH public
-     * DEMs — World hillshade terrarium and Esri World Elevation LERC —
-     * through the shared DetectLabAdaf.detectDual plumbing and keeps
-     * only cross-confirmed candidates, drawn through the very same
-     * results layer (ring radius = half the estimated diameter),
-     * heritage exclusion and 3D bridge as catalogue results. */
+     * catalogue points (default, unchanged) and the cross-validated
+     * detector scan: ALL FOUR engines (ADAF, Tumulus, Prospector, Vilbig)
+     * run over the disc, their cross-confirmed candidates are clustered
+     * by place, and each agreed place is reported once — framed by the
+     * intersection of the agreeing models' outlines, with a probability
+     * (2/4 models = 50%, 3 = 75%, 4 = 100%; a single model = '<50% șanse',
+     * yellow). Every engine reads BOTH public DEMs — World hillshade
+     * terrarium and Esri World Elevation LERC — through the shared
+     * DetectLabAdaf.detectDual plumbing, and the same heritage exclusion
+     * and 3D bridge serve the results as catalogue results. */
     function scannerMode() {
         var sel = document.getElementById('lidarScannerMode');
         var v = sel && sel.value;
-        return (v === 'adaf' || v === 'tumulus' || v === 'prospector' || v === 'vilbig') ? v : 'catalog';
+        /* 'cross' is the only detector method now (all four engines at
+           once); a legacy per-engine value from an older cached shell
+           maps onto it instead of silently degrading to the catalogue. */
+        return (v === 'cross' || v === 'adaf' || v === 'tumulus' || v === 'prospector' || v === 'vilbig') ? 'cross' : 'catalog';
     }
 
     var ADAF_KIND_LABELS = {
@@ -818,96 +835,363 @@
         }
     };
 
-    function runDetector() {
-        var mode = scannerMode();
-        var cfg = DETECTOR_ENGINES[mode] || DETECTOR_ENGINES.adaf;
-        var kindLabels = ENGINE_KIND_LABELS[mode] || ADAF_KIND_LABELS;
+    /* ── cross-validation across the four detector engines ──────────────
+     * Instead of picking one model, Scan runs ALL FOUR engines over the
+     * same disc and keeps only the consensus: candidates that land on
+     * the same place are clustered (the dual-DEM match tolerance the
+     * engines themselves use: max(60 m, 0.6 · larger diameter)), and the
+     * agreed place is reported ONCE, framed by the INTERSECTION of the
+     * agreeing models' outlines. Probability is the vote share: 2 of 4
+     * models = 50%, 3 = 75%, 4 = 100%. A place seen by a single model is
+     * still shown — yellow, labelled only '<50% șanse', with no invented
+     * percentage. Every engine's own dual-DEM confirmation and the
+     * 200 m heritage guard apply exactly as for single-engine scans. */
+    var CV_ENGINES = ['adaf', 'tumulus', 'prospector', 'vilbig'];
+    var CV_PROBABILITY = { 4: 100, 3: 75, 2: 50, 1: 0 };
+
+    function cvDistM(a, b) {
+        var latRad = (a.lat + b.lat) / 2 * Math.PI / 180;
+        var dx = (b.lng - a.lng) * 111320 * Math.cos(latRad);
+        var dy = (b.lat - a.lat) * 111320;
+        return Math.hypot(dx, dy);
+    }
+
+    function cvDiameter(cand) {
+        var d = cand && +cand.diameterM;
+        return isFinite(d) && d > 0 ? d : 40;
+    }
+
+    /* Union-find over the pooled candidates: two candidates are the same
+       place when their centres sit within the dual-DEM tolerance. */
+    function cvClusters(pool) {
+        var parent = pool.map(function (_, i) { return i; });
+        function find(i) {
+            while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; }
+            return i;
+        }
+        for (var i = 0; i < pool.length; i++) {
+            for (var j = i + 1; j < pool.length; j++) {
+                var a = pool[i].cand, b = pool[j].cand;
+                var tol = Math.max(60, 0.6 * Math.max(cvDiameter(a), cvDiameter(b)));
+                if (cvDistM(a, b) <= tol) {
+                    var ra = find(i), rb = find(j);
+                    if (ra !== rb) parent[rb] = ra;
+                }
+            }
+        }
+        var groups = {};
+        pool.forEach(function (entry, idx) {
+            var rootIdx = find(idx);
+            (groups[rootIdx] = groups[rootIdx] || []).push(entry);
+        });
+        return Object.keys(groups).map(function (k) { return groups[k]; });
+    }
+
+    /* ── ring geometry ([lat, lng] rings over small areas) ─────────────── */
+
+    function cvCircleRing(lat, lng, radiusM, segments) {
+        var ring = [], n = segments || 48;
+        var dLat = radiusM / 111320;
+        var dLng = radiusM / Math.max(1, 111320 * Math.cos(lat * Math.PI / 180));
+        for (var i = 0; i < n; i++) {
+            var t = i / n * Math.PI * 2;
+            ring.push([lat + dLat * Math.sin(t), lng + dLng * Math.cos(t)]);
+        }
+        return ring;
+    }
+
+    function cvSignedArea(ring) {
+        var sum = 0;
+        for (var i = 0; i < ring.length; i++) {
+            var p = ring[i], q = ring[(i + 1) % ring.length];
+            sum += p[1] * q[0] - q[1] * p[0];   /* x = lng, y = lat */
+        }
+        return sum / 2;
+    }
+
+    function cvIsConvex(ring) {
+        var pos = false, neg = false;
+        for (var i = 0; i < ring.length; i++) {
+            var a = ring[i], b = ring[(i + 1) % ring.length], c = ring[(i + 2) % ring.length];
+            var cross = (b[1] - a[1]) * (c[0] - b[0]) - (b[0] - a[0]) * (c[1] - b[1]);
+            if (cross > 1e-18) pos = true;
+            else if (cross < -1e-18) neg = true;
+            if (pos && neg) return false;
+        }
+        return true;
+    }
+
+    /* Sutherland–Hodgman: subject clipped by a convex clip ring. */
+    function cvClip(subject, clip) {
+        var orient = cvSignedArea(clip) >= 0 ? 1 : -1;
+        function edgeCross(p, a, b) {
+            return orient * ((b[1] - a[1]) * (p[0] - a[0]) - (b[0] - a[0]) * (p[1] - a[1]));
+        }
+        function intersect(s, e, a, b) {
+            var cs = edgeCross(s, a, b), ce = edgeCross(e, a, b);
+            var t = (cs - ce) !== 0 ? cs / (cs - ce) : 0;
+            return [s[0] + (e[0] - s[0]) * t, s[1] + (e[1] - s[1]) * t];
+        }
+        var out = subject.slice();
+        for (var i = 0; i < clip.length && out.length; i++) {
+            var a = clip[i], b = clip[(i + 1) % clip.length];
+            var input = out;
+            out = [];
+            for (var j = 0; j < input.length; j++) {
+                var cur = input[j], prev = input[(j + input.length - 1) % input.length];
+                var curIn = edgeCross(cur, a, b) >= 0, prevIn = edgeCross(prev, a, b) >= 0;
+                if (curIn && prevIn) out.push(cur);
+                else if (prevIn && !curIn) out.push(intersect(prev, cur, a, b));
+                else if (!prevIn && curIn) { out.push(intersect(prev, cur, a, b)); out.push(cur); }
+            }
+        }
+        return out;
+    }
+
+    function cvRingCentroid(ring) {
+        var area2 = 0, cx = 0, cy = 0;   /* x = lng, y = lat */
+        for (var i = 0; i < ring.length; i++) {
+            var p = ring[i], q = ring[(i + 1) % ring.length];
+            var cross = p[1] * q[0] - q[1] * p[0];
+            area2 += cross;
+            cx += (p[1] + q[1]) * cross;
+            cy += (p[0] + q[0]) * cross;
+        }
+        if (Math.abs(area2) < 1e-18) {
+            var mx = 0, my = 0;
+            ring.forEach(function (pt) { my += pt[0]; mx += pt[1]; });
+            return [my / ring.length, mx / ring.length];
+        }
+        return [cy / (3 * area2), cx / (3 * area2)];
+    }
+
+    function cvAreaM2(ring) {
+        var lat0 = 0;
+        ring.forEach(function (pt) { lat0 += pt[0]; });
+        lat0 /= ring.length;
+        var kx = 111320 * Math.cos(lat0 * Math.PI / 180), ky = 111320;
+        var sum = 0;
+        for (var i = 0; i < ring.length; i++) {
+            var p = ring[i], q = ring[(i + 1) % ring.length];
+            sum += (p[1] * kx) * (q[0] * ky) - (q[1] * kx) * (p[0] * ky);
+        }
+        return Math.abs(sum / 2);
+    }
+
+    function cvMemberShape(member) {
+        var cand = member.cand;
+        if (Array.isArray(cand.footprint) && cand.footprint.length >= 4) {
+            var ring = cand.footprint.filter(function (pt) {
+                return pt && isFinite(pt[0]) && isFinite(pt[1]);
+            });
+            /* Only a convex traced outline may clip the others reliably;
+               a concave one (a bank band, say) lends its circle instead. */
+            if (ring.length >= 4 && cvIsConvex(ring)) return ring;
+        }
+        return cvCircleRing(cand.lat, cand.lng, Math.max(10, cvDiameter(cand) / 2));
+    }
+
+    /* The framed consensus outline: successive intersection of the
+       members' shapes (largest first as the subject). If the models only
+       just touch and the overlap vanishes, the smallest member's circle
+       at the shared centroid still frames the agreed place. */
+    function cvFramedGeometry(members) {
+        var shapes = members.map(cvMemberShape);
+        shapes.sort(function (a, b) { return cvAreaM2(b) - cvAreaM2(a); });
+        var ring = shapes[0];
+        for (var i = 1; i < shapes.length && ring.length; i++) ring = cvClip(ring, shapes[i]);
+        /* Models that agree on the place (within the clustering tolerance)
+           can still leave only a sliver of geometric overlap when their
+           centres sit a diameter apart — framing that sliver would hide
+           the agreed earthwork. Below 2% of the smallest member outline
+           the honest frame is that member's own circle on the shared
+           centre, so the place stays visible at its agreed size. */
+        var degenerate = !ring || ring.length < 3;
+        if (!degenerate && shapes.length > 1) {
+            var smallestArea = cvAreaM2(shapes[shapes.length - 1]);
+            if (smallestArea > 0 && cvAreaM2(ring) < 0.02 * smallestArea) degenerate = true;
+        }
+        if (degenerate) {
+            var cLat = 0, cLng = 0, minR = Infinity;
+            members.forEach(function (m) {
+                cLat += m.cand.lat;
+                cLng += m.cand.lng;
+                minR = Math.min(minR, cvDiameter(m.cand) / 2);
+            });
+            ring = cvCircleRing(cLat / members.length, cLng / members.length, Math.max(10, minR));
+        }
+        var centroid = cvRingCentroid(ring);
+        return {
+            footprint: ring,
+            lat: centroid[0],
+            lng: centroid[1],
+            radiusM: Math.max(5, Math.sqrt(cvAreaM2(ring) / Math.PI))
+        };
+    }
+
+    /* One scan result per cluster. Probability is the distinct-model vote:
+       4→100%, 3→75%, 2→50%, 1→'<50% șanse' (no invented percentage). */
+    function cvResultPoint(cluster) {
+        var byEngine = {};
+        cluster.forEach(function (entry) {
+            var prev = byEngine[entry.engine];
+            if (!prev || (entry.cand.score || 0) > (prev.cand.score || 0)) byEngine[entry.engine] = entry;
+        });
+        var members = CV_ENGINES.filter(function (id) { return byEngine[id]; })
+            .map(function (id) { return byEngine[id]; });
+        var votes = members.length;
+        if (votes === 1) {
+            var single = members[0], cfg1 = DETECTOR_ENGINES[single.engine];
+            var kindLabels1 = ENGINE_KIND_LABELS[single.engine] || ADAF_KIND_LABELS;
+            var cand1 = single.cand;
+            return {
+                lat: cand1.lat, lng: cand1.lng, lon: cand1.lng,
+                category: '<50% șanse · ' + cfg1.label,
+                name: 'Only ' + cfg1.label + ' sees it here / Doar ' + cfg1.label + ' îl vede aici · ' +
+                    (kindLabels1[cand1.kind] || cand1.kind) +
+                    ' · Ø ~' + Math.round(cvDiameter(cand1)) + ' m · relief ~' + (cand1.reliefM || 0).toFixed(1) + ' m' +
+                    ' · confirmed on World hillshade + Esri LERC' +
+                    (cand1.matchDistM != null ? ' (sources agree within ' + Math.round(cand1.matchDistM) + ' m)' : '') +
+                    (cand1.footprint ? ' · outline segmented from the relief / contur segmentat din relief' : '') +
+                    ' · ' + cfg1.credit,
+                radiusM: Math.max(20, cvDiameter(cand1) / 2),
+                footprint: (Array.isArray(cand1.footprint) && cand1.footprint.length >= 4) ? cand1.footprint : null,
+                footprintHoles: Array.isArray(cand1.footprintHoles) ? cand1.footprintHoles : null,
+                probability: 0,
+                cvEngines: [single.engine]
+            };
+        }
+        var prob = CV_PROBABILITY[votes] || 50;
+        var labels = members.map(function (m) { return DETECTOR_ENGINES[m.engine].label; });
+        var credits = members.map(function (m) { return DETECTOR_ENGINES[m.engine].credit; });
+        var kinds = members.map(function (m) {
+            var kl = ENGINE_KIND_LABELS[m.engine] || ADAF_KIND_LABELS;
+            return DETECTOR_ENGINES[m.engine].label + ': ' + (kl[m.cand.kind] || m.cand.kind) +
+                ' Ø ~' + Math.round(cvDiameter(m.cand)) + ' m';
+        });
+        var reliefSum = 0;
+        members.forEach(function (m) { reliefSum += m.cand.reliefM || 0; });
+        var framed = cvFramedGeometry(members);
+        return {
+            lat: framed.lat, lng: framed.lng, lon: framed.lng,
+            category: prob + '% · ' + labels.join(' + '),
+            name: votes + '/4 models agree / modele de acord · ' + kinds.join(' · ') +
+                ' · relief ~' + (reliefSum / members.length).toFixed(1) + ' m' +
+                ' · framed outline = common core of the models / conturul încadrat = nucleul comun al modelelor' +
+                ' · ' + credits.join(' · '),
+            radiusM: framed.radiusM,
+            footprint: framed.footprint,
+            footprintHoles: null,
+            probability: prob,
+            cvEngines: members.map(function (m) { return m.engine; })
+        };
+    }
+
+    function runCrossValidation() {
         var overlay = document.getElementById('lidarScannerLoading');
         var radius = +document.getElementById('lidarScannerDistance').value * 1000;
-        var engine = window[cfg.apiName];
-        if (!engine || typeof engine.detectForPoint !== 'function') {
-            setStatus(cfg.label + ' detector unavailable / detectorul ' + cfg.label + ' nu este disponibil');
-            scanning = false;
-            return;
-        }
-        if (overlay) overlay.classList.add('visible');
-        setStatus(cfg.label + ': reading the World hillshade DEM / se citește DEM-ul World hillshade…');
-        engine.detectForPoint(selected.lat, selected.lng, radius, {
-            onStatus: function (id) {
-                setStatus(id === 'esri'
-                    ? cfg.label + ': reading the Esri LERC DEM / se citește DEM-ul Esri LERC…'
-                    : cfg.label + ': reading the World hillshade DEM / se citește DEM-ul World hillshade…');
+        var pool = [];
+        var engineCounts = {};
+        var failedNotes = [];
+        var unavailable = [];
+        var coarseM = 0;
+
+        function runEngine(id) {
+            var cfg = DETECTOR_ENGINES[id];
+            var engine = window[cfg.apiName];
+            if (!engine || typeof engine.detectForPoint !== 'function') {
+                unavailable.push(cfg.label);
+                return Promise.resolve();
             }
-        }).then(function (result) {
-            var bySource = result.bySource || {};
-            var mp = bySource.mapterhorn || {}, es = bySource.esri || {};
-            var failed = [];
-            if (mp.error) failed.push('World hillshade');
-            if (es.error) failed.push('Esri LERC');
-            var out = (result.confirmed || []).filter(function (cand) {
-                return !isNearHeritage(cand);
-            }).map(function (cand) {
-                return {
-                    lat: cand.lat, lng: cand.lng, lon: cand.lng,
-                    category: cfg.tag + (kindLabels[cand.kind] || cand.kind),
-                    name: 'Ø ~' + Math.round(cand.diameterM) + ' m · relief ~' +
-                        cand.reliefM.toFixed(1) + ' m · confirmed on World hillshade + Esri LERC' +
-                        (cand.matchDistM != null ? ' (sources agree within ' + Math.round(cand.matchDistM) + ' m)' : '') +
-                        (cand.footprint ? ' · outline segmented from the relief / contur segmentat din relief' : '') +
-                        ' · ' + cfg.credit,
-                    radiusM: Math.max(20, cand.diameterM / 2),
-                    footprint: (Array.isArray(cand.footprint) && cand.footprint.length >= 4) ? cand.footprint : null,
-                    footprintHoles: Array.isArray(cand.footprintHoles) ? cand.footprintHoles : null
-                };
-            });
-            return applyGlobalHeritageGuard(out, function (done, total) {
-                setStatus(cfg.label + ': checking heritage buffers (<200 m) / se verifică zonele de patrimoniu (<200 m)… ' + done + '/' + total);
-            }).then(function (guardRes) {
-            out = guardRes.points;
-            if (resultsLayer) resultsLayer.clearLayers();
-            else resultsLayer = L.layerGroup();
-            resultPoints = out.slice();
-            attachResults3d(resultsLayer);
-            out.forEach(function (point) { resultsLayer.addLayer(makeResult(point)); });
-            resultsLayer.addTo(map);
-            syncScanner3d();
-            var singleOnly = Math.max(0,
-                ((mp.candidates || []).length - (result.confirmed || []).length) +
-                ((es.candidates || []).length - (result.confirmed || []).length));
-            var cellM = Math.max(mp.cellM || 0, es.cellM || 0);
-            var summary = out.length
-                ? out.length + ' ' + cfg.noun + (out.length === 1 ? '' : 's') +
-                    ' confirmed on both DEMs / confirmați pe ambele DEM-uri' +
-                    ' (World hillshade: ' + (mp.candidates || []).length + ', Esri: ' +
-                    (es.candidates || []).length + (singleOnly ? ', ' + singleOnly + ' single-source discarded / eliminați' : '') + ')'
-                : 'No ' + cfg.label + ' candidates confirmed by both DEMs / Niciun candidat ' + cfg.label + ' confirmat de ambele DEM-uri' +
-                    ' (World hillshade: ' + (mp.candidates || []).length + ', Esri: ' + (es.candidates || []).length + ')';
-            if (failed.length) summary += ' · failed / eșuat: ' + failed.join(', ');
-            if (cellM > 12) summary += ' · coarse DEM cells ~' + Math.round(cellM) + ' m / celule DEM grosiere';
-            summary += heritageStatusSuffix(guardRes.excluded, guardRes.unavailable);
-            setStatus(summary);
-            if (out.length) {
-                var boundsPts = [];
-                out.forEach(function (point) {
-                    boundsPts.push([point.lat, point.lon]);
-                    if (point.footprint) point.footprint.forEach(function (pt) { boundsPts.push(pt); });
+            setStatus('Cross-validation · ' + cfg.label + ': reading the World hillshade DEM / Cross-validare · ' + cfg.label + ': se citește DEM-ul World hillshade…');
+            return engine.detectForPoint(selected.lat, selected.lng, radius, {
+                onStatus: function (sid) {
+                    setStatus('Cross-validation · ' + cfg.label + ': reading the ' +
+                        (sid === 'esri' ? 'Esri LERC' : 'World hillshade') + ' DEM / Cross-validare · ' + cfg.label +
+                        ': se citește DEM-ul ' + (sid === 'esri' ? 'Esri LERC' : 'World hillshade') + '…');
+                }
+            }).then(function (result) {
+                var bySource = result.bySource || {};
+                var mp = bySource.mapterhorn || {}, es = bySource.esri || {};
+                if (mp.error) failedNotes.push(cfg.label + '/World hillshade');
+                if (es.error) failedNotes.push(cfg.label + '/Esri LERC');
+                coarseM = Math.max(coarseM, mp.cellM || 0, es.cellM || 0);
+                var confirmed = (result.confirmed || []).filter(function (cand) {
+                    return !isNearHeritage(cand);
                 });
-                var bounds = L.latLngBounds(boundsPts);
-                map.fitBounds(bounds.pad(.18), { maxZoom: 14 });
+                engineCounts[id] = confirmed.length;
+                confirmed.forEach(function (cand) { pool.push({ engine: id, cand: cand }); });
+            }).catch(function () {
+                failedNotes.push(cfg.label);
+            });
+        }
+
+        if (overlay) overlay.classList.add('visible');
+        var chain = Promise.resolve();
+        CV_ENGINES.forEach(function (id) {
+            chain = chain.then(function () { return runEngine(id); });
+        });
+        chain.then(function () {
+            if (unavailable.length === CV_ENGINES.length) {
+                setStatus('No detector model is available / Niciun model detector nu este disponibil');
+                if (overlay) overlay.classList.remove('visible');
+                scanning = false;
+                return;
             }
-            if (overlay) overlay.classList.remove('visible');
-            scanning = false;
+            var out = cvClusters(pool).map(cvResultPoint);
+            /* Strongest consensus first: 100% places lead the list. */
+            out.sort(function (a, b) { return (b.probability || 0) - (a.probability || 0); });
+            return applyGlobalHeritageGuard(out, function (done, total) {
+                setStatus('Cross-validation: checking heritage buffers (<200 m) / Cross-validare: se verifică zonele de patrimoniu (<200 m)… ' + done + '/' + total);
+            }).then(function (guardRes) {
+                out = guardRes.points;
+                if (resultsLayer) resultsLayer.clearLayers();
+                else resultsLayer = L.layerGroup();
+                resultPoints = out.slice();
+                attachResults3d(resultsLayer);
+                out.forEach(function (point) { resultsLayer.addLayer(makeResult(point)); });
+                resultsLayer.addTo(map);
+                syncScanner3d();
+                var tiers = { 100: 0, 75: 0, 50: 0, 0: 0 };
+                out.forEach(function (p) { tiers[p.probability || 0] = (tiers[p.probability || 0] || 0) + 1; });
+                var tierParts = [];
+                if (tiers[100]) tierParts.push(tiers[100] + ' @100%');
+                if (tiers[75]) tierParts.push(tiers[75] + ' @75%');
+                if (tiers[50]) tierParts.push(tiers[50] + ' @50%');
+                if (tiers[0]) tierParts.push(tiers[0] + ' <50% șanse (yellow, single model / galben, un singur model)');
+                var summary = out.length
+                    ? 'Cross-validation / Cross-validare: ' + tierParts.join(' · ')
+                    : 'Cross-validation: no place confirmed by any model / Cross-validare: niciun loc confirmat de niciun model';
+                var counts = CV_ENGINES.filter(function (id) { return engineCounts[id] != null; })
+                    .map(function (id) { return DETECTOR_ENGINES[id].label + ' ' + engineCounts[id]; });
+                if (counts.length) summary += ' (' + counts.join(', ') + ')';
+                if (failedNotes.length) summary += ' · failed / eșuat: ' + failedNotes.join(', ');
+                if (unavailable.length) summary += ' · unavailable / indisponibile: ' + unavailable.join(', ');
+                if (coarseM > 12) summary += ' · coarse DEM cells ~' + Math.round(coarseM) + ' m / celule DEM grosiere';
+                summary += heritageStatusSuffix(guardRes.excluded, guardRes.unavailable);
+                setStatus(summary);
+                if (out.length) {
+                    var boundsPts = [];
+                    out.forEach(function (point) {
+                        boundsPts.push([point.lat, point.lon]);
+                        if (point.footprint) point.footprint.forEach(function (pt) { boundsPts.push(pt); });
+                    });
+                    var bounds = L.latLngBounds(boundsPts);
+                    map.fitBounds(bounds.pad(.18), { maxZoom: 14 });
+                }
+                if (overlay) overlay.classList.remove('visible');
+                scanning = false;
             });
         }).catch(function (error) {
             if (overlay) overlay.classList.remove('visible');
             scanning = false;
-            setStatus(cfg.label + ' scan failed / scanarea ' + cfg.label + ' a eșuat: ' + (error && error.message ? error.message : error));
+            setStatus('Cross-validation failed / Cross-validarea a eșuat: ' + (error && error.message ? error.message : error));
         });
     }
 
     function run() {
         if (!selected || scanning) return;
-        if (scannerMode() !== 'catalog') { scanning = true; runDetector(); return; }
+        if (scannerMode() !== 'catalog') { scanning = true; runCrossValidation(); return; }
         scanning = true;
         var overlay = document.getElementById('lidarScannerLoading');
         if (overlay) overlay.classList.add('visible');
@@ -1241,7 +1525,7 @@
                 /* Switching method invalidates nothing drawn yet; it only
                    steers the next Scan. The status just restates the ask. */
                 var modeNow = scannerMode();
-                if (modeNow !== 'catalog') setStatus((DETECTOR_ENGINES[modeNow] || DETECTOR_ENGINES.adaf).label + ': choose a point on the map, then Scan / alege un punct pe hartă, apoi Scanează');
+                if (modeNow !== 'catalog') setStatus('Cross-validation (4 models): choose a point on the map, then Scan / Cross-validare (4 modele): alege un punct pe hartă, apoi Scanează');
                 else setStatus('Choose a point on the map / Alege un punct pe harta');
             });
         }
@@ -1278,9 +1562,8 @@
             });
         },
         resultRadiusM: RESULT_RADIUS_M,
-        /* Current row method: 'catalog' (CSV points) or a detector engine
-           ('adaf', 'tumulus', 'prospector', 'vilbig') over World hillshade
-           + Esri LERC. */
+        /* Current row method: 'catalog' (CSV points) or 'cross' (all four
+           detector engines cross-validated over World hillshade + Esri). */
         getMode: scannerMode,
         ensureLoaded: function () { return load(); },
         isActive: function () { return active; },
