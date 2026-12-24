@@ -595,7 +595,7 @@ E.embedImageMetadata(new Blob([jpeg], { type: 'image/jpeg' }), meta).then(async 
     // ── wiring ────────────────────────────────────────────────────────────
     const html = read('index.html');
     const sw = read('sw.js');
-    for (const asset of ['js/terrain-export.js?v=4', 'js/terrain-export-ui.js?v=2', 'js/terrain-sheet.js?v=9', 'css/terrain-sheet.css?v=10',
+    for (const asset of ['js/terrain-export.js?v=4', 'js/terrain-export-ui.js?v=2', 'js/terrain-sheet.js?v=9', 'css/terrain-sheet.css?v=11',
         'js/layer-registry.js?v=20261223-hist-lowzoom-guard', 'js/map3d-mirror.js?v=20261223-hist-zoom-clamp']) {
         assert.ok(html.includes(asset) && sw.includes(asset), `${asset} is tagged in index.html and precached`);
     }
@@ -606,7 +606,7 @@ E.embedImageMetadata(new Blob([jpeg], { type: 'image/jpeg' }), meta).then(async 
      * in place, so the exact name is not pinned here. */
     const shellCache = Number((sw.match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1]);
     assert.ok(shellCache >= 471, 'installed PWAs refetch the shell');
-    for (const asset of ['js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=20261224-vector-basemap', 'js/terrain-kernels.js?v=5',
+    for (const asset of ['js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=20261224-vector-sidebar', 'js/terrain-kernels.js?v=5',
         'js/vendor/tz-lookup.js?v=1', 'js/terrain-ramps-library.js?v=1', 'js/terrain-ramps.js?v=1', 'js/lidar-hillshade.js?v=3', 'js/terrain-options.js?v=16', 'js/terrain-tiles.js?v=12', 'js/terrain-gl.js?v=10', 'js/visualization-modes.js?v=20261223-shade-info']) {
         assert.ok(html.includes(asset) && sw.includes(asset), `${asset} is tagged in index.html and precached`);
     }
