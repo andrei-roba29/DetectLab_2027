@@ -1423,6 +1423,41 @@
                 if (items[selectedIndex]) items[selectedIndex].classList.add('active');
             }
 
+            // A picked destination abroad must move the selected country with
+            // it: while a country is locked, places outside it are dead
+            // ends. Named sources above only hold the selected country's
+            // places (OSM.geojson for RO, europe-places for the rest), so
+            // the foreign picks are typed coordinates — their country comes
+            // from a Photon reverse lookup (js/photon-geocoder.js).
+            // killswitch: ?noSearchCountrySwitch=1.
+            function searchCountrySwitch(params) {
+                if (window.location && /[?&]noSearchCountrySwitch=1(?:&|$)/.test(window.location.search || '')) return Promise.resolve(false);
+                var dock = window.DetectLabCountryDock;
+                if (!dock || typeof dock.selectCountryForSearch !== 'function') return Promise.resolve(false);
+                if (!window._detectlabSelectedCountry) return Promise.resolve(false);
+                var finish = function (iso) {
+                    if (!iso) return false;
+                    return dock.selectCountryForSearch(iso);
+                };
+                var direct = itemCountryCode(params);
+                if (direct) return Promise.resolve(finish(direct));
+                var photon = window.DetectLabPhoton;
+                if (photon && typeof photon.reverseCountryCode === 'function') {
+                    var lat = parseFloat(params.lat), lon = parseFloat(params.lon);
+                    if (isFinite(lat) && isFinite(lon)) {
+                        return photon.reverseCountryCode(lat, lon).then(finish, function () { return false; });
+                    }
+                }
+                return Promise.resolve(false);
+            }
+
+            function itemCountryCode(item) {
+                if (!item) return '';
+                var cc = item.countryCode || item.countrycode || item.country_code ||
+                    item.countryCodeIso || item.iso2 || item.iso;
+                return cc ? String(cc).toUpperCase() : '';
+            }
+
             function selectResult(item) {
                 var lat = parseFloat(item.lat);
                 var lon = parseFloat(item.lon);
@@ -1440,7 +1475,10 @@
                 if (map3d && typeof map3d.isOpen === 'function' && map3d.isOpen()) {
                     map3d.close();
                 }
-                map.flyTo(latlng, 13);
+                // Switch the selected country first when the result is abroad
+                // (the switch fits the map to the new country; the flight to
+                // the point runs after it — see searchCountrySwitch).
+                searchCountrySwitch(item).then(function () { map.flyTo(latlng, 13); }, function () { map.flyTo(latlng, 13); });
 
                 setTimeout(function () {
                     if (typeof window._iosFreeActivateSearch === 'function') {

@@ -1273,7 +1273,7 @@
 // by js/landmarks-tiles.js), VIDA buildings and OSM roads + labels — and
 // the UNESCO World Heritage + Components point layers in Heritage
 // (js/heritage-global.js, external GeoJSON/PMTiles, terrain-viewer entries).
-const CACHE_NAME = 'detectlab-v507-report-overlap';
+const CACHE_NAME = 'detectlab-v508-search-country-switch';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1394,7 +1394,7 @@ const PRECACHE_URLS = [
   'js/map3d-terrain.js?v=20261223-lidar-relight',
   'js/layer-registry.js?v=20261223-hist-lowzoom-guard',
   'js/translations.js?v=20261222-austro-hungary-19',
-  'js/map-app.js?v=20261223-hist-lowzoom-guard',
+  'js/map-app.js?v=20261224-search-country-switch',
   'js/layer-panel-rows.js?v=20261223-hist-world-maps',
   'js/vertical-opacity-control.js?v=20261223-hist-world-maps',
   'js/subscriptions.js?v=20261223-hist-world-maps',
@@ -1482,7 +1482,7 @@ const PRECACHE_URLS = [
   'js/map-app.js?v=20261225-animation-window',
   'js/leaflet-hash.js?v=20261225-animation-window',
   // v474: only the terrain-viewer base layers and hillshade (see the CACHE_NAME note).
-  'js/country-dock.js?v=20261218-terrain-viewer-only',
+  'js/country-dock.js?v=20261224-search-country-switch',
   'css/country-dock.css?v=20261218-terrain-viewer-only',
   'js/layer-registry.js?v=20261218-terrain-viewer-only',
   'js/map-app.js?v=20261218-terrain-viewer-only',
@@ -2536,9 +2536,9 @@ const PRECACHE_URLS = [
   // v493: ADAF-style detection in the LIDAR Scanner — SLRM detector over both
   // World hillshade (terrarium) and Esri World Elevation (LERC), cross-confirmed.
   'js/lidar-scanner-adaf.js?v=20261223-adaf-segmentation',
-  'js/lidar-scanner.js?v=20261223-photon-place-search',
+  'js/lidar-scanner.js?v=20261224-search-country-switch',
   // v503: Photon/OSM place search in the LIDAR Scanner row (terrain-viewer recipe).
-  'js/photon-geocoder.js?v=20261223-photon-place-search',
+  'js/photon-geocoder.js?v=20261224-search-country-switch',
   // v502: worldwide 200 m heritage guard for LIDAR Scanner results
   // (national/regional inventories, Wikidata, OSM destroyed/damaged, OSM).
   'js/lidar-scanner-heritage.js?v=20261223-scanner-heritage200',

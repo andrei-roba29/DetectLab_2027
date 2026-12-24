@@ -23,14 +23,14 @@ const indexHtml = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
     assert(indexHtml.includes('id="' + id + '"'), 'index.html contains #' + id);
 });
 assert(indexHtml.includes('css/country-dock.css?v=20261218-terrain-viewer-only'), 'index.html loads the dock css');
-assert(indexHtml.includes('js/country-dock.js?v=20261218-terrain-viewer-only'), 'index.html loads the dock script');
+assert(indexHtml.includes('js/country-dock.js?v=20261224-search-country-switch'), 'index.html loads the dock script');
 // The dock talks to the gate, so the gate must be parsed first. (The gate is
 // re-tagged whenever it changes, so read the live URL instead of pinning one.)
 const gateUrl = (indexHtml.match(/src="(js\/globe-country-picker\.js\?v=[^"]+)"/) || [])[1];
 assert(gateUrl, 'index.html loads the globe gate');
 assert(indexHtml.indexOf(gateUrl) <
-    indexHtml.indexOf('js/country-dock.js?v=20261218-terrain-viewer-only'), 'globe gate loads before the dock');
-assert(indexHtml.indexOf('js/country-dock.js?v=20261218-terrain-viewer-only') <
+    indexHtml.indexOf('js/country-dock.js?v=20261224-search-country-switch'), 'globe gate loads before the dock');
+assert(indexHtml.indexOf('js/country-dock.js?v=20261224-search-country-switch') <
     indexHtml.indexOf('js/map-app.js?v='), 'dock loads before map-app.js');
 // The dock lives *inside* the search wrap so it stays glued to the search bar.
 const wrapIdx = indexHtml.indexOf('id="mapSearchWrap"');
@@ -55,7 +55,7 @@ const dockJs = fs.readFileSync(path.join(__dirname, 'js/country-dock.js'), 'utf8
     assert(!dockJs.includes(needle), 'the dock no longer mentions ' + needle);
 });
 assert(swJs.includes("'css/country-dock.css?v=20261218-terrain-viewer-only'"), 'sw.js precaches the dock css');
-assert(swJs.includes("'js/country-dock.js?v=20261218-terrain-viewer-only'"), 'sw.js precaches the re-versioned dock script');
+assert(swJs.includes("'js/country-dock.js?v=20261224-search-country-switch'"), 'sw.js precaches the re-versioned dock script');
 const shellVersion = Number((swJs.match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1]);
 assert(shellVersion >= 173, 'sw.js cache is v173 or newer (got v' + shellVersion + ')');
 console.log('  ✓ sw.js shell v' + shellVersion + ' precaches the dock');
@@ -718,6 +718,29 @@ function makeSandbox(elMap) {
     assert(sb2.localStorage.getItem('detectlab_world_hillshade_v1') === '1',
         'the dock leaves the legacy flag for the terrain sheet to adopt');
     console.log('  ✓ a legacy hillshade flag never restores an overlay');
+
+    /* ══════════════════════════════════════════════════════════
+       7. A search result abroad switches the country (v508)
+       ────────────────────────────────────────────────────────── */
+    const before = picked.length;
+    const switched = await dock.selectCountryForSearch('DE');
+    assert(switched === true, 'a foreign result reports the switch');
+    assert(picked.length === before + 1 && picked[picked.length - 1] === 'DE',
+        'the gate is asked to switch to the result country');
+    assert(await dock.selectCountryForSearch('de') === true, 'the ISO is normalised');
+    assert(await dock.selectCountryForSearch('FR') === false, 'the current country is left alone');
+    assert(await dock.selectCountryForSearch('') === false, 'a result without a country never switches');
+    assert(await dock.selectCountryForSearch(null) === false, 'a missing ISO never switches');
+    const after = picked.length;
+    assert(await dock.selectCountryForSearch('FR') === false && picked.length === after,
+        'the same-country pick does not touch the gate');
+    assert(dock._test.selectCountryForSearch === dock.selectCountryForSearch,
+        'the test handle exposes the same helper callers use');
+    dockSandbox._detectlabSelectedCountry = '';
+    assert(await dock.selectCountryForSearch('DE') === false && picked.length === after,
+        'with no country selected there is nothing to switch from');
+    dockSandbox._detectlabSelectedCountry = 'FR';
+    console.log('  ✓ selectCountryForSearch: foreign result switches through the gate, same/missing country untouched');
 
     console.log('\nAll country dock tests passed ✔');
 })().catch(function (err) {

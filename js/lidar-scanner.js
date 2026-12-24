@@ -1123,7 +1123,9 @@
      * flies the map there and makes it the scanner's search point —
      * the same drawSelection() a map click runs, so Scan works at once
      * in every country. Ctrl/Cmd+K focuses the box while the scanner
-     * is on (never stealing the keystroke from another field). */
+     * is on (never stealing the keystroke from another field).
+     * A result abroad switches the selected country first (see
+     * pickSearchPoint), so the point always lands inside the lock. */
     var placeSearchTimer = null;
     var placeSearchSeq = 0;
 
@@ -1132,15 +1134,29 @@
         return g && typeof g.search === 'function' ? g : null;
     }
 
-    function pickSearchPoint(lat, lng) {
+    /* A result in another country than the selected one switches the
+       country first (dock helper), so the scanner never works outside the
+       locked view. The switch fits the map to the new country, so the
+       flight to the point runs only after it resolves. */
+    function pickSearchPoint(lat, lng, countryCode) {
         if (!isFinite(lat) || !isFinite(lng)) return;
         var ll = { lat: lat, lng: lng };
-        try {
-            var zoom = Math.max(map && typeof map.getZoom === 'function' ? map.getZoom() : 13, 13);
-            if (typeof map.flyTo === 'function') map.flyTo(ll, zoom, { duration: 1.2 });
-            else if (typeof map.setView === 'function') map.setView(ll, zoom);
-        } catch (e) { /* the selection below still lands */ }
-        drawSelection(ll);
+        var finish = function () {
+            try {
+                var zoom = Math.max(map && typeof map.getZoom === 'function' ? map.getZoom() : 13, 13);
+                if (typeof map.flyTo === 'function') map.flyTo(ll, zoom, { duration: 1.2 });
+                else if (typeof map.setView === 'function') map.setView(ll, zoom);
+            } catch (e) { /* the selection below still lands */ }
+            drawSelection(ll);
+        };
+        var dock = window.DetectLabCountryDock;
+        if (dock && typeof dock.selectCountryForSearch === 'function' &&
+                typeof countryCode === 'string' && countryCode) {
+            Promise.resolve(dock.selectCountryForSearch(countryCode)).then(
+                function () { finish(); }, function () { finish(); });
+        } else {
+            finish();
+        }
     }
 
     function renderPlaceResults(box, list) {
@@ -1155,7 +1171,8 @@
             btn.textContent = r.label || r.text || '';
             btn.addEventListener('click', function () {
                 box.hidden = true;
-                pickSearchPoint(r.lat, r.lng);
+                pickSearchPoint(r.lat, r.lng,
+                    photonApi() ? photonApi().countryCodeOf(r) : '');
             });
             box.appendChild(btn);
         });

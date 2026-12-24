@@ -203,6 +203,27 @@
         else done(null);
     }
 
+    /* A search result abroad moves the selection with it (used by the map
+       search in js/map-app.js and the scanner's place search in
+       js/lidar-scanner.js): when the picked place belongs to another
+       country than the selected one, switch through the gate — same lock,
+       persistence, `detectlab:country-selected` event and layer filtering
+       as a dock pick — and resolve true once the new country is applied.
+       Callers sequence their camera move AFTER this promise, because the
+       switch itself fits the map to the new country. No country selected
+       (nothing to diverge from), the same country, a missing gate, or a
+       country the gate does not know all resolve false without switching. */
+    function selectCountryForSearch(iso) {
+        iso = String(iso || '').toUpperCase();
+        var current = currentIso();
+        if (!iso || !current || iso === current) return Promise.resolve(false);
+        var g = gate();
+        if (!g || typeof g.selectCountry !== 'function') return Promise.resolve(false);
+        return Promise.resolve()
+            .then(function () { return g.selectCountry(iso); })
+            .then(function () { return true; }, function () { return false; });
+    }
+
     /* ══════════════════════════════════════════════════════════
        “Exit view” — only reachable from the zoomed-all-the-way-out
        locked country view.
@@ -419,6 +440,7 @@
         toggle: function () { setOpen(!state.open); },
         isOpen: function () { return !!state.open; },
         selectCountry: pick,
+        selectCountryForSearch: selectCountryForSearch,
         exitView: exitView,
         refresh: function () { buildGrid(); sync(); evaluateExitButton(); },
         // Internal hooks for the node test-suite (test-country-dock.js).
@@ -431,6 +453,7 @@
             sync: sync,
             setOpen: setOpen,
             pick: pick,
+            selectCountryForSearch: selectCountryForSearch,
             evaluateExitButton: evaluateExitButton,
             exitView: exitView,
             wire: wire,
