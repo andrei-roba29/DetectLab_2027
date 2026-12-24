@@ -11,7 +11,7 @@
  * — so js/map3d-terrain.js MEASURES the corner against .map-wrapper and
  * publishes three custom properties the stylesheet reads:
  *     --m3d-anchor-bottom   wrapper bottom → the corner's top edge + 8px gap
- *     --m3d-anchor-left     wrapper left   → the corner's left edge
+ *     --m3d-anchor-left     wrapper left   → the first control's left edge
  *     --m3d-stack-top       wrapper bottom → the switch's own top edge
  *
  * Run:  node test-3d-switch-anchor.js
@@ -64,7 +64,7 @@ console.log('[Test] the 2D/3D switch is anchored to Leaflet’s bottom-left corn
     assert(/bottom:\s*var\(--m3d-anchor-bottom, calc\(102px \+ var\(--map3d-safe-area-bottom, env\(safe-area-inset-bottom, 0px\)\)\)\)/.test(pwa),
         'reading --m3d-anchor-bottom with the 102px + inset fallback');
     assert(/left:\s*var\(--m3d-anchor-left, 10px\)/.test(pwa),
-        'and --m3d-anchor-left, left-aligned with the corner');
+        'and --m3d-anchor-left, left-aligned with the column controls');
     assert(!/--country-exit-lift|--layer-dock-clearance/.test(pwa),
         'the column rule reads neither bottom-centre lift variable');
 
@@ -94,6 +94,8 @@ console.log('[Test] the 2D/3D switch is anchored to Leaflet’s bottom-left corn
     assert(/function syncToggleAnchor\(\)/.test(viewer) && /function watchToggleAnchor\(\)/.test(viewer) &&
            /function startAnchorWatch\(\)/.test(viewer),
         'the anchor is measured, watched and retried');
+    assert(/querySelectorAll\('\.leaflet-control'\)/.test(viewer),
+        'the left anchor measures the first visible control, not the corner box (Leaflet insets its controls 10px)');
     assert(/host\.style\.setProperty\('--m3d-anchor-bottom'/.test(viewer) &&
            /host\.style\.setProperty\('--m3d-anchor-left'/.test(viewer) &&
            /host\.style\.setProperty\('--m3d-stack-top'/.test(viewer),
@@ -149,7 +151,14 @@ console.log('[Test] the 2D/3D switch is anchored to Leaflet’s bottom-left corn
         const cornerTop = wrapperBottom - column;
         const wrapper = element({ top: 100, bottom: wrapperBottom, left: 200, right: 1000, height: 560 }, 'wrapper');
         const corner = opts.noCorner ? null
-            : element({ top: cornerTop, bottom: wrapperBottom, left: 211, right: 245, height: column }, 'corner');
+            : element({ top: cornerTop, bottom: wrapperBottom, left: opts.cornerLeft != null ? opts.cornerLeft : 211, right: 245, height: column }, 'corner');
+        if (corner && opts.controls) {
+            const controlEls = opts.controls.map((r) => element(r, 'control'));
+            corner.querySelectorAll = function (selector) {
+                assert.strictEqual(selector, '.leaflet-control', 'the anchor measures the corner controls');
+                return controlEls;
+            };
+        }
         const group = element({ top: 0, bottom: 0, left: 0, right: 0, height: opts.groupHeight || SWITCH_H_WEB }, 'group');
         const observed = [];
         const context = {
@@ -199,6 +208,21 @@ console.log('[Test] the 2D/3D switch is anchored to Leaflet’s bottom-left corn
             'the PWA column is 102px + the home-indicator inset');
         assert.strictEqual(h.wrapper.props['--m3d-stack-top'], (ANCHOR_PWA + SWITCH_H_TOUCH) + 'px',
             'and the switch’s top edge follows its 44px touch height');
+    }
+
+    /* ── the left edge is the first visible CONTROL's, not the corner's ──
+     * In the real layout the corner box starts at the map edge (1px past the
+     * wrapper's left, its border) while Leaflet insets every control by its
+     * 10px left margin — measuring the corner parked the switch one margin
+     * left of the compass/Detect column it heads. */
+    {
+        const h = harness({ pwa: true, cornerLeft: 201, controls: [
+            { top: 0, bottom: 0, left: 211, right: 249, width: 0, height: 0 },
+            { top: 500, bottom: 538, left: 211, right: 249, width: 38, height: 38 }
+        ]});
+        assert.strictEqual(h.context.syncToggleAnchor(), true, 'the column with controls is measured');
+        assert.strictEqual(h.wrapper.props['--m3d-anchor-left'], '11px',
+            'anchor-left = the first visible control’s edge (hidden controls are skipped)');
     }
 
     /* ── no corner (a bare harness, or before Leaflet built it) ── */

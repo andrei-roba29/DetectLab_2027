@@ -142,7 +142,7 @@ console.log('[Test] “Exit view” and the 2D/3D switch share the bottom-centre
     assert(/bottom:\s*var\(--m3d-anchor-bottom, calc\(102px \+ var\(--map3d-safe-area-bottom, env\(safe-area-inset-bottom, 0px\)\)\)\)/.test(pwa),
         'the installed-PWA fallback keeps the home-indicator inset (102px + inset)');
     assert(/left:\s*var\(--m3d-anchor-left, 10px\)/.test(pwa),
-        'and --m3d-anchor-left, left-aligned with Leaflet\'s corner');
+        'and --m3d-anchor-left, left-aligned with the Leaflet control column');
     const shared = ruleOf(skinCss, '.m3d-toggle-group');
     assert(!/position:/.test(shared) && !/bottom:/.test(shared) && !/left:/.test(shared),
         'the shared rule is box model only; placement is environment-specific');

@@ -1273,7 +1273,7 @@
 // by js/landmarks-tiles.js), VIDA buildings and OSM roads + labels — and
 // the UNESCO World Heritage + Components point layers in Heritage
 // (js/heritage-global.js, external GeoJSON/PMTiles, terrain-viewer entries).
-const CACHE_NAME = 'detectlab-v510-anim-window-restyle';
+const CACHE_NAME = 'detectlab-v511-toggle-anchor';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1380,7 +1380,7 @@ const PRECACHE_URLS = [
   // v489: the LiDAR hillshade lit live without a readable archive (see the CACHE_NAME note).
   'js/terrain-tiles.js?v=12',
   'js/visualization-modes.js?v=20261223-shade-info',
-  'js/map3d-terrain.js?v=20261224-anim-window-restyle',
+  'js/map3d-terrain.js?v=20261224-toggle-anchor-controls',
   // v486: „Austro-Ungaria sec XIX” (PMTiles) — see the CACHE_NAME note.
   'js/historical-pmtiles.js?v=20261223-hist-lowzoom-guard',
   // v488: the historical-world catalogue's panel rows (see the CACHE_NAME note).
@@ -1446,7 +1446,7 @@ const PRECACHE_URLS = [
   // (see the CACHE_NAME note). js/lidar-source.generated.js is NOT here: it
   // carries the signed URL and does not exist without the environment variable.
   'js/lidar-source.js?v=20261220-lidar-source',
-  'js/map3d-terrain.js?v=20261224-anim-window-restyle',
+  'js/map3d-terrain.js?v=20261224-toggle-anchor-controls',
   'css/map3d-terrain.css?v=20261224-anim-window-restyle',
   'js/layer-registry.js?v=20261225-animation-window',
   'js/heritage-global.js?v=20261225-animation-window',

@@ -1918,7 +1918,7 @@
      * 3D bar are positioned against — as three custom properties that
      * css/map3d-terrain.css reads:
      *   --m3d-anchor-bottom  wrapper bottom → the corner's top edge + the gap
-     *   --m3d-anchor-left    wrapper left   → the corner's left edge
+     *   --m3d-anchor-left    wrapper left   → the first control's left edge
      *   --m3d-stack-top      wrapper bottom → the switch's own top edge
      * The stylesheet keeps constants for the documented column as fallbacks,
      * so the switch is still placed correctly before the first measurement. */
@@ -1999,6 +1999,25 @@
         if (!hostBox.height || !cornerBox.height) return false;
         var bottom = Math.round(hostBox.bottom - cornerBox.top + ANCHOR_GAP);
         var left = Math.round(cornerBox.left - hostBox.left);
+        /* Align with the column's controls, not the corner box: the corner
+         * itself starts at the map edge, but Leaflet insets every control
+         * by its own left margin (css/leaflet.css, .leaflet-left
+         * .leaflet-control) — measuring the corner would park the switch
+         * one margin-width left of the compass/Detect column it heads.
+         * The first VISIBLE control's edge is the column's edge; hidden
+         * controls (display:none) measure zero and are skipped. */
+        try {
+            if (typeof corner.querySelectorAll === 'function') {
+                var controls = corner.querySelectorAll('.leaflet-control');
+                for (var ci = 0; ci < controls.length; ci++) {
+                    var controlBox = controls[ci].getBoundingClientRect();
+                    if (controlBox.width > 0 && controlBox.height > 0) {
+                        left = Math.round(controlBox.left - hostBox.left);
+                        break;
+                    }
+                }
+            }
+        } catch (e) { /* keep the corner's edge */ }
         var height = (toggleGroup && typeof toggleGroup.getBoundingClientRect === 'function')
             ? Math.round(toggleGroup.getBoundingClientRect().height) : 0;
         host.style.setProperty('--m3d-anchor-bottom', bottom + 'px');
