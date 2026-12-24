@@ -1273,7 +1273,7 @@
 // by js/landmarks-tiles.js), VIDA buildings and OSM roads + labels — and
 // the UNESCO World Heritage + Components point layers in Heritage
 // (js/heritage-global.js, external GeoJSON/PMTiles, terrain-viewer entries).
-const CACHE_NAME = 'detectlab-v517-relief-smoothing';
+const CACHE_NAME = 'detectlab-v518-palette-previews';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1372,10 +1372,10 @@ const PRECACHE_URLS = [
   // v494: the Default settings tick stays ticked and draws the LiDAR layer
   // exactly as published on ArcGIS (see the CACHE_NAME note).
   'js/terrain-gl.js?v=10',
-  'js/terrain-options.js?v=17',
+  'js/terrain-options.js?v=18',
   'js/lidar-hillshade.js?v=4',
   // v491: the LiDAR coverage outline, Default settings tick, Reset buttons (see the CACHE_NAME note).
-  'css/terrain-sheet.css?v=11',
+  'css/terrain-sheet.css?v=12',
   // v490: the composite fallback — LiDAR tiles as base relief (see the CACHE_NAME note).
   // v489: the LiDAR hillshade lit live without a readable archive (see the CACHE_NAME note).
   'js/terrain-tiles.js?v=13',
