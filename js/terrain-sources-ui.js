@@ -10,6 +10,38 @@
  * OSM 3D buildings, the nDSM/comparison source group. See the notes in
  * the fold for the user.
  * ===================================================================== */
+/* The tile plan for one map tile against a raster source's native zoom
+ * range [nMin, nMax] (tile-zoom terms; urlZ = mapZ + urlOffset, the offset
+ * being -1 for 512 px services): which native tiles to draw into the screen
+ * tile's canvas and where (fractions of the tile). In range: the tile
+ * itself. Above the range: the covering native tile, cropped. Below it: the
+ * covering native tiles, stride-sampled so one screen tile never draws more
+ * than 16×16 — past that the drawing IS the minified map at that zoom.
+ * Pure math; unit-tested in test-raster-zoom-clamp.js. */
+function xyzBoundaryPlan(mapZ, x, y, urlOffset, nMin, nMax) {
+    const urlZ = mapZ + urlOffset;
+    const zN = Math.min(Math.max(urlZ, nMin), nMax);
+    if (zN === urlZ) return { z: zN, draws: [{ x, y, dx: 0, dy: 0, dw: 1, dh: 1, sx: 0, sy: 0, sw: 1, sh: 1 }] };
+    if (urlZ > zN) {
+        const div = Math.pow(2, urlZ - zN);
+        const bx = Math.floor(x / div);
+        const by = Math.floor(y / div);
+        return { z: zN, draws: [{ x: bx, y: by, dx: 0, dy: 0, dw: 1, dh: 1, sx: (x - bx * div) / div, sy: (y - by * div) / div, sw: 1 / div, sh: 1 / div }] };
+    }
+    const span = Math.pow(2, zN - urlZ);
+    const step = Math.pow(2, Math.max(0, zN - urlZ - 4));
+    const m = span / step;
+    const bx0 = x * span;
+    const by0 = y * span;
+    const draws = [];
+    for (let by = by0; by < by0 + span; by += step) {
+        for (let bx = bx0; bx < bx0 + span; bx += step) {
+            draws.push({ x: bx, y: by, dx: (bx - bx0) / step / m, dy: (by - by0) / step / m, dw: 1 / m, dh: 1 / m, sx: 0, sy: 0, sw: 1, sh: 1 });
+        }
+    }
+    return { z: zN, draws };
+}
+
 window.initTerrainSources = function (section) {
     'use strict';
     const S = window.DetectLabSources;
@@ -393,6 +425,78 @@ window.initTerrainSources = function (section) {
     const liveRasters = new Map();
     const rasterSignature = (r) => [r.url, r.type, r.layers, r.stack, r.alphaMode, r.tileSize, r.tms, r.minzoom, r.maxzoom, r.bounds, r.format, r.transparent, r.version, r.styles, JSON.stringify(r.extra)].join('|');
     const rasterOpacity = (r) => (r.opacity / 100) * (state.globalOpacity / 100);
+    /* XYZ rasters: a composited grid layer drawing the source's boundary
+       tiles into each map-zoom tile. In range it is the tile itself; above
+       the source's last zoom it crops the covering tile; below the first
+       zoom it draws the covering tiles (stride-sampled past 16×16, which is
+       the minified map at that zoom anyway). Leaflet's own min/maxNativeZoom
+       scaling would mint 4^gap DOM tiles under the viewport when zoomed out
+       below a source's first zoom — the historical PMTiles layers froze on
+       exactly that — so _clampZoom is neutralised and the tile count stays
+       bounded at every zoom; the declared native range still informs the
+       3D mirror. */
+    function xyzRasterLayer(r, common) {
+        const big = r.tileSize === 512;
+        const urlOffset = big ? -1 : 0;              // 512 px tiles are asked one zoom below the map's
+        const nMin = r.minzoom != null ? r.minzoom : 0;
+        const nMax = r.maxzoom != null ? r.maxzoom : 22;
+        const tilePx = big ? 512 : 256;
+        const tileUrl = (z, x, y) => {
+            const yy = r.tms ? Math.pow(2, z) - 1 - y : y;
+            return r.url.replace('{z}', z).replace('{x}', x).replace('{y}', yy)
+                .replace('{s}', 'abc'[Math.abs(x + y) % 3]);
+        };
+        const layer = L.gridLayer(Object.assign({}, common, {
+            tileSize: tilePx, maxZoom: 22,
+            minNativeZoom: nMin - urlOffset, maxNativeZoom: nMax - urlOffset, keepBuffer: 2
+        }));
+        layer._clampZoom = (z) => z;
+        layer.createTile = (coords, done) => {
+            const canvas = document.createElement('canvas');
+            canvas.width = tilePx;
+            canvas.height = tilePx;
+            const ctx = canvas.getContext('2d');
+            const plan = xyzBoundaryPlan(coords.z, coords.x, coords.y, urlOffset, nMin, nMax);
+            let remaining = plan.draws.length;
+            let finished = false;
+            const finish = () => { if (!finished) { finished = true; done(null, canvas); } };
+            plan.draws.forEach((d) => {
+                const img = new Image();
+                let retried = false;
+                const settle = () => { if (--remaining <= 0) finish(); };
+                img.onload = () => {
+                    try {
+                        const iw = img.naturalWidth || tilePx;
+                        const ih = img.naturalHeight || tilePx;
+                        ctx.drawImage(img, d.sx * iw, d.sy * ih, d.sw * iw, d.sh * ih,
+                            d.dx * tilePx, d.dy * tilePx, d.dw * tilePx, d.dh * tilePx);
+                    } catch (e) { /* a failed cell stays blank */ }
+                    settle();
+                };
+                img.onerror = () => {
+                    if (!retried) { retried = true; img.crossOrigin = null; img.src = tileUrl(plan.z, d.x, d.y); }
+                    else settle();
+                };
+                img.crossOrigin = 'anonymous';
+                img.src = tileUrl(plan.z, d.x, d.y);
+            });
+            if (!remaining) finish();
+            return canvas;
+        };
+        /* The 3D mirror asks the layer itself for a tile URL template
+           (js/map3d-mirror.js): answer with the boundary tile covering the
+           asked coords. */
+        layer.getTileUrl = (coords) => {
+            const urlZ = coords.z + urlOffset;
+            const z = Math.min(Math.max(urlZ, nMin), nMax);
+            const shift = urlZ - z;
+            const scale = Math.pow(2, Math.abs(shift));
+            const x = shift >= 0 ? Math.floor(coords.x / scale) : coords.x * scale;
+            const y = shift >= 0 ? Math.floor(coords.y / scale) : coords.y * scale;
+            return tileUrl(z, x, y);
+        };
+        return layer;
+    }
     function rasterLayer(r) {
         const m = map();
         const paneName = 'dl-src-' + r.id;
@@ -400,20 +504,19 @@ window.initTerrainSources = function (section) {
         pane.style.zIndex = String(({ under: 399, over: 401, top: 660 })[r.stack] || 401);
         pane.style.pointerEvents = 'none';
         pane.style.mixBlendMode = r.alphaMode === 'multiply' ? 'multiply' : r.alphaMode === 'screen' ? 'screen' : 'normal';
-        // 512 px tiles are asked for one zoom below the map's: the layer starts a zoom later, as its service does.
-        const common = { pane: paneName, opacity: rasterOpacity(r), minZoom: (r.minzoom || 0) + (r.type !== 'wms' && r.tileSize === 512 ? 1 : 0), attribution: r.attribution || '', name: r.name };
+        // Every source shows at every map zoom: the layer's own min/max zoom
+        // never hides it. WMS renders server-side at any zoom; XYZ tiles are
+        // fetched at the source's boundary zooms and composited into the
+        // map-zoom tile (xyzBoundaryPlan / xyzRasterLayer below).
+        const common = { pane: paneName, opacity: rasterOpacity(r), minZoom: 0, attribution: r.attribution || '', name: r.name };
         if (r.bounds) common.bounds = leafBounds(r.bounds);
         let layer;
         if (r.type === 'wms') {
             layer = L.tileLayer.wms(r.url, Object.assign({}, r.extra, {
                 layers: r.layers, styles: r.styles || '', format: r.format || 'image/png', transparent: !!r.transparent, version: r.version || '1.1.1'
-            }, common, { maxZoom: r.maxzoom != null ? r.maxzoom : 22 }));
+            }, common, { maxZoom: 22 }));
         } else {
-            const big = r.tileSize === 512;
-            layer = L.tileLayer(r.url, Object.assign({}, common, {
-                tileSize: big ? 512 : 256, zoomOffset: big ? -1 : 0, tms: !!r.tms, maxZoom: 22,
-                maxNativeZoom: (r.maxzoom != null ? r.maxzoom : 15) + (big ? 1 : 0)
-            }));
+            layer = xyzRasterLayer(r, common);
         }
         if (r.alphaMode === 'opaque') layer.options.className = 'ts-src-opaque';
         return layer;
@@ -1449,3 +1552,6 @@ window.initTerrainSources = function (section) {
     renderAll();
     return { sync, translate };
 };
+
+/* Pure boundary-plan math, exposed for test-raster-zoom-clamp.js. */
+window.initTerrainSources._xyzBoundaryPlan = xyzBoundaryPlan;
