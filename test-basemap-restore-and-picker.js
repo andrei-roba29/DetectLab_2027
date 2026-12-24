@@ -53,7 +53,7 @@ const indexHtml = read('index.html');
 const swJs = read('sw.js');
 
 const TAG = '20261219-default-basemaps';
-const APP_TAG = '20261224-search-country-switch'; // re-tagged by v488 (historical-world PMTiles catalogue)
+const APP_TAG = '20261224-worldwide-tools'; // re-tagged by v488 (historical-world PMTiles catalogue)
 const KEYS = ['wayback', 'hls', 'ge', 'google', 'bing', 'esri', 'googlesat', 'osm', 'none'];
 
 /* ═══════════════════════════════════════════════════════════

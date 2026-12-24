@@ -2012,6 +2012,19 @@ section('End-to-end analysis (runReport)');
             html.indexOf('id="archReportPdfLangRo"') < html.indexOf('id="archReportPdfLangEn"'));
         check('the row sits in the premium category',
             /class="transp-layer-row[^"]*" data-category="premium"[^>]*id="archReportRow"/.test(html));
+        // v509: the report, the potential analysis and the scanner compute on
+        // demand from worldwide sources, so their registry defs are country-
+        // and viewport-independent — the country filter must never hide them
+        // outside Romania (Romania-only inputs degrade inside the tools).
+        const mapAppSrc = fs.readFileSync(path.join(__dirname, 'js/map-app.js'), 'utf8');
+        ['lidarScanner', 'archeoPotential', 'archReport'].forEach(function (key) {
+            const at = mapAppSrc.indexOf("key: '" + key + "'");
+            const block = at === -1 ? '' : mapAppSrc.slice(at, at + 300);
+            check("the '" + key + "' row def is country- and viewport-independent",
+                at !== -1 && block.indexOf('countryIndependent: true') !== -1 &&
+                block.indexOf('viewportIndependent: true') !== -1 &&
+                block.indexOf('ROMANIA_BOUNDS') === -1, block.slice(0, 120));
+        });
 
         const versioned = (html.match(/(?:src|href)="((?:js|css)\/[^"]+\?v=2026\d{4}-arch-report[^"]*)"/g) || [])
             .map(function (m) { return m.slice(m.indexOf('"') + 1, -1); });

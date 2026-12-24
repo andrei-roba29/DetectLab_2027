@@ -100,7 +100,7 @@ const ASSETS = [
     'css/styles.css?v=20261223-shade-info-coverage',
     'css/terrain-sheet.css?v=10',
     'js/visualization-modes.js?v=20261223-shade-info',
-    'js/map-app.js?v=20261224-search-country-switch',
+    'js/map-app.js?v=20261224-worldwide-tools',
     'js/vertical-opacity-control.js?v=20261223-hist-world-maps'
 ];
 ASSETS.forEach((asset) => ok(html.includes(asset) && sw.includes("'" + asset + "'"),
@@ -115,7 +115,7 @@ ok(/const CACHE_NAME = 'detectlab-v(4[8-9]\d|[5-9]\d\d)-/.test(sw), 'the shell c
 ok(sw.includes("'js/visualization-modes.js?v=16'"),
     'the v482 tags stay precached for installed shells');
 [
-    'js/map-app.js?v=20261224-search-country-switch',
+    'js/map-app.js?v=20261224-worldwide-tools',
     'css/styles.css?v=20261213-albania-chevron',
     'js/visualization-modes.js?v=15',
     'css/terrain-sheet.css?v=8',

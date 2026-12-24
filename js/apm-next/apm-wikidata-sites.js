@@ -28,6 +28,13 @@
  * Former and abandoned settlements are kept: a deserted village is still a
  * settlement location, and for archaeological prediction it is among the
  * most informative positives there are.
+ *
+ * The read is deliberately layer-agnostic: the archive's vector layer name
+ * belongs to the external export (js/heritage-global.js discovers it from
+ * the downloaded style at runtime), so filtering on an assumed name would
+ * silently return zero records if the export ever renames it. Selection is
+ * by point geometry + settlement class + QID instead; the observed layer
+ * names are reported in the meta stats for diagnosis.
  */
 (function (root, factory) {
     var node = typeof module === 'object' && module.exports;
@@ -45,7 +52,6 @@
         // archive js/lidar-scanner-heritage.js guards with, same layer the
         // Heritage style paints). Served with CORS from Storage.
         url: 'https://dacboefvooxgsngxkavx.supabase.co/storage/v1/object/public/Heritage/wikidata-heritage.pmtiles',
-        layer: 'wikidata',
         positionAccuracyM: 50,
         maxTiles: 49,          // tile budget per training disc (see pmtiles-decode)
         maxZoomCap: 14,
@@ -158,8 +164,12 @@
         var parts = feature.coordinates && feature.coordinates[0];
         var point = parts && parts[0];
         if (!point || !Number.isFinite(point[0]) || !Number.isFinite(point[1])) return null;
-        var qid = properties.qid != null ? String(properties.qid) : null;
-        if (!qid || !/^Q\d+$/.test(qid)) {
+        var qid = null;
+        if (properties.qid != null) {
+            var qidMatch = String(properties.qid).match(/(?:^|\/)(Q\d+)$/i);
+            if (qidMatch) qid = qidMatch[1].toUpperCase();
+        }
+        if (!qid) {
             qid = feature.id != null ? 'wd:' + feature.id : null;
         }
         if (!qid) return null;
@@ -224,7 +234,9 @@
                     if (!decode || typeof decode.readFeatures !== 'function') throw new Error('pmtiles-decode unavailable');
                     var bbox = bboxFor(centre, radiusKm);
                     var read = await decode.readFeatures(lib, config.url, bbox, {
-                        layers: [config.layer],
+                        // No layer filter: the archive's layer name is owned by
+                        // the external export (see the header) — settlements are
+                        // selected by class + QID + point geometry below.
                         maxTiles: config.maxTiles,
                         maxZoomCap: config.maxZoomCap,
                         minZoom: config.minZoom,
@@ -232,6 +244,9 @@
                     });
                     stats.zoom = read.zoom;
                     stats.tiles = read.tiles;
+                    stats.layers = Array.from(new Set((read.features || []).map(function (f) {
+                        return f.layer || '';
+                    }).filter(Boolean))).sort();
                     var maxM = radiusKm * 1000 * config.radiusSlack;
                     var seen = new Map();
                     (read.features || []).forEach(function (feature) {

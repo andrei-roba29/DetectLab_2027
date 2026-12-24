@@ -1273,7 +1273,7 @@
 // by js/landmarks-tiles.js), VIDA buildings and OSM roads + labels — and
 // the UNESCO World Heritage + Components point layers in Heritage
 // (js/heritage-global.js, external GeoJSON/PMTiles, terrain-viewer entries).
-const CACHE_NAME = 'detectlab-v508-search-country-switch';
+const CACHE_NAME = 'detectlab-v509-worldwide-tools';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1394,7 +1394,7 @@ const PRECACHE_URLS = [
   'js/map3d-terrain.js?v=20261223-lidar-relight',
   'js/layer-registry.js?v=20261223-hist-lowzoom-guard',
   'js/translations.js?v=20261222-austro-hungary-19',
-  'js/map-app.js?v=20261224-search-country-switch',
+  'js/map-app.js?v=20261224-worldwide-tools',
   'js/layer-panel-rows.js?v=20261223-hist-world-maps',
   'js/vertical-opacity-control.js?v=20261223-hist-world-maps',
   'js/subscriptions.js?v=20261223-hist-world-maps',
@@ -1627,7 +1627,7 @@ const PRECACHE_URLS = [
   'js/archeo-dk-source.js?v=20261110-arch-dk',
   // v506: worldwide report — Wikidata TRAIN source + national/regional inventories.
   'js/pmtiles-decode.js?v=20261224-wikidata-train',
-  'js/apm-next/apm-wikidata-sites.js?v=20261224-wikidata-train',
+  'js/apm-next/apm-wikidata-sites.js?v=20261224-worldwide-tools',
   'js/apm-next/apm-ui.js?v=20261224-wikidata-train',
   'js/apm-next/apm-i18n.js?v=20261224-wikidata-train',
   'js/apm-next/apm-pipeline.js?v=20261224-wikidata-train',

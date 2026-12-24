@@ -111,7 +111,10 @@ function fakeLib(fixture) {
                     properties: p.properties
                 });
             });
-            return Promise.resolve(feats.length ? { data: encodeTile('wikidata', feats) } : null);
+            // Deliberately NOT the name the provider used to assume: the real
+            // archive's layer name is owned by the external export, so the
+            // provider must read settlements whatever the layer is called.
+            return Promise.resolve(feats.length ? { data: encodeTile('wikidata-heritage-points', feats) } : null);
         }
     }
     return { PMTiles: FakePMTiles };
@@ -166,6 +169,8 @@ const fixture = [
     Object.assign(near(PARIS, 0.01, 0.02), { properties: { qid: 'Q100', label: 'Petit Village', cls: 'Q532' } }),
     Object.assign(near(PARIS, -0.02, 0.03), { properties: { qid: 'Q101', label: 'Grande Ville', cls: 'Q486972' } }),
     Object.assign(near(PARIS, 0.03, -0.01), { properties: { qid: 'Q102', label: 'Gone Bourne', cls: 'Q22674925', gone: '1' } }),
+    // qid stored as a full Wikidata URL: normalised to the bare QID
+    Object.assign(near(PARIS, -0.01, -0.03), { properties: { qid: 'https://www.wikidata.org/wiki/Q103', label: 'URL Village', cls: 'Q532' } }),
     // same qid twice: dedupe keeps one
     Object.assign(near(PARIS, 0.01, 0.02), { properties: { qid: 'Q100', label: 'Petit Village (dup)', cls: 'Q532' } }),
     // not settlements: dropped by the class filter
@@ -190,7 +195,7 @@ section('apm-wikidata-sites: provider');
 (async function main() {
     const provider = wiki.createProvider();
     const records = await provider.getSites({ lat: PARIS.lat, lon: PARIS.lon }, 10, { lib: fakeLib(fixture) });
-    check('settlements returned (village + city + former, deduped)', records.length === 3,
+    check('settlements returned (village + city + former + URL-qid, deduped)', records.length === 4,
         records.map((r) => r.id).join(','));
     check('records carry the TRAIN shape',
         records.every((r) => r.type === 'settlement' && r.positionAccuracy === 50 &&
@@ -198,10 +203,16 @@ section('apm-wikidata-sites: provider');
     const meta = records._meta;
     check('meta says outside-romania with wikidata stats',
         meta.region === 'outside-romania' && meta.outsideRomania === false &&
-        meta.sources.wikidata.ok === true && meta.sources.wikidata.records === 3 &&
-        meta.returned === 3 && meta.incomplete === false, JSON.stringify(meta && meta.sources));
+        meta.sources.wikidata.ok === true && meta.sources.wikidata.records === 4 &&
+        meta.returned === 4 && meta.incomplete === false, JSON.stringify(meta && meta.sources));
     check('duplicate qid counted as repeated', meta.sources.wikidata.repeated === 1,
         meta.sources.wikidata.repeated);
+    check('a qid stored as a URL is normalised to the bare QID',
+        records.some((r) => r.id === 'Q103'), records.map((r) => r.id).join(','));
+    check('observed archive layer names are reported, not assumed',
+        Array.isArray(meta.sources.wikidata.layers) &&
+        meta.sources.wikidata.layers.indexOf('wikidata-heritage-points') !== -1,
+        JSON.stringify(meta.sources.wikidata.layers));
 
     const romania = await provider.getSites({ lat: 46.77, lon: 23.62 }, 10, { lib: fakeLib(fixture) });
     check('Romania centre answers with the romania region, no records',
