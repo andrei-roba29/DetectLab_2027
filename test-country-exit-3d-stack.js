@@ -176,16 +176,19 @@ console.log('[Test] “Exit view” and the 2D/3D switch share the bottom-centre
     assert(!/body:not\(\.is-pwa\)[^{]*--country-exit-lift/.test(dockFlat),
         'no non-PWA rule arms the lift');
 
-    const TAG = '20261218-terrain-viewer-only';
-    for (const asset of ['css/country-dock.css', 'js/country-dock.js']) {
+    const TAG = '20261224-search-country-switch';
+    for (const asset of ['js/country-dock.js']) {
         const url = asset + '?v=' + TAG;
         assert(html.indexOf(url) !== -1, 'index.html loads ' + url);
         assert(sw.indexOf("'" + url + "'") !== -1, 'sw.js precaches ' + url);
     }
+    const CSS_URL = 'css/country-dock.css?v=20261218-terrain-viewer-only';
+    assert(html.indexOf(CSS_URL) !== -1 && sw.indexOf("'" + CSS_URL + "'") !== -1,
+        'the dock css keeps its own tag (untouched by this fix)');
     /* The 3D skin carries the tag of whatever changed it last — v254 moved the
      * switch into the bottom-left control column — but this fix's URL stays in
      * the precache so an installed shell still finds the copy it references. */
-    assert(sw.indexOf("'" + 'css/map3d-terrain.css?v=' + TAG + "'") !== -1,
+    assert(sw.indexOf("'css/map3d-terrain.css?v=20261218-terrain-viewer-only'") !== -1,
         'sw.js still precaches the v248 skin an installed shell may ask for');
     const skinMatch = html.match(/href="css\/map3d-terrain\.css\?v=([^"]+)"/);
     assert(skinMatch, 'index.html loads the 3D skin');

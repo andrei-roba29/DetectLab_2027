@@ -8,6 +8,7 @@
  *   · forward search — GET /api/?limit=5&q=<text>, labels joined as
  *     "name, city, state, country";
  *   · reverse label  — GET /reverse?lat=&lon= → "Country - Region"
+ *     (+ reverseCountryCode → the ISO code alone)
  *     (region = city ?? name ?? state ?? county), for naming a picked
  *     point in the status line;
  *   · typed coordinates are parsed locally (DD / DMS / hemisphere
@@ -55,6 +56,7 @@
                         text: label || p.name || '?',
                         name: p.name || '', city: p.city || '',
                         state: p.state || '', country: p.country || '',
+                        countryCode: p.countrycode ? String(p.countrycode).toUpperCase() : '',
                         properties: p, source: 'photon'
                     });
                 }
@@ -87,6 +89,37 @@
                 return country != null ? country : (region != null ? region : null);
             })
             .catch(function () { return null; });
+    }
+
+    /* ISO country of one search result ('' when the geocoder did not say):
+     * the normalised `countryCode` field, or Photon\'s raw `countrycode`
+     * property on results built elsewhere. Typed coordinates carry
+     * neither — those go through reverseCountryCode below. */
+    function countryCodeOf(result) {
+        if (!result) return '';
+        var cc = result.countryCode || (result.properties && result.properties.countrycode);
+        return cc ? String(cc).toUpperCase() : '';
+    }
+
+    /* ── reverse country (ISO alpha-2, '' when unknown) ──────────────────
+     * The country half of reverseLabel, for callers that must compare a
+     * picked point against the selected country (js/lidar-scanner.js,
+     * js/map-app.js search). Failures resolve '' — never a rejection. */
+
+    function reverseCountryCode(lat, lng, opts) {
+        var f = fetchOf(opts);
+        if (!f || !isFinite(lat) || !isFinite(lng)) return Promise.resolve('');
+        var url = API_BASE + '/reverse?lat=' + lat + '&lon=' + lng;
+        var init = opts && opts.signal ? { signal: opts.signal } : undefined;
+        return Promise.resolve(f(url, init))
+            .then(function (res) { return res.json(); })
+            .then(function (data) {
+                var feats = data && data.features;
+                var p = feats && feats[0] && feats[0].properties;
+                var cc = p && p.countrycode;
+                return cc ? String(cc).toUpperCase() : '';
+            })
+            .catch(function () { return ''; });
     }
 
     /* ── typed coordinates (local parser, terrain-viewer recipe) ─────── */
@@ -169,6 +202,8 @@
         API_BASE: API_BASE,
         search: search,
         reverseLabel: reverseLabel,
+        reverseCountryCode: reverseCountryCode,
+        countryCodeOf: countryCodeOf,
         parseCoordinates: parseCoordinates,
         formatLatLng: formatLatLng
     };

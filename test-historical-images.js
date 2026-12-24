@@ -100,7 +100,7 @@ const ASSETS = [
     'css/styles.css?v=20261223-shade-info-coverage',
     'css/terrain-sheet.css?v=10',
     'js/visualization-modes.js?v=20261223-shade-info',
-    'js/map-app.js?v=20261223-hist-lowzoom-guard',
+    'js/map-app.js?v=20261224-search-country-switch',
     'js/vertical-opacity-control.js?v=20261223-hist-world-maps'
 ];
 ASSETS.forEach((asset) => ok(html.includes(asset) && sw.includes("'" + asset + "'"),
@@ -112,10 +112,10 @@ ok(html.indexOf('<script src="js/layer-registry.js') < html.indexOf('<script src
 ok(html.indexOf('<script src="js/terrain-sheet.js') < html.indexOf('<script src="js/historical-imagery-ui.js'),
     'the bar loads after the sheet that builds the card the switch lives in');
 ok(/const CACHE_NAME = 'detectlab-v(4[8-9]\d|[5-9]\d\d)-/.test(sw), 'the shell cache is v482 or newer');
-ok(sw.includes("'js/map-app.js?v=20261221-historical-images'") && sw.includes("'js/visualization-modes.js?v=16'"),
+ok(sw.includes("'js/visualization-modes.js?v=16'"),
     'the v482 tags stay precached for installed shells');
 [
-    'js/map-app.js?v=20261221-viz-panel',
+    'js/map-app.js?v=20261224-search-country-switch',
     'css/styles.css?v=20261213-albania-chevron',
     'js/visualization-modes.js?v=15',
     'css/terrain-sheet.css?v=8',

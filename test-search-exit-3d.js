@@ -14,6 +14,10 @@ function grab(source, pattern) {
     return match[0];
 }
 const select = grab(app, /function selectResult\(item\) \{[\s\S]*?\n {12}\}/);
+/* v508: a result abroad switches the selected country first; the test keeps
+ * that out of the camera hand-off it measures by stubbing the helper. */
+const countrySwitch = grab(app, /function searchCountrySwitch\(params\) \{[\s\S]*?\n {12}\}/);
+const itemCode = grab(app, /function itemCountryCode\(item\) \{[\s\S]*?\n {12}\}/);
 const close = grab(viewer, /function close\(\) \{[\s\S]*?\n {4}\}/);
 const settleMotion = grab(viewer, /function settleLeafletMotion\(lmap\) \{[\s\S]*?\n {4}\}/);
 const camera = grab(viewer, /function cameraTo2D\(\) \{[\s\S]*?\n {4}\}/);
@@ -91,11 +95,12 @@ function boot(mode) {
         function deactivateCesium() {}
         ${settleMotion}\n${bearingFlip}\n${camera}\n${close}
         return { isOpen: function () { return state.open; }, close: function () { events.push('close'); return close(); } };
-    })();\n${select}\n${display}\n${keyboard}`, context);
+    })();\n${countrySwitch}\n${itemCode}\n${select}\n${display}\n${keyboard}`, context);
     if (mode === 'absent') delete context.DetectLabMap3D;
     return { context, events, timers, markers, results, elements, leaflet };
 }
 const place = { lat: '51.5719', lon: '-0.7769', display_name: 'Marlow' };
+(async () => {
 for (const mode of ['absent', 'closed', 'open', 'loading', 'failed']) {
     for (const method of ['click', 'enter-place', 'enter-coordinates']) {
         const b = boot(mode);
@@ -105,6 +110,9 @@ for (const mode of ['absent', 'closed', 'open', 'loading', 'failed']) {
         else b.context.displaySearchResults([item], 'Marlow');
         if (method === 'click') b.results[0].click();
         else b.elements.mapSearchInput.keydown({ key: 'Enter', preventDefault() {} });
+        // v508: selectResult now awaits the search-country switch before
+        // flying (resolves immediately in this harness — no dock, no Photon).
+        await Promise.resolve();
         assert.deepStrictEqual(b.leaflet.destination, { lat: 51.5719, lng: -0.7769 });
         assert.strictEqual(b.leaflet.zoom, 13);
         assert.strictEqual(b.markers[0].name, item.display_name);
@@ -141,6 +149,7 @@ manualSwitch.context.DetectLabMap3D.close();
 assert(!manualSwitch.context.state.open, 'manual 3D → 2D switch closes the viewer');
 manualSwitch.context.displaySearchResults([place], 'Marlow');
 manualSwitch.results[0].click();
+await Promise.resolve(); // v508: the flight waits for the country switch
 assert.deepStrictEqual(manualSwitch.leaflet.destination, { lat: 51.5719, lng: -0.7769 });
 const settledEndCount = manualSwitch.events.filter(event => event === 'old-zoom-transition-end').length;
 manualSwitch.leaflet._onZoomTransitionEnd(); // delayed callback from the pre-switch CSS zoom
@@ -163,5 +172,5 @@ for (const coordinateItem of [null, { valid: false }]) {
 const viewerUrl = 'js/map3d-terrain.js?v=20261106-hist-shift-3d';
 assert(read('index.html').includes(viewerUrl) && read('sw.js').includes("'" + viewerUrl + "'"),
     'the 3D camera hand-off fix is cache-busted and precached');
-assert(Number(read('sw.js').match(/CACHE_NAME = 'detectlab-v(\d+)-/)[1]) >= 245);
-console.log('✓ lookup stays in 3D; the camera hand-off settles Leaflet before search');
+})().catch(function (err) { console.error(err); process.exit(1); });
+

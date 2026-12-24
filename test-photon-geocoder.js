@@ -21,7 +21,7 @@ const P = require('./js/photon-geocoder.js');
         return {
             json: async () => ({
                 features: [
-                    { geometry: { coordinates: [25.6089, 45.6506] }, properties: { name: 'Brașov', city: 'Brașov', state: 'Brașov', country: 'România' } },
+                    { geometry: { coordinates: [25.6089, 45.6506] }, properties: { name: 'Brașov', city: 'Brașov', state: 'Brașov', country: 'România', countrycode: 'ro' } },
                     { geometry: { coordinates: [25.0, 44.0] }, properties: { name: 'OnlyName' } },
                     { geometry: { coordinates: ['bad', null] }, properties: { name: 'Broken' } }
                 ]
@@ -36,11 +36,31 @@ const P = require('./js/photon-geocoder.js');
     assert.equal(res[0].lat, 45.6506, 'lat comes from coordinates[1]');
     assert.equal(res[0].lng, 25.6089, 'lng comes from coordinates[0]');
     assert.equal(res[1].label, 'OnlyName', 'a name-only feature labels itself');
+    assert.equal(res[0].countryCode, 'RO', 'the ISO code is normalised off countrycode');
+    assert.equal(res[1].countryCode, '', 'a feature without countrycode carries no code');
     assert.deepEqual(await P.search('   ', { fetch: fakeFetch }), [], 'blank query never fetches');
     assert.deepEqual(await P.search('x', { fetch: async () => { throw new Error('down'); } }), [],
         'a network failure resolves to no results, not a rejection');
     assert.deepEqual(await P.search('x', { fetch: undefined }), [], 'no fetch implementation → no results');
     console.log('  ✓ forward search: Photon URL, label joining, malformed rows skipped, failures fail soft');
+
+    /* ── 1b. result country helpers (v508 search-country switch) ─────── */
+    assert.equal(P.countryCodeOf(res[0]), 'RO', 'countryCodeOf reads the search countryCode');
+    assert.equal(P.countryCodeOf({ properties: { countrycode: 'de' } }), 'DE',
+        'countryCodeOf falls back to the raw Photon property');
+    assert.equal(P.countryCodeOf(P.parseCoordinates('45.5, 25.3')[0]), '',
+        'typed coordinates carry no country — the reverse lookup decides');
+    assert.equal(P.countryCodeOf(null), '', 'countryCodeOf tolerates a missing result');
+    const revCountry = (props) => async () => ({ json: async () => ({ features: [{ properties: props }] }) });
+    assert.equal(await P.reverseCountryCode(45.65, 25.6, { fetch: revCountry({ countrycode: 'ro' }) }), 'RO',
+        'the reverse lookup yields the ISO code, upper-cased');
+    assert.equal(await P.reverseCountryCode(45.65, 25.6, { fetch: revCountry({}) }), '',
+        'a reverse answer without a code yields empty');
+    assert.equal(await P.reverseCountryCode(45.65, 25.6, { fetch: async () => { throw new Error('down'); } }), '',
+        'a failed reverse lookup resolves empty, never rejects');
+    assert.equal(await P.reverseCountryCode(NaN, 25.6, { fetch: revCountry({ countrycode: 'RO' }) }), '',
+        'non-finite coordinates never fetch');
+    console.log('  ✓ country helpers: countryCodeOf + reverseCountryCode');
 
     /* ── 2. reverse label (Photon /reverse) ──────────────────────────── */
     const revFetch = (props) => async (url) => {
@@ -90,10 +110,12 @@ const P = require('./js/photon-geocoder.js');
     assert.ok(html.includes('Photon/OSM'), 'the input is labelled with its OSM/Photon source');
     const at = (n) => html.indexOf('src="' + n);
     assert.ok(at('js/photon-geocoder.js') < at('js/lidar-scanner.js'), 'the Photon module loads before the scanner');
-    assert.ok(html.includes('js/photon-geocoder.js?v=20261223-photon-place-search'), 'index.html tags the Photon module');
-    assert.ok(sw.includes("'js/photon-geocoder.js?v=20261223-photon-place-search'"), 'sw.js precaches the Photon module');
+    assert.ok(html.includes('js/photon-geocoder.js?v=20261224-search-country-switch'), 'index.html tags the Photon module');
+    assert.ok(sw.includes("'js/photon-geocoder.js?v=20261224-search-country-switch'"), 'sw.js precaches the Photon module');
     assert.ok(scanner.includes('DetectLabPhoton'), 'the scanner drives the Photon module');
     assert.ok(scanner.includes('drawSelection(ll)'), 'picking a result lands through drawSelection (Scan-ready point)');
+    assert.ok(scanner.includes('selectCountryForSearch(countryCode)'),
+        'the scanner switches country before flying to a result abroad');
     assert.ok(scanner.includes("toLowerCase() !== 'k'"), 'Ctrl/Cmd+K focuses the search (terrain-viewer parity)');
     assert.ok(scanner.includes('reverseLabel'), 'picked points get the Photon reverse label');
     const cache = Number((sw.match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1] || 0);

@@ -33,7 +33,7 @@ for (const asset of [adapterUrl, pickerUrl, cssUrl, translationsUrl]) {
     assert(sw.includes("'" + asset + "'"), 'sw.js precaches ' + asset);
 }
 assert(html.indexOf(adapterUrl) < html.indexOf(pickerUrl), 'local ArcGIS adapter loads before the gate API');
-assert(html.indexOf(pickerUrl) < html.indexOf('js/country-dock.js?v=20261218-terrain-viewer-only'), 'public gate API loads before the country dock');
+assert(html.indexOf(pickerUrl) < html.indexOf('js/country-dock.js?v=20261224-search-country-switch'), 'public gate API loads before the country dock');
 assert(!/https:\/\/js\.arcgis\.com/.test(html), 'the ArcGIS SDK is not eagerly included in index.html');
 assert(adapter.includes("var SDK_ROOT = 'https://js.arcgis.com/4.31/'"), 'the adapter pins ArcGIS SDK 4.31');
 assert(adapter.includes("var SDK_CSS = SDK_ROOT + 'esri/themes/dark/main.css'"), 'the ArcGIS theme is dynamically loaded');
