@@ -53,7 +53,7 @@ const indexHtml = read('index.html');
 const swJs = read('sw.js');
 
 const TAG = '20261219-default-basemaps';
-const APP_TAG = '20261224-worldwide-tools'; // re-tagged by v488 (historical-world PMTiles catalogue)
+const APP_TAG = '20261224-drawing-window-pin'; // re-tagged by v488 (historical-world PMTiles catalogue)
 const KEYS = ['wayback', 'hls', 'ge', 'google', 'bing', 'esri', 'googlesat', 'osm', 'none'];
 
 /* ═══════════════════════════════════════════════════════════
@@ -265,7 +265,7 @@ const KEYS = ['wayback', 'hls', 'ge', 'google', 'bing', 'esri', 'googlesat', 'os
         'js/basemap-sources.js': TAG,
         'js/map-app.js': APP_TAG,
         'js/layer-registry.js': '20261223-hist-lowzoom-guard',
-        'js/map3d-terrain.js': '20261224-toggle-anchor-controls',
+        'js/map3d-terrain.js': '20261224-drawing-window-pin',
         'js/terrain-options.js': '16',
         'js/visualization-modes.js': '20261223-shade-info',
         'js/terrain-sources-ui.js': '20261224-vector-basemap',

@@ -870,7 +870,8 @@
     </style>
     <link rel="stylesheet" href="css/terrain-sheet.css?v=10">
     <link rel="stylesheet" href="css/historical-imagery.css?v=20261221-historical-images">
-    <link rel="stylesheet" href="css/tools.css?v=20261225-animation-window">
+    <link rel="stylesheet" href="css/tools.css?v=20261224-drawing-window-pin">
+    <link rel="stylesheet" href="css/map-drawing-window.css?v=20261224-drawing-window-pin">
     <script>
         // Standalone (installed PWA) layout. `?pwa=1` forces the same layout in a
         // normal browser tab so the mobile UI can be previewed/tested on desktop.
@@ -5456,7 +5457,9 @@
          its dates. Must load before map-app.js. -->
     <script src="js/basemap-ge-historical.js?v=20261219-default-basemaps"></script>
     <script src="js/basemap-sources.js?v=20261219-default-basemaps"></script>
-    <script src="js/map-app.js?v=20261224-worldwide-tools"></script>
+    <script src="js/map-app.js?v=20261224-drawing-window-pin"></script>
+    <script src="js/tools-drawing-sync.js?v=20261224-drawing-window-pin"></script>
+    <script src="js/map-drawing-window.js?v=20261224-drawing-window-pin"></script>
     <script src="js/romania-heritage.js?v=20261213-legacy-hover"></script>
     <link rel="stylesheet" href="css/romania-heritage.css?v=20261102-ro-heritage">
     <link rel="stylesheet" href="css/rvt-panel.css?v=20261101-robust-train">
@@ -5518,7 +5521,7 @@
          itself is downloaded only when 3D is opened (js/map3d-terrain.js). -->
     <script src="js/map3d-mirror.js?v=20261223-hist-zoom-clamp"></script>
     <script src="js/map3d-live-lighting.js?v=5"></script>
-    <script src="js/map3d-terrain.js?v=20261224-toggle-anchor-controls"></script>
+    <script src="js/map3d-terrain.js?v=20261224-drawing-window-pin"></script>
     <script src="js/vendor/lerc-3.min.js?v=1"></script>
     <script src="js/terrain-global.js?v=1"></script>
     <script src="js/terrain-reference.js?v=1"></script>
@@ -5557,7 +5560,7 @@
     <!-- Tools: Drawing, Elevation Picker, Sun Shadow Calculator, Animation.
          The folds of the sheet; their own files (js/tools-*.js) are fetched
          when one of them is first opened. Must load before the sheet. -->
-    <script src="js/tools.js?v=1"></script>
+    <script src="js/tools.js?v=20261224-drawing-window-pin"></script>
     <script src="js/terrain-sheet.js?v=9"></script>
     <!-- The "Historical images" switch and the year bar under the map
          (js/historical-imagery-ui.js): after the sheet, which builds the card

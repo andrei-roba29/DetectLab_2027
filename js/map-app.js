@@ -2339,6 +2339,10 @@
                         btn.title = 'Oprește afișarea coordonatelor';
                     }
                     map.getContainer().style.cursor = 'crosshair';
+                    // The pin button also opens the Drawing window (the
+                    // terrain-viewer's fold, on the 2D map): points and
+                    // polygons drawn there belong to the signed-in user.
+                    try { if (window.DetectLabDrawingWindow && window.DetectLabDrawingWindow.open) window.DetectLabDrawingWindow.open(); } catch (e) {}
                     map.on('click', onCoordClick);
                 }
 
@@ -2357,6 +2361,11 @@
 
                 function onCoordClick(e) {
                     if (window.dlApmPicking) return;   // APM point picking owns this map click
+                    try {
+                        var dlDrawEngine = window.DetectLabToolsDrawing;
+                        var dlLiveMode = dlDrawEngine && dlDrawEngine.liveMode ? dlDrawEngine.liveMode() : null;
+                        if (dlLiveMode && dlLiveMode !== 'select' && dlLiveMode !== 'static') return; // a drawing mode owns this click
+                    } catch (err) {}
                     L.DomEvent.stopPropagation(e);
                     var lat = e.latlng.lat.toFixed(6);
                     var lng = e.latlng.lng.toFixed(6);
