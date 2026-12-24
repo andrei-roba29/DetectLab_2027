@@ -233,6 +233,57 @@
         });
         session.pending.clear();
     }
+    function truthyValue(v) { return v === true || v === 1 || v === '1' || text(v) === 'true'; }
+    function firstOf(p, fields) {
+        for (var i = 0; i < (fields || []).length; i++) {
+            if (nonempty(p[fields[i]])) return { field: fields[i], value: text(p[fields[i]]) };
+        }
+        return null;
+    }
+    // A source with a declarative popup spec (the UNESCO pair, from the
+    // terrain viewer's source entries): title fields, subtitle, photo,
+    // labelled rows, hidden fields and validated links. Deterministic.
+    function specHTML(p, spec, country) {
+        var titleHit = firstOf(p, spec.title);
+        var local = '';
+        (spec.title || []).forEach(function (f) {
+            if (!local && (!titleHit || f !== titleHit.field) && nonempty(p[f]) && text(p[f]) !== (titleHit ? titleHit.value : '')) local = text(p[f]);
+        });
+        var subtitleHit = firstOf(p, spec.subtitle);
+        var photo = spec.image && spec.image.field ? safeUrl(p[spec.image.field]) : '';
+        var head = titleBox(titleHit ? titleHit.value : 'UNESCO', subtitleHit ? subtitleHit.value : '', local, photo);
+        var badges = truthyValue(p.danger) ? [badge('In danger', 'is-damaged')] : [];
+        var known = {};
+        (spec.title || []).concat(spec.subtitle || []).forEach(function (f) { known[f] = 1; });
+        if (spec.image && spec.image.field) known[spec.image.field] = 1;
+        (spec.fields || []).forEach(function (f) { known[f.field] = 1; });
+        (spec.hide || []).forEach(function (f) { known[f] = 1; });
+        var rows = (spec.fields || []).map(function (f) {
+            if (f.field === 'danger' && badges.length) return ''; // the badge says it
+            var v = text(p[f.field]);
+            if (!v) return '';
+            return '<div class="heritage-popup-meta"><b>' + esc(f.label) + ':</b> ' + esc(v) + (f.suffix ? esc(f.suffix) : '') + '</div>';
+        }).join('');
+        if (spec.rest !== false) {
+            rows += Object.keys(p).filter(function (k) {
+                return !known[k] && nonempty(p[k]) && typeof p[k] !== 'object';
+            }).map(function (k) {
+                return '<div class="heritage-popup-meta"><b>' + esc(k) + ':</b> ' + esc(text(p[k])) + '</div>';
+            }).join('');
+        }
+        var links = (spec.links || []).map(function (linkSpec) {
+            var v = text(p[linkSpec.field]);
+            if (linkSpec.pattern) {
+                try { if (!new RegExp(linkSpec.pattern).test(v)) return ''; } catch (e) { return ''; }
+            }
+            var href = String(linkSpec.url || '').split('{' + linkSpec.field + '}').join(v);
+            return link(safeUrl(href), linkSpec.label + ' ↗');
+        }).filter(Boolean);
+        return head +
+            '<div class="heritage-popup-meta">' + esc(flag(country.iso)) + ' ' + esc(countryName(country.iso, country.name)) + '</div>' +
+            (badges.length ? '<div class="heritage-popup-tags">' + badges.join(' ') + '</div>' : '') +
+            rows + story(links);
+    }
     function attach(map, leaflet, sources, active, getCountry, getLabel) {
         classIndex(); // once on startup, not once per popup
         // The MapLibre canvas is mounted next to (not inside) Leaflet's map
@@ -305,8 +356,10 @@
                     if (value) extras.descriptions[key + '=' + tags[key]] = value;
                 });
             }
+            var srcSpec = (sources.find(function (s) { return s.id === kind; }) || {}).popup || null;
             var html = kind === 'wikidata' ? wikidataHTML(p, session.country, extras) :
-                kind === 'inventories' ? inventoriesHTML(p, session.country) : osmHTML(p, kind, extras);
+                kind === 'inventories' ? inventoriesHTML(p, session.country) :
+                srcSpec ? specHTML(p, srcSpec, session.country) : osmHTML(p, kind, extras);
             popup.setContent('<div class="heritage-popup">' + html + '</div>');
         }
         function show(item, pin) {
@@ -346,7 +399,7 @@
         return {close:close};
     }
     root.DetectLabHeritagePopups = {attach:attach, _test:{wikitext:wikitext, parseOther:parseOther,
-        osmTags:osmTags, osmHTML:osmHTML, wikidataHTML:wikidataHTML, inventoriesHTML:inventoriesHTML,
+        osmTags:osmTags, osmHTML:osmHTML, wikidataHTML:wikidataHTML, inventoriesHTML:inventoriesHTML, specHTML:specHTML,
         classIndex:classIndex, classes:classes, wikipedia:wikipedia, descriptions:tagDescriptions,
         safeUrl:safeUrl, coordsOf:coordsOf}};
 })(window);

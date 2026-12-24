@@ -749,6 +749,7 @@ window.initTerrainSources = function (section) {
     /* ── Basemaps and Overlays ─────────────────────────────────────────── */
     let editRasters = false;
     const basemapRows = h('div', { class: 'ts-src-list' });
+    const vectorBasemapBox = h('div', { class: 'ts-src-list' });
     const basemapOpacity = h('input', { type: 'range', min: 0, max: 100, step: 5, 'aria-label': t(['Basemap opacity', 'Opacitatea hărții de bază']), oninput: () => driveBaseOpacity('input'), onchange: () => driveBaseOpacity('change') });
     const rasterLists = { basemap: h('div', { class: 'ts-src-list' }), overlay: h('div', { class: 'ts-src-list' }) };
     const globalOpacity = h('input', { type: 'range', min: 0, max: 100, step: 1, value: state.globalOpacity, 'aria-label': t(['All overlays opacity', 'Opacitatea tuturor suprapunerilor']), oninput: () => { state.globalOpacity = Number(globalOpacity.value); save(); updateRasterOpacity(); } });
@@ -1330,6 +1331,7 @@ window.initTerrainSources = function (section) {
         basemapFold = fold(['Basemaps and Overlays', 'Hărți de bază și suprapuneri'],
             h('div', { class: 'ts-src-heading', text: t(['Default Basemaps', 'Hărți de bază implicite']) }), basemapRows,
             row(h('label', { class: 'ts-src-inline' }, text(['Basemap opacity', 'Opacitatea hărții de bază']), basemapOpacity)),
+            h('div', { class: 'ts-src-heading', text: t(['Vector layers', 'Straturi vectoriale']) }), vectorBasemapBox,
             h('p', { class: 'ts-src-note', text: t(['DetectLab shows one map: the side-by-side split view of basemaps is not available here.', 'DetectLab afișează o singură hartă: vizualizarea alăturată a mai multor hărți de bază nu este disponibilă aici.']) }),
             h('div', { class: 'ts-src-heading', text: t(['Raster basemaps', 'Hărți de bază raster']) }), rasterLists.basemap,
             h('div', { class: 'ts-src-heading', text: t(['Raster overlays', 'Suprapuneri raster']) }), rasterLists.overlay,
@@ -1353,6 +1355,7 @@ window.initTerrainSources = function (section) {
         syncRasters();
         renderTerrain();
         renderBasemaps();
+        if (window.DetectLabVectorBasemap) window.DetectLabVectorBasemap.mount(vectorBasemapBox);
         renderRasters();
         renderTree();
         renderInfo();

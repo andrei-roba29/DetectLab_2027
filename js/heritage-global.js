@@ -12,11 +12,60 @@
         PT:'PRT',RO:'ROU',RU:'RUS',SM:'SMR',RS:'SRB',SK:'SVK',SI:'SVN',ES:'ESP',SE:'SWE',
         CH:'CHE',TR:'TUR',UA:'UKR',GB:'GBR',UK:'GBR',VA:'VAT'
     };
+    // UNESCO World Heritage List and components (serial properties), from
+    // the open-geodata catalog the terrain viewer reads (whc001 only): one
+    // point per property, and every component point of every property,
+    // pre-clustered at low zooms (point_count). Colors by category, red
+    // when in danger — the terrain viewer's categories.
+    var UNESCO_CREDIT = 'UNESCO World Heritage Centre, data.unesco.org whc001, CC BY-SA 4.0';
+    function unescoColorExpression() {
+        return ['match', ['to-string', ['coalesce', ['get', 'danger'], '']], 'true', '#dc2626',
+            ['match', ['to-string', ['coalesce', ['get', 'category'], '']],
+                'Cultural', '#f59e0b', 'Natural', '#16a34a', 'Mixed', '#7c3aed', '#0ea5e9']];
+    }
+    function unescoPaint(radius) {
+        return { 'circle-color': unescoColorExpression(), 'circle-opacity': 0.92, 'circle-radius': radius,
+            'circle-stroke-color': 'rgba(255,255,255,0.85)',
+            'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 6, 0, 10, 0.8] };
+    }
+    function unescoSitesRadius() {
+        return ['interpolate', ['linear'], ['zoom'], 3, 2.5, 9, 4.5, 14, 6, 20, 8];
+    }
+    function unescoComponentsRadius() {
+        var count = ['coalesce', ['to-number', ['get', 'point_count'], 1], 1];
+        var zoomRadius = ['interpolate', ['linear'], ['zoom'], 0, 3.5, 5, 4.5, 9, 6, 14, 7.5];
+        return ['min', 16, ['+', zoomRadius, ['*', 1.1, ['sqrt', ['max', 0, ['-', count, 1]]]]]];
+    }
+    var UNESCO_SITES_POPUP = {
+        title: ['name_en', 'name_fr'], subtitle: ['states'], image: { field: 'main_image_url' },
+        fields: [
+            { field: 'name_fr', label: 'Name (French)' }, { field: 'category', label: 'Category' },
+            { field: 'inscribed', label: 'Inscribed' }, { field: 'secondary_dates', label: 'Dates' },
+            { field: 'danger', label: 'In danger' }, { field: 'danger_list', label: 'Danger list' },
+            { field: 'criteria', label: 'Criteria' }, { field: 'region', label: 'Region' },
+            { field: 'components_count', label: 'Components' }, { field: 'area_ha', label: 'Area', suffix: ' ha' },
+            { field: 'transboundary', label: 'Transboundary' }, { field: 'short_description_en', label: 'About' },
+        ],
+        hide: ['property_id', 'iso_codes', 'url', 'main_image_url'], rest: false,
+        links: [{ label: 'UNESCO', url: '{url}', field: 'url', pattern: 'https://whc\\.unesco\\.org/.+' }],
+    };
+    var UNESCO_COMPONENTS_POPUP = {
+        title: ['name', 'site_name'], subtitle: ['site_name'],
+        fields: [
+            { field: 'site_name_fr', label: 'Property (French)' }, { field: 'ref', label: 'Reference' },
+            { field: 'category', label: 'Category' }, { field: 'danger', label: 'In danger' },
+            { field: 'point_count', label: 'Components merged here' },
+        ],
+        hide: ['property_id', 'clustered', 'sqrt_point_count', 'point_count_abbreviated'], rest: false,
+        links: [{ label: 'UNESCO', url: 'https://whc.unesco.org/en/list/{property_id}', field: 'property_id', pattern: '[0-9]+' }],
+    };
     var SOURCES = [
         { id:'inventories', title:'National and regional inventories', style:'inventory-snapshots.style.json', file:'sources-all.pmtiles', credit:'National and regional heritage registers (per record: institution, licence)' },
         { id:'wikidata', title:'Wikidata', style:'wikidata-heritage.style.json', file:'wikidata-heritage.pmtiles', credit:'© Wikidata contributors (CC0-1.0)' },
         { id:'damage', title:'OSM destroyed and damaged', style:'osm-damage-planet.style.json', file:'osm-damage-planet.pmtiles', credit:'© OpenStreetMap contributors (ODbL-1.0)' },
-        { id:'osm', title:'OSM', style:'osm-heritage-planet.style.json', file:'osm-heritage-planet.pmtiles', credit:'© OpenStreetMap contributors (ODbL-1.0)' }
+        { id:'osm', title:'OSM', style:'osm-heritage-planet.style.json', file:'osm-heritage-planet.pmtiles', credit:'© OpenStreetMap contributors (ODbL-1.0)' },
+        { id:'unesco-wh', title:'UNESCO World Heritage', kind:'geojson', url:'https://terria-catalog.prod.heritagewatch.ai/exports/unesco-open-sites.geojson', credit:UNESCO_CREDIT, paint:unescoPaint(unescoSitesRadius()), popup:UNESCO_SITES_POPUP },
+        { id:'unesco-components', title:'UNESCO Components', kind:'pmtiles', url:'https://terria-catalog.prod.heritagewatch.ai/exports/unesco-open-components.pmtiles', sourceLayer:'components', minzoom:0, maxzoom:9, credit:UNESCO_CREDIT, paint:unescoPaint(unescoComponentsRadius()), popup:UNESCO_COMPONENTS_POPUP }
     ];
     var leaflet = root._dlMap;
     if (!leaflet || !root.pmtiles || !doc.getElementById('globalHeritageRow')) return;
@@ -38,7 +87,8 @@
         return doc.documentElement && doc.documentElement.lang || 'en';
     }
     function label(id) {
-        return i18n ? i18n.label(id, language(), selected) :
+        var translated = i18n ? i18n.label(id, language(), selected) : '';
+        return translated ||
             (SOURCES.find(function (s) { return s.id === id; }) || {}).title || 'Heritage';
     }
     function refreshLabels() {
@@ -263,6 +313,42 @@
             updateFilters();
         });
     }
+    // External sources (the UNESCO pair): absolute GeoJSON/PMTiles URLs
+    // with their own paint, no downloaded style to mistrust. Same layer
+    // ids, country filter and 3D snapshot shape as the bucket sources.
+    function addExternal(s) {
+        if (!active[s.id] || !selected) return;
+        var sourceId = 'heritage-source-' + s.id, layerId = 'heritage-' + s.id;
+        if (!map.getSource(sourceId)) {
+            if (s.kind === 'geojson') {
+                map.addSource(sourceId, { type: 'geojson', data: s.url, attribution: s.credit });
+            } else {
+                var spec = { type: 'vector', url: 'pmtiles://' + s.url, attribution: s.credit };
+                if (s.minzoom != null) spec.minzoom = s.minzoom;
+                if (s.maxzoom != null) spec.maxzoom = s.maxzoom;
+                map.addSource(sourceId, spec);
+            }
+        }
+        if (!map.getLayer(layerId)) {
+            var layer = { id: layerId, type: 'circle', source: sourceId, paint: s.paint, layout: {}, filter: countryFilter(s) };
+            if (s.sourceLayer) layer['source-layer'] = s.sourceLayer;
+            map.addLayer(layer);
+        }
+        updateFilters();
+    }
+    function sourceSpec3D(s, layer, style) {
+        var attribution = (style.sources[layer.source] || {}).attribution || s.credit;
+        if (s.kind === 'geojson') return { type: 'geojson', data: s.url, attribution: attribution };
+        if (s.url) {
+            var spec = { type: 'vector', url: 'pmtiles://' + s.url, attribution: attribution };
+            if (s.minzoom != null) spec.minzoom = s.minzoom;
+            if (s.maxzoom != null) spec.maxzoom = s.maxzoom;
+            return spec;
+        }
+        var shape = s.id === 'osm' && layer.source === 'heritage-source-osm-shapes';
+        var file = shape ? 'osm-heritage-planet-shapes.pmtiles' : s.file;
+        return { type: 'vector', url: 'pmtiles://' + BASE + file, attribution: attribution };
+    }
     function toggle(id, on) {
         var s = SOURCES.find(function (item) { return item.id === id; });
         if (!s || (id === 'inventories' && selected === 'RO')) return;
@@ -274,6 +360,14 @@
         updateFilters();
         updateCredits();
         if (!on || !selected) return;
+        if (s.url) {
+            ensureMap().then(function () {
+                if (!active[id] || !selected || (id === 'inventories' && selected === 'RO')) return;
+                addExternal(s);
+                status(s, '');
+            }).catch(function (e) { if (active[id]) status(s, e.message || 'Loading failed', true); });
+            return;
+        }
         if (!styles[id]) styles[id] = fetch(BASE + s.style).then(function (r) {
             if (!r.ok) throw new Error('Style HTTP ' + r.status);
             return r.json();
@@ -409,11 +503,8 @@
                     ['circle', 'fill', 'line'].indexOf(layer.type) !== -1 &&
                     (!layer.layout || layer.layout.visibility !== 'none');
             }).map(function (layer) {
-                var shape = s.id === 'osm' && layer.source === 'heritage-source-osm-shapes';
-                var file = shape ? 'osm-heritage-planet-shapes.pmtiles' : s.file;
                 return {id:'m3d-' + layer.id, source:'m3d-' + layer.source,
-                    sourceSpec:{type:'vector', url:'pmtiles://' + BASE + file,
-                        attribution:(style.sources[layer.source] || {}).attribution || s.credit},
+                    sourceSpec:sourceSpec3D(s, layer, style),
                     type:layer.type, 'source-layer':layer['source-layer'],
                     paint:layer.paint, layout:layer.layout || {}, minzoom:layer.minzoom,
                     maxzoom:layer.maxzoom, filter:countryFilter(s)};

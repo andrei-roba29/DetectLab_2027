@@ -1266,7 +1266,14 @@
 // large settings group (js/terrain-options.js). js/lidar-hillshade.js,
 // js/terrain-gl.js, js/terrain-options.js and css/terrain-sheet.css changed.
 // Installed PWAs must refetch them.
-const CACHE_NAME = 'detectlab-v503-photon-place-search';
+// v504: vector layers under the base map (js/vector-basemap.js) — Overture
+// buildings with the Buildings (Overture) settings (roofs incl. inferred,
+// facade colors, height when unknown, trees/season/density, lights; 3D
+// roofs/trees by the vendored maplibre-landmarks bundle, tiles rewritten
+// by js/landmarks-tiles.js), VIDA buildings and OSM roads + labels — and
+// the UNESCO World Heritage + Components point layers in Heritage
+// (js/heritage-global.js, external GeoJSON/PMTiles, terrain-viewer entries).
+const CACHE_NAME = 'detectlab-v504-vector-basemap';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1381,6 +1388,16 @@ const PRECACHE_URLS = [
   'js/visualization-modes.js?v=20261222-lidar-source',
   'js/terrain-options.js?v=11',
   'js/terrain-gl.js?v=4',
+  // v504: vector layers under the base map + UNESCO heritage (see CACHE_NAME).
+  'js/vector-basemap.js?v=20261224-vector-basemap',
+  'js/landmarks-tiles.js?v=20261224-vector-basemap',
+  'js/vendor/landmarks/mvt-codec.bundle.js?v=20261224-vector-basemap',
+  'js/vendor/landmarks/maplibre-landmarks.bundle.js?v=20261224-vector-basemap',
+  'js/heritage-global.js?v=20261224-vector-basemap',
+  'js/heritage-popup.js?v=20261224-vector-basemap',
+  'js/heritage-i18n.js?v=20261224-vector-basemap',
+  'css/heritage-global.css?v=20261224-vector-basemap',
+  'js/terrain-sources-ui.js?v=20261224-vector-basemap',
   'js/terrain-sources-ui.js?v=20261222-lidar-source',
   // v484: the Romanian LiDAR layers in the Hillshade row (see the CACHE_NAME note).
   'js/lidar-hillshade.js?v=1',
