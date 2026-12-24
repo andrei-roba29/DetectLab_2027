@@ -291,7 +291,7 @@ assert(shellVersion >= 196,
  * upgrade with the live lighting layers. */
 const TAGS = {
     'js/layer-registry.js': '20261223-hist-lowzoom-guard',
-    'js/map3d-terrain.js': '20261224-anim-window-restyle',
+    'js/map3d-terrain.js': '20261224-toggle-anchor-controls',
     'css/map3d-terrain.css': '20261224-anim-window-restyle',
     // Re-tagged whenever the catalogue changes: take the live one.
     'js/danish-layers.config.js': (indexHtml.match(/src="js\/danish-layers\.config\.js\?v=([^"]+)"/) || [])[1],
