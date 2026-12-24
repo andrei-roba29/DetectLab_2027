@@ -39,7 +39,7 @@ assert.doesNotMatch(styles, /atlas-primary|atlas-view|legacy-map-tab|atlas-mode-
  * drapes the historical layers over a DEM; see MAP_3D_TERRAIN.md. */
 assert.doesNotMatch(index, /leaflet-maplibre-gl|globe-base-layer/,
     'the retired MapLibre globe basemap is not loaded by the shell');
-assert(index.includes('js/map3d-terrain.js?v=20261223-lidar-light-fix') &&
+assert(index.includes('js/map3d-terrain.js?v=20261225-animation-window') &&
        index.includes('js/layer-registry.js?v=20261223-hist-lowzoom-guard') &&
        index.includes('js/map3d-mirror.js?v=20261223-hist-zoom-clamp'),
     'the 3D terrain viewer, its shared layer registry and the 2D→3D mirror are loaded');
@@ -145,7 +145,7 @@ assert(cacheVersion >= 187, 'the PWA shell version was bumped to v187 for the fl
   'js/globe-country-picker.js?v=20261017-outline-zoom-settle',
   'css/country-dock.css?v=20261218-terrain-viewer-only',
   'js/country-dock.js?v=20261218-terrain-viewer-only',
-  'js/map-app.js?v=20261218-fluid-zoom',
+  'js/map-app.js?v=20261225-animation-window',
   'js/offline-maps.js?v=20261024-uk-historical-maps',
   'js/translations.js?v=20261218-terrain-viewer-only',
   'data/countries-50m.json'

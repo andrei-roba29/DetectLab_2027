@@ -11,7 +11,7 @@
         '#iosBldSettingsPanel', '#iosfreeModalInner',
         '.country-dock-panel', '.hist-shift-panel', '.om-panel',
         '.offline-map-panel', '.offline-library', '.apm-panel', '.arch-report-panel', '#rvt-body',
-        '#map3d-focus .m3d-focus-card', '.om-modal-card', '.layer-info-box',
+        '#map3d-focus .m3d-focus-card', '.om-modal-card', '.layer-info-box', '#map3d-animation-window',
         '.ios-modal-card', '.babel-dialog', '.premium-box',
         '.terms-box', '.nearby-dialog',
         '#weatherPanel', '.site-alert-box', '.pwa-help-card',

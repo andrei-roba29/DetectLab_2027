@@ -81,6 +81,16 @@
     var surface = null;
     var veil = null;
     var bar = null;
+    /* The Animation window over the 3D view (built lazily by the camera
+     * button in the bar; see ensureAnimationWindow below). */
+    var animWindow = null;
+    var animFold = null;
+    var animUI = null;
+    var animLoading = null;
+    /* Feather-style glyphs drawn inline: a video camera for the bar button,
+     * a chevron for the window header's slide-up control. */
+    var CAMERA_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>';
+    var CHEVRON_UP = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><polyline points="18 15 12 9 6 15"/></svg>';
     var toggleGroup = null;
     var toggleBtn = null;
     var refreshBtn = null;
@@ -415,6 +425,9 @@
             attribution: 'Surse',
             globe: 'Globă',
             globeTitle: 'Comută între glob și harta plată',
+            animation: 'Animație',
+            animationCollapse: 'Micșorează fereastra',
+            animationExpand: 'Extinde fereastra',
             lidar: 'LiDAR',
             lidarTitle: 'Opacitatea reliefului LiDAR (deasupra hărții de bază)',
             baseOpacity: 'Bază',
@@ -467,6 +480,9 @@
             attribution: 'Sources',
             globe: 'Globe',
             globeTitle: 'Switch between the globe and a flat map',
+            animation: 'Animation',
+            animationCollapse: 'Collapse window',
+            animationExpand: 'Expand window',
             lidar: 'LiDAR',
             lidarTitle: 'LiDAR hillshade opacity (above the basemap)',
             baseOpacity: 'Basemap',
@@ -2140,8 +2156,12 @@
             '<button type="button" class="m3d-reset">' + t('reset') + '</button>',
             '<button type="button" class="m3d-north">↑ N</button>',
             '<button type="button" class="m3d-flat">2D ⤓</button>',
-            /* The projection, not the camera: the Earth as a sphere or flat. */
-            '<button type="button" class="m3d-globe" aria-pressed="true">' + t('globe') + '</button>',
+            /* The Animation window (terrain-viewer's Animation menu): an
+             * icon-only video-camera button that slides the camera
+             * animation panel up from the bottom-left corner of the 3D
+             * view. The globe ⇄ flat projection stays reachable through
+             * setGlobe(); it just no longer spends a bar slot. */
+            '<button type="button" class="m3d-animation" aria-haspopup="dialog" aria-expanded="false" aria-controls="map3d-animation-window" title="' + t('animation') + '" aria-label="' + t('animation') + '">' + CAMERA_ICON + '</button>',
             '</div>',
             /* Two opacity controls of this view alone: the LiDAR archive's
              * hillshade over the basemap, and the basemap over the white
@@ -2170,7 +2190,7 @@
         bar.querySelector('.m3d-flat').addEventListener('click', function () {
             if (map) map.easeTo({ pitch: 0, bearing: 0, duration: 400 });
         });
-        bar.querySelector('.m3d-globe').addEventListener('click', function () { setGlobe(!state.globe); });
+        bar.querySelector('.m3d-animation').addEventListener('click', function () { toggleAnimationWindow(); });
         bar.querySelector('.m3d-shade-alpha').addEventListener('input', function (event) {
             setLidarOpacity(Number(event.target.value) / 100);
         });
@@ -2203,12 +2223,12 @@
         bar.querySelector('.m3d-head span').textContent = t('title');
         var reset = bar.querySelector('.m3d-reset');
         if (reset) { reset.textContent = t('reset'); reset.title = t('resetTitle'); }
-        var globe = bar.querySelector('.m3d-globe');
-        if (globe) {
-            globe.textContent = t('globe');
-            globe.title = t('globeTitle');
-            globe.setAttribute('aria-pressed', state.globe ? 'true' : 'false');
+        var animation = bar.querySelector('.m3d-animation');
+        if (animation) {
+            animation.title = t('animation');
+            animation.setAttribute('aria-label', t('animation'));
         }
+        refreshAnimationCopy();
         var shadeRow = bar.querySelector('.m3d-shade-row');
         if (shadeRow) {
             /* Nothing to fade without the archive — or with one that could
@@ -2228,6 +2248,129 @@
         }
         refreshFocusRow();
         refreshToggle();
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════════
+     *  CAMERA ANIMATION WINDOW
+     * ═══════════════════════════════════════════════════════════════════════
+     * The terrain-viewer Animation menu (js/tools-animation.js +
+     * js/tools-animation-ui.js, mounted in the Tools sheet as a fold) also
+     * lives here, in a sliding window over the 3D view: the same dark-glass
+     * card as the LiDAR focus dialog, anchored bottom-left, with an
+     * up-chevron in its header that slides the body away. The bar's camera
+     * button toggles the whole window. One engine serves both mounts (see
+     * js/tools-animation-ui.js), so the poses set in the sheet and here are
+     * the same poses. The tools' files are fetched on first open only,
+     * exactly like the sheet does (js/tools.js). */
+    var ANIM_FILES = ['tools-store', 'tools-ui', 'tools-animation', 'tools-animation-ui'];
+    var ANIM_VERSION = '20261225-animation-window';
+
+    function ensureAnimationWindow() {
+        if (animWindow) return animWindow;
+        animWindow = document.createElement('div');
+        animWindow.id = 'map3d-animation-window';
+        animWindow.className = 'm3d-anim-window';
+        animWindow.setAttribute('role', 'dialog');
+        animWindow.setAttribute('aria-labelledby', 'map3d-animation-title');
+        animWindow.hidden = true;
+        animWindow.innerHTML =
+            '<div class="m3d-anim-head">' +
+            '<h2 id="map3d-animation-title" class="m3d-anim-title">' + t('animation') + '</h2>' +
+            '<button type="button" class="m3d-anim-up" aria-expanded="true" aria-controls="map3d-animation-body">' + CHEVRON_UP + '</button>' +
+            '</div>' +
+            '<div id="map3d-animation-body" class="m3d-anim-body">' +
+            /* initToolsAnimation fills this <details> with its own summary +
+             * .tl-body; the summary stays hidden (the window header already
+             * carries the title) and the details stays open. */
+            '<details class="m3d-anim-fold" id="map3d-animation-fold" open></details>' +
+            '</div>';
+        document.body.appendChild(animWindow);
+        animFold = animWindow.querySelector('#map3d-animation-fold');
+        animWindow.querySelector('.m3d-anim-up').addEventListener('click', function () {
+            setAnimationCollapsed(!animWindow.classList.contains('is-collapsed'));
+        });
+        refreshAnimationCopy();
+        return animWindow;
+    }
+
+    function refreshAnimationCopy() {
+        if (!animWindow) return;
+        var title = animWindow.querySelector('.m3d-anim-title');
+        if (title) title.textContent = t('animation');
+        var up = animWindow.querySelector('.m3d-anim-up');
+        if (up) {
+            var label = t(animWindow.classList.contains('is-collapsed') ? 'animationExpand' : 'animationCollapse');
+            up.title = label;
+            up.setAttribute('aria-label', label);
+        }
+        if (animUI && typeof animUI.translate === 'function') animUI.translate();
+    }
+
+    function setAnimationCollapsed(collapsed) {
+        if (!animWindow) return;
+        animWindow.classList.toggle('is-collapsed', collapsed);
+        var body = animWindow.querySelector('.m3d-anim-body');
+        if (body) body.hidden = collapsed;
+        var up = animWindow.querySelector('.m3d-anim-up');
+        if (up) up.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        refreshAnimationCopy();
+    }
+
+    function hideAnimationWindow() {
+        if (animWindow) animWindow.hidden = true;
+        var btn = bar && bar.querySelector('.m3d-animation');
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+    }
+
+    function toggleAnimationWindow() {
+        var win = ensureAnimationWindow();
+        var opening = win.hidden;
+        win.hidden = !opening;
+        var btn = bar && bar.querySelector('.m3d-animation');
+        if (btn) btn.setAttribute('aria-expanded', opening ? 'true' : 'false');
+        if (!opening) return;
+        setAnimationCollapsed(false);
+        mountAnimationUI();
+    }
+
+    function loadAnimationUI() {
+        if (root.DetectLabToolsUI && root.DetectLabToolsAnimation &&
+            typeof root.initToolsAnimation === 'function') {
+            return Promise.resolve();
+        }
+        if (animLoading) return animLoading;
+        animLoading = new Promise(function (resolve, reject) {
+            var left = ANIM_FILES.length;
+            ANIM_FILES.forEach(function (name) {
+                var script = document.createElement('script');
+                /* Not async: the files are fetched together but run in the
+                 * order they were added, which is their dependency order —
+                 * the same contract as the sheet's loader (js/tools.js). */
+                script.async = false;
+                script.src = 'js/' + name + '.js?v=' + ANIM_VERSION;
+                script.onload = function () { if (--left === 0) resolve(); };
+                script.onerror = function () { reject(new Error('Could not load js/' + name + '.js')); };
+                document.head.appendChild(script);
+            });
+        }).catch(function (error) {
+            animLoading = null;
+            throw error;
+        });
+        return animLoading;
+    }
+
+    function mountAnimationUI() {
+        if (animUI) { animUI.sync(); return; }
+        loadAnimationUI().then(function () {
+            if (!animUI && animFold && typeof root.initToolsAnimation === 'function') {
+                var ui = root.initToolsAnimation(animFold, {});
+                /* initToolsAnimation hands back a no-op stub when its engine
+                 * or UI helpers are missing; only a real mount (one carrying
+                 * the shared engine) is kept, so the next open can retry. */
+                if (ui && ui.engine) animUI = ui;
+            }
+            if (animUI) animUI.sync();
+        }).catch(function () { /* the tools could not be fetched; the window keeps its empty fold */ });
     }
 
     /* ═══════════════════════════════════════════════════════════════════════
@@ -5609,6 +5752,7 @@
         state.hillshade = null;
         state.lidarNotice = null;
         hideNotice();
+        hideAnimationWindow();
         stopPanelWatcher();
         state.healthTimers.forEach(function (timer) { root.clearTimeout(timer); });
         state.healthTimers = [];

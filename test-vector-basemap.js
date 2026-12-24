@@ -134,7 +134,7 @@ assert.equal(T.tvlandmarksTemplate('trees', 'https://x/base.pmtiles'),
     assert.ok(at('js/vector-basemap.js') < at('js/terrain-sources-ui.js'), 'loads before the sources UI mounts it');
     assert.ok(at('js/heritage-global.js?v=20261224-vector-basemap') >= 0, 'heritage-global re-tagged');
     const sw = read('sw.js');
-    assert.ok(sw.includes("detectlab-v504-vector-basemap"), 'v504 cache');
+    assert.ok(Number((sw.match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1]) >= 504, 'v504+ cache');
     for (const asset of ['js/vector-basemap.js?v=20261224-vector-basemap',
         'js/landmarks-tiles.js?v=20261224-vector-basemap',
         'js/vendor/landmarks/maplibre-landmarks.bundle.js?v=20261224-vector-basemap',

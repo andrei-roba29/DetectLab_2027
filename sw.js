@@ -1273,7 +1273,7 @@
 // by js/landmarks-tiles.js), VIDA buildings and OSM roads + labels — and
 // the UNESCO World Heritage + Components point layers in Heritage
 // (js/heritage-global.js, external GeoJSON/PMTiles, terrain-viewer entries).
-const CACHE_NAME = 'detectlab-v504-vector-basemap';
+const CACHE_NAME = 'detectlab-v505-animation-window';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1365,7 +1365,7 @@ const PRECACHE_URLS = [
   // v489: the LiDAR hillshade lit live without a readable archive (see the CACHE_NAME note).
   'js/terrain-tiles.js?v=12',
   'js/visualization-modes.js?v=20261223-shade-info',
-  'js/map3d-terrain.js?v=20261223-lidar-light-fix',
+  'js/map3d-terrain.js?v=20261225-animation-window',
   // v486: „Austro-Ungaria sec XIX” (PMTiles) — see the CACHE_NAME note.
   'js/historical-pmtiles.js?v=20261223-hist-lowzoom-guard',
   // v488: the historical-world catalogue's panel rows (see the CACHE_NAME note).
@@ -1431,10 +1431,10 @@ const PRECACHE_URLS = [
   // (see the CACHE_NAME note). js/lidar-source.generated.js is NOT here: it
   // carries the signed URL and does not exist without the environment variable.
   'js/lidar-source.js?v=20261220-lidar-source',
-  'js/map3d-terrain.js?v=20261220-lidar-globe',
-  'css/map3d-terrain.css?v=20261220-lidar-globe',
-  'js/layer-registry.js?v=20261220-lidar-globe',
-  'js/heritage-global.js?v=20261220-lidar-globe',
+  'js/map3d-terrain.js?v=20261225-animation-window',
+  'css/map3d-terrain.css?v=20261225-animation-window',
+  'js/layer-registry.js?v=20261225-animation-window',
+  'js/heritage-global.js?v=20261225-animation-window',
   'js/map3d-live-lighting.js?v=4',
   'data/lidar-attribution.json',
   // v480: visualization modes in the layers window (see the CACHE_NAME note).
@@ -1462,10 +1462,10 @@ const PRECACHE_URLS = [
   'js/globe-country-picker.js?v=20261219-default-basemaps',
   // v475: continuous 2D zoom (see the CACHE_NAME note).
   'js/zoom-fluid.js',
-  'js/zoom-fluid.js?v=20261218-fluid-zoom',
-  'js/tile-perf.js?v=20261218-fluid-zoom',
-  'js/map-app.js?v=20261218-fluid-zoom',
-  'js/leaflet-hash.js?v=20261218-fluid-zoom',
+  'js/zoom-fluid.js?v=20261225-animation-window',
+  'js/tile-perf.js?v=20261225-animation-window',
+  'js/map-app.js?v=20261225-animation-window',
+  'js/leaflet-hash.js?v=20261225-animation-window',
   // v474: only the terrain-viewer base layers and hillshade (see the CACHE_NAME note).
   'js/country-dock.js?v=20261218-terrain-viewer-only',
   'css/country-dock.css?v=20261218-terrain-viewer-only',
@@ -1790,16 +1790,16 @@ const PRECACHE_URLS = [
   // v471: the Tools section (js/tools.js loads the tools-*.js files below when
   // one of the four folds is first opened; Terra Draw, its adapters and
   // FlatGeobuf load with the Drawing tool).
-  'js/tools.js?v=1', 'css/tools.css?v=1', 'js/terrain-sheet.js?v=7',
+  'js/tools.js?v=1', 'css/tools.css?v=20261225-animation-window', 'js/terrain-sheet.js?v=7',
   'js/terrain-options.js?v=7', 'js/visualization-modes.js?v=9', 'js/terrain-export.js?v=3',
   'js/map3d-terrain.js?v=20261217-tools',
-  'js/tools-store.js?v=20261218-fluid-zoom', 'js/tools-ui.js?v=20261218-fluid-zoom',
-  'js/tools-solar.js?v=20261218-fluid-zoom', 'js/tools-elevation.js?v=20261218-fluid-zoom',
-  'js/tools-routing.js?v=20261218-fluid-zoom', 'js/tools-drawing-format.js?v=20261218-fluid-zoom',
-  'js/tools-map.js?v=20261218-fluid-zoom', 'js/tools-profile-chart.js?v=20261218-fluid-zoom',
-  'js/tools-drawing.js?v=20261218-fluid-zoom', 'js/tools-drawing-ui.js?v=20261218-fluid-zoom',
-  'js/tools-elevation-ui.js?v=20261218-fluid-zoom', 'js/tools-solar-ui.js?v=20261218-fluid-zoom',
-  'js/tools-animation.js?v=20261218-fluid-zoom', 'js/tools-animation-ui.js?v=20261218-fluid-zoom',
+  'js/tools-store.js?v=20261225-animation-window', 'js/tools-ui.js?v=20261225-animation-window',
+  'js/tools-solar.js?v=20261225-animation-window', 'js/tools-elevation.js?v=20261225-animation-window',
+  'js/tools-routing.js?v=20261225-animation-window', 'js/tools-drawing-format.js?v=20261225-animation-window',
+  'js/tools-map.js?v=20261225-animation-window', 'js/tools-profile-chart.js?v=20261225-animation-window',
+  'js/tools-drawing.js?v=20261225-animation-window', 'js/tools-drawing-ui.js?v=20261225-animation-window',
+  'js/tools-elevation-ui.js?v=20261225-animation-window', 'js/tools-solar-ui.js?v=20261225-animation-window',
+  'js/tools-animation.js?v=20261225-animation-window', 'js/tools-animation-ui.js?v=20261225-animation-window',
   'js/vendor/terra-draw.umd.js', 'js/vendor/terra-draw-maplibre-gl-adapter.umd.js',
   'js/vendor/terra-draw-leaflet-adapter.umd.js', 'js/vendor/flatgeobuf-geojson.min.js',
   // MediaBunny (MP4 export) is an ES module the Animation tool imports on its

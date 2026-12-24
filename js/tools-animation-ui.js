@@ -14,7 +14,13 @@ window.initToolsAnimation = function (section, ctx) {
     const UI = window.DetectLabToolsUI;
     const A = window.DetectLabToolsAnimation;
     if (!UI || !A) return { sync() {}, translate() {}, onView() {} };
-    const E = A.create();
+    /* One engine for every mount: the Tools-sheet fold (js/tools.js) and the
+     * Animation window over the 3D view (js/map3d-terrain.js) show the same
+     * poses, spin and exports, so a second A.create() would split the state.
+     * The engine resolves the 3D map live through DetectLabMap3D.getMap(),
+     * so sharing it across mounts is safe. ctx.engine still wins when given. */
+    const E = (ctx && ctx.engine) ||
+        (window.__dlSharedAnimationEngine || (window.__dlSharedAnimationEngine = A.create()));
     const icon = UI.icon;
     const { t, fmt } = UI.texts({
         title: ['Animation', 'Animație'],

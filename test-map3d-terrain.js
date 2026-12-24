@@ -81,8 +81,8 @@ const skin = read('css/map3d-terrain.css');
 
 const TAG = '20261215-live-lighting';           /* MapLibre itself (6.22.0)             */
 const TAG_3D = '20261223-hist-zoom-clamp';       /* mirror (canvas tiles)          */
-const TAG_VIEWER = '20261223-lidar-light-fix'; /* viewer (js)           */
-const TAG_CSS = '20261220-lidar-globe';  /* viewer skin (css)              */
+const TAG_VIEWER = '20261225-animation-window'; /* viewer (js)           */
+const TAG_CSS = '20261225-animation-window';  /* viewer skin (css)              */
 const TAG_FOCUS = '20261118-all-lidar-sublayers'; /* LiDAR focus (3D, one disc)   */
 const TAG_REGISTRY = '20261223-hist-lowzoom-guard'; /* shared registry (re-tagged by v488: historical-world PMTiles catalogue) */
 
@@ -657,10 +657,13 @@ const TAG_REGISTRY = '20261223-hist-lowzoom-guard'; /* shared registry (re-tagge
     /* A raster-dem source must never be drawn as a visible raster layer. */
     assert(!style.layers.some(function (l) { return l.type === 'raster' && l.source === 'detectlab-dem'; }),
         'the DEM source is never also rendered as a visible raster layer');
-    /* The bar: the globe toggle and this view's two opacity sliders. */
-    assert(viewer.includes("'.m3d-globe'") && viewer.includes("'.m3d-shade-alpha'") &&
-           viewer.includes("'.m3d-base-alpha'") && viewer.includes('aria-pressed'),
-        'the 3D bar carries the globe toggle and the LiDAR / basemap opacity sliders');
+    /* The bar: the Animation window's camera button and this view's two
+     * opacity sliders. The globe ⇄ flat toggle no longer spends a bar slot
+     * (setGlobe() stays on the public API). */
+    assert(viewer.includes("'.m3d-animation'") && viewer.includes("'.m3d-shade-alpha'") &&
+           viewer.includes("'.m3d-base-alpha'") && viewer.includes('aria-expanded') &&
+           !viewer.includes('m3d-globe'),
+        'the 3D bar carries the Animation camera button and the LiDAR / basemap opacity sliders');
     /* A live 2D map, so §6 can drive the real mirror → viewer path: the
      * Romanian 1 m hillshade, added exactly as map-app.js adds it (an ArcGIS
      * XYZ tile layer with the stylesheet's blend class). */
