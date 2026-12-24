@@ -743,6 +743,17 @@
         selectionCircle._dl3dFeatures = scannerSelectionFeatures3d;
         if (selectionCircle.options) selectionCircle.options.name = 'LiDAR Scanner';
         setStatus(ll.lat.toFixed(4) + ', ' + ll.lng.toFixed(4));
+        /* Photon reverse label ("România - Brașov" — terrain-viewer style):
+           appended when it resolves, only while this exact point is still
+           the selection. Absent module/library ⇒ status stays numeric. */
+        var photonGeo = photonApi();
+        if (photonGeo && typeof photonGeo.reverseLabel === 'function') {
+            var pickedLat = ll.lat, pickedLng = ll.lng;
+            photonGeo.reverseLabel(pickedLat, pickedLng).then(function (label) {
+                if (!label || !selected || selected.lat !== pickedLat || selected.lng !== pickedLng) return;
+                setStatus(pickedLat.toFixed(4) + ', ' + pickedLng.toFixed(4) + ' · ' + label);
+            }).catch(function () { /* status stays numeric */ });
+        }
         syncScanner3d();
     }
     /* ── detector modes (js/lidar-scanner-adaf.js + sibling engines) ──────
@@ -1105,6 +1116,99 @@
         });
     }
 
+    /* ── Place search (Photon/OSM — the terrain-viewer recipe) ──────────
+     * Type a place name, or paste coordinates: typed coordinates parse
+     * locally on the spot (js/photon-geocoder.js), names go to Photon
+     * (photon.komoot.io, free OSM geocoder, no key). Picking a result
+     * flies the map there and makes it the scanner's search point —
+     * the same drawSelection() a map click runs, so Scan works at once
+     * in every country. Ctrl/Cmd+K focuses the box while the scanner
+     * is on (never stealing the keystroke from another field). */
+    var placeSearchTimer = null;
+    var placeSearchSeq = 0;
+
+    function photonApi() {
+        var g = window.DetectLabPhoton;
+        return g && typeof g.search === 'function' ? g : null;
+    }
+
+    function pickSearchPoint(lat, lng) {
+        if (!isFinite(lat) || !isFinite(lng)) return;
+        var ll = { lat: lat, lng: lng };
+        try {
+            var zoom = Math.max(map && typeof map.getZoom === 'function' ? map.getZoom() : 13, 13);
+            if (typeof map.flyTo === 'function') map.flyTo(ll, zoom, { duration: 1.2 });
+            else if (typeof map.setView === 'function') map.setView(ll, zoom);
+        } catch (e) { /* the selection below still lands */ }
+        drawSelection(ll);
+    }
+
+    function renderPlaceResults(box, list) {
+        if (!box) return;
+        while (box.firstChild) box.removeChild(box.firstChild);
+        if (!list || !list.length) { box.hidden = true; return; }
+        box.hidden = false;
+        list.forEach(function (r) {
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'lidar-scanner-search-item';
+            btn.textContent = r.label || r.text || '';
+            btn.addEventListener('click', function () {
+                box.hidden = true;
+                pickSearchPoint(r.lat, r.lng);
+            });
+            box.appendChild(btn);
+        });
+    }
+
+    function runPlaceSearch() {
+        var input = document.getElementById('lidarScannerPlace');
+        var box = document.getElementById('lidarScannerPlaceResults');
+        var geoApi = photonApi();
+        if (!input || !box || !geoApi) return;
+        var q = (input.value || '').trim();
+        var seq = ++placeSearchSeq;
+        if (q.length < 3) { renderPlaceResults(box, []); return; }
+        var local = [];
+        try { local = typeof geoApi.parseCoordinates === 'function' ? geoApi.parseCoordinates(q) : []; }
+        catch (e) { local = []; }
+        if (local.length) renderPlaceResults(box, local);
+        geoApi.search(q).then(function (remote) {
+            if (seq !== placeSearchSeq) return;   /* a newer keystroke superseded us */
+            renderPlaceResults(box, local.concat(remote || []));
+        });
+    }
+
+    function wirePlaceSearch() {
+        var input = document.getElementById('lidarScannerPlace');
+        if (!input || !photonApi()) return;
+        input.addEventListener('input', function () {
+            if (placeSearchTimer) clearTimeout(placeSearchTimer);
+            placeSearchTimer = setTimeout(runPlaceSearch, 350);
+        });
+        input.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+                var box = document.getElementById('lidarScannerPlaceResults');
+                if (box) box.hidden = true;
+            } else if (e.key === 'Enter') {
+                e.preventDefault();
+                var box2 = document.getElementById('lidarScannerPlaceResults');
+                var first = box2 && box2.querySelector ? box2.querySelector('button') : null;
+                if (first) first.click();
+            }
+        });
+        document.addEventListener('keydown', function (e) {
+            if (!(e.ctrlKey || e.metaKey)) return;
+            if ((e.key || '').toLowerCase() !== 'k') return;
+            if (!active) return;
+            var t = e.target;
+            if (t && t !== input && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || '')) return;
+            e.preventDefault();
+            input.focus();
+            if (typeof input.select === 'function') input.select();
+        }, true);
+    }
+
     function wire() {
         map = window._dlMap;
         if (!map) { setTimeout(wire, 200); return; }
@@ -1124,6 +1228,7 @@
                 else setStatus('Choose a point on the map / Alege un punct pe harta');
             });
         }
+        wirePlaceSearch();
         updateRunButtonVisibility(!!selected);
         setStatus('Choose a point on the map / Alege un punct pe harta');
     }
