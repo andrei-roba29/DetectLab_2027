@@ -81,8 +81,8 @@ const skin = read('css/map3d-terrain.css');
 
 const TAG = '20261215-live-lighting';           /* MapLibre itself (6.22.0)             */
 const TAG_3D = '20261223-hist-zoom-clamp';       /* mirror (canvas tiles)          */
-const TAG_VIEWER = '20261225-animation-window'; /* viewer (js)           */
-const TAG_CSS = '20261225-animation-window';  /* viewer skin (css)              */
+const TAG_VIEWER = '20261224-anim-window-restyle'; /* viewer (js)           */
+const TAG_CSS = '20261224-anim-window-restyle';  /* viewer skin (css)              */
 const TAG_FOCUS = '20261118-all-lidar-sublayers'; /* LiDAR focus (3D, one disc)   */
 const TAG_REGISTRY = '20261223-hist-lowzoom-guard'; /* shared registry (re-tagged by v488: historical-world PMTiles catalogue) */
 
@@ -664,6 +664,23 @@ const TAG_REGISTRY = '20261223-hist-lowzoom-guard'; /* shared registry (re-tagge
            viewer.includes("'.m3d-base-alpha'") && viewer.includes('aria-expanded') &&
            !viewer.includes('m3d-globe'),
         'the 3D bar carries the Animation camera button and the LiDAR / basemap opacity sliders');
+    /* The Animation window (v510): the minimize control is a button in the
+     * window's bottom bar — no header chevron — the body never scrolls
+     * sideways, and the fold's .tl-* controls are re-skinned from the
+     * sheet's light theme to the window's dark glass. */
+    assert(viewer.includes('m3d-anim-foot') && viewer.includes('m3d-anim-min') &&
+           viewer.includes('m3d-anim-min-label') && !viewer.includes('m3d-anim-up'),
+        'the Animation window minimizes from its bottom bar, not a header chevron');
+    const animBodyRule = (skin.match(/\.m3d-anim-body \{[^}]*\}/) || [''])[0];
+    assert(animBodyRule.includes('overflow-x: hidden') && animBodyRule.includes('overflow-y: auto'),
+        'the Animation window body scrolls vertically only');
+    assert(skin.includes('#map3d-animation-window .tl-body .tl-btn') &&
+           skin.includes('#map3d-animation-window .tl-body .tl-btn[aria-pressed="true"]') &&
+           skin.includes('#map3d-animation-window .tl-body .tl-switch input:checked + i') &&
+           skin.includes('#map3d-animation-window .tl-body .tl-input'),
+        "the fold's controls are re-skinned to the window's dark glass");
+    assert(skin.includes('.m3d-anim-min') && skin.includes('is-collapsed .m3d-anim-min svg'),
+        'the minimize button carries the collapsed-state chevron rotation');
     /* A live 2D map, so §6 can drive the real mirror → viewer path: the
      * Romanian 1 m hillshade, added exactly as map-app.js adds it (an ArcGIS
      * XYZ tile layer with the stylesheet's blend class). */

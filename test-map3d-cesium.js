@@ -14,9 +14,9 @@ assert(!/<option value="(?:imagery|topographic|terrain)">/.test(viewer) && !view
     'the 3D viewer offers no basemap picker of its own');
 assert(viewer.includes("engine: 'maplibre'"), 'MapLibre 3D remains available');
 for (const [asset, tag] of Object.entries({
-    'js/map3d-terrain.js': '20261225-animation-window',
+    'js/map3d-terrain.js': '20261224-anim-window-restyle',
     'js/layer-registry.js': '20261223-hist-lowzoom-guard',
-    'css/map3d-terrain.css': '20261225-animation-window'
+    'css/map3d-terrain.css': '20261224-anim-window-restyle'
 })) {
     const url = asset + '?v=' + tag;
     assert(html.includes(url) && sw.includes(url), url + ' is updated in the page and service worker');
