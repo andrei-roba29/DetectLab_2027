@@ -351,7 +351,8 @@ async function scannerIntegrationTest() {
         'script order: DEM tile engine -> ADAF detector -> scanner');
     assert.ok(html.includes('js/lidar-scanner-adaf.js?v=20261223-adaf-segmentation'), 'index.html tags the ADAF module');
     assert.ok(sw.includes("'js/lidar-scanner-adaf.js?v=20261223-adaf-segmentation'"), 'sw.js precaches the ADAF module');
-    assert.ok(sw.includes("'js/lidar-scanner.js?v=20261223-scanner-models'"), 'sw.js precaches the tagged scanner');
+    assert.ok(sw.includes("'js/lidar-scanner.js?v=20261223-scanner-heritage200'"), 'sw.js precaches the tagged scanner');
+    assert.ok(scanner.includes('HERITAGE_RADIUS_M = 200'), 'the scanner guard distance is 200 m');
     const cache = Number((sw.match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1] || 0);
     assert.ok(cache >= 498, 'the service-worker shell is bumped (v' + cache + ')');
     assert.ok(scanner.includes('DetectLabAdaf') && scanner.includes('detectForPoint'),

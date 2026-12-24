@@ -1250,9 +1250,21 @@
             })
             : Promise.resolve(null);
         return ready.then(function () {
-            var pts = (typeof api.getEligiblePoints === 'function' ? api.getEligiblePoints()
-                : (typeof api.getPoints === 'function' ? api.getPoints() : null)) || [];
-            return pts.filter(function (p) {
+            /* Prefer the scanner's async eligibility (local Romanian index
+             * PLUS the worldwide 200 m heritage guard over the national /
+             * regional inventories, Wikidata and OSM archives), so a report
+             * never identifies a point within 200 m of heritage anywhere.
+             * Older scanner builds expose only the synchronous getter —
+             * fall back to it (and to it again if the async check fails). */
+            function syncPts() {
+                return (typeof api.getEligiblePoints === 'function' ? api.getEligiblePoints()
+                    : (typeof api.getPoints === 'function' ? api.getPoints() : null)) || [];
+            }
+            var ptsPromise = (typeof api.getEligiblePointsAsync === 'function')
+                ? api.getEligiblePointsAsync().catch(function () { return syncPts(); })
+                : Promise.resolve(syncPts());
+            return ptsPromise.then(function (pts) {
+            return (pts || []).filter(function (p) {
                 var lng = p.lon !== undefined ? p.lon : p.lng;
                 return typeof p.lat === 'number' && typeof lng === 'number' &&
                     isFinite(p.lat) && isFinite(lng) && Math.abs(p.lat) <= 90 && Math.abs(lng) <= 180;
@@ -1264,6 +1276,7 @@
                     name: p.name || '',
                     id: p.id
                 };
+            });
             });
         });
     }
