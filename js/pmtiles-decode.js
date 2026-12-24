@@ -249,12 +249,20 @@
 
     function headerFor(lib, url) {
         if (!headers.has(url)) {
-            headers.set(url, archiveFor(lib, url).getHeader().then(function (h) {
+            var p = archiveFor(lib, url).getHeader().then(function (h) {
                 return {
                     minZoom: (h && h.minZoom) != null ? h.minZoom : 0,
                     maxZoom: (h && h.maxZoom) != null ? h.maxZoom : 14
                 };
-            }));
+            });
+            headers.set(url, p);
+            /* A rejected header must not poison the session: drop both
+             * cache entries so the next read starts from a fresh archive
+             * (the library's own cache may remember the failure too). */
+            p.catch(function () {
+                if (headers.get(url) === p) headers.delete(url);
+                archives.delete(url);
+            });
         }
         return headers.get(url);
     }
@@ -267,6 +275,11 @@
             if (!res || !res.data) return [];       /* absent tile = no features there */
             var bytes = res.data instanceof Uint8Array ? res.data : new Uint8Array(res.data);
             return decodeTile(bytes, t.z, t.x, t.y);
+        });
+        /* Same rule as the header cache: a failed tile is evicted at once,
+         * so one hiccup cannot fail every later read of this tile. */
+        p.catch(function () {
+            if (tileCache.get(key) === p) tileCache.delete(key);
         });
         tileCache.set(key, p);
         if (tileCache.size > TILE_CACHE_MAX) tileCache.delete(tileCache.keys().next().value);
@@ -300,6 +313,7 @@
             var tiles = tilesCoveringBBox(bbox, z);
             var lists = new Array(tiles.length);
             var next = 0;
+            var failedTiles = 0;
             function worker() {
                 if (opts.signal && opts.signal.aborted) return Promise.reject(abortedError());
                 if (next >= tiles.length) return Promise.resolve();
@@ -307,18 +321,32 @@
                 return tileFeatures(lib, url, tiles[i]).then(function (feats) {
                     lists[i] = feats;
                     return worker();
+                }, function (err) {
+                    /* One bad tile must not sink the whole read: its area
+                     * simply contributes nothing, and the failure is counted
+                     * (failedTiles) so callers can name the partial read.
+                     * An abort still rejects — that is the caller stopping. */
+                    if (opts.signal && opts.signal.aborted) throw err;
+                    failedTiles += 1;
+                    lists[i] = [];
+                    return worker();
                 });
             }
             var runs = [];
             for (var w = 0; w < Math.min(concurrency, tiles.length); w++) runs.push(worker());
             return Promise.all(runs).then(function () {
+                if (failedTiles && failedTiles >= tiles.length) {
+                    /* Nothing at all could be read: that is a failed source,
+                     * not an empty one — callers fail closed on it. */
+                    throw new Error('pmtiles: all ' + tiles.length + ' tile(s) failed to read');
+                }
                 var out = [];
                 lists.forEach(function (feats) {
                     (feats || []).forEach(function (f) {
                         if (!layers || layers.indexOf(f.layer) !== -1) out.push(f);
                     });
                 });
-                return { features: out, zoom: z, tiles: tiles.length, minZoom: h.minZoom, maxZoom: h.maxZoom };
+                return { features: out, zoom: z, tiles: tiles.length, failedTiles: failedTiles, minZoom: h.minZoom, maxZoom: h.maxZoom };
             });
         });
     }
