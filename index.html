@@ -4095,6 +4095,12 @@
                             </span>
                         </div>
                         <div class="lidar-scanner-copy">Choose a point on the map — detectors work worldwide, results within 200 m of heritage are never shown / Alege un punct pe hartă — detectoarele funcționează în toată lumea, rezultatele la &lt;200 m de patrimoniu nu sunt afișate niciodată</div>
+                        <div class="lidar-scanner-control"><span>Place search / Căutare loc</span></div>
+                        <div class="lidar-scanner-search">
+                            <input id="lidarScannerPlace" class="lidar-scanner-place" type="text" autocomplete="off" spellcheck="false" placeholder="Place name or coordinates (45.5, 25.3) / Nume loc sau coordonate" aria-label="Search a place or paste coordinates (Photon/OSM)" title="Photon/OSM geocoder — Ctrl+K to focus / apăsați Ctrl+K">
+                            <div id="lidarScannerPlaceResults" class="lidar-scanner-search-results" hidden></div>
+                            <div class="lidar-scanner-search-credit">© OpenStreetMap contributors · Photon</div>
+                        </div>
                         <div class="lidar-scanner-control"><span>Method / Metodă</span></div>
                         <select id="lidarScannerMode" class="lidar-scanner-mode" aria-label="Scanner method: catalogue points, ADAF, Tumulus, Prospector or Vilbig detection">
                             <option value="catalog" selected>Catalogue points / Puncte catalog</option>
@@ -5636,7 +5642,8 @@
     <script src="js/lidar-scanner-prospector.js?v=20261223-scanner-models"></script>
     <script src="js/lidar-scanner-vilbig.js?v=20261223-scanner-models"></script>
     <script src="js/lidar-scanner-heritage.js?v=20261223-scanner-heritage200"></script>
-    <script src="js/lidar-scanner.js?v=20261223-scanner-heritage200"></script>
+    <script src="js/photon-geocoder.js?v=20261223-photon-place-search"></script>
+    <script src="js/lidar-scanner.js?v=20261223-photon-place-search"></script>
     <script src="js/library-of-babel.js?v=20261101-ios-flow-keyboard"></script>
     <!-- Premium "Archeological Report" / "Raport arheologic": PDF writer →
          PDF layout → the analysis layer itself (this order matters). -->
