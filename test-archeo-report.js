@@ -1243,6 +1243,13 @@ section('End-to-end analysis (runReport)');
             periods: function () { return Promise.resolve([]); }
         }
     };
+    // Exclusion D (buildings + roads): clean country by default; section 11d
+    // swaps in fixtures and a failing source.
+    sandbox.DetectLabReportOverlap = {
+        loadOverlap: function () {
+            return Promise.resolve({ buildings: [], roads: [], sources: [] });
+        }
+    };
 
     // LIDAR Scanner: one annotated object at the centre, one 400 m east
     const lp = toLatLng(0, 0), lp2 = toLatLng(400, 0);
@@ -1863,6 +1870,110 @@ section('End-to-end analysis (runReport)');
         sandbox.toggleArcheoReportLayer(false);
     }
 
+    /* ═══════════ 11d. Exclusion D: buildings + roads ═══════════ */
+    section('Exclusion D: buildings and roads');
+    {
+        // Fixtures in local metres around CENTER, in the lng/lat shape
+        // js/report-overlap.js returns. Sizes/offsets sit on the 120 m seed
+        // grid (rows at minY+60+k·120 for the 3 km default radius), so the
+        // end-to-end run below really has seeds landing on both fixtures.
+        const toLL = (x, y) => { const p = R.localMetersToLatLng(x, y, 46.8); return [p.lng, p.lat]; };
+        const bCx = CENTER.x + 600, bCy = CENTER.y;
+        const building = { rings: [[
+            toLL(bCx - 150, bCy - 150), toLL(bCx + 150, bCy - 150),
+            toLL(bCx + 150, bCy + 150), toLL(bCx - 150, bCy + 150), toLL(bCx - 150, bCy - 150)
+        ]] };
+        const roadY = CENTER.y - 660;
+        const roadLine = [toLL(CENTER.x - 1500, roadY), toLL(CENTER.x + 1500, roadY)];
+        const idx = R.buildOverlapIndex([building], [roadLine], 46.8);
+        check('the index counts the fixture building and the road segment',
+            idx.buildingsCount === 1 && idx.roadSegmentsCount === 1,
+            idx.buildingsCount + '/' + idx.roadSegmentsCount);
+        check('a point inside the footprint is a building overlap',
+            R.overlapReasonAt(bCx, bCy, { overlapIndex: idx }) === 'building_overlap');
+        check('a point 1 m from the centreline is a road overlap',
+            R.overlapReasonAt(CENTER.x, roadY - 1, { overlapIndex: idx }) === 'road_overlap');
+        check('a point 5 m from the centreline is clean',
+            R.overlapReasonAt(CENTER.x, roadY - 5, { overlapIndex: idx }) === null);
+        check('the area centre is clean',
+            R.overlapReasonAt(CENTER.x, CENTER.y, { overlapIndex: idx }) === null);
+
+        const ctx = baseCtx({ overlapIndex: idx });
+        const onBuilding = R.evaluateSeed({ x: bCx, y: bCy, origin: 'grid' }, ctx);
+        check('evaluateSeed rejects a seed on a building (exclusion D)',
+            onBuilding.ok === false && onBuilding.reason === 'building_overlap', JSON.stringify(onBuilding));
+        const onRoad = R.evaluateSeed({ x: CENTER.x, y: roadY, origin: 'grid' }, ctx);
+        check('evaluateSeed rejects a seed on a road (exclusion D)',
+            onRoad.ok === false && onRoad.reason === 'road_overlap', JSON.stringify(onRoad));
+        const clean = R.evaluateSeed({ x: CENTER.x, y: CENTER.y, origin: 'grid' }, ctx);
+        check('evaluateSeed accepts a clean seed', clean.ok === true, JSON.stringify(clean));
+        check('focus cells on a building are not drawn',
+            R.focusCellAllowed(bCx, bCy, 12, ctx) === false);
+        check('focus cells on clean ground are drawn',
+            R.focusCellAllowed(CENTER.x, CENTER.y, 12, ctx) === true);
+
+        // End-to-end: with the fixtures live, no result sits on either and
+        // the rejections are counted; a broken source fails the run closed.
+        sandbox.DetectLabApmUi = { report: {
+            run: function () {
+                return Promise.resolve({
+                    geojson: { type: 'FeatureCollection', features: [{
+                        type: 'Feature', properties: { class: 'veryhigh' },
+                        geometry: { type: 'Polygon', coordinates: [[
+                            [C.lng - 0.06, C.lat - 0.06], [C.lng + 0.06, C.lat - 0.06],
+                            [C.lng + 0.06, C.lat + 0.06], [C.lng - 0.06, C.lat + 0.06],
+                            [C.lng - 0.06, C.lat - 0.06]
+                        ]] }
+                    }] }
+                });
+            },
+            periods: function () { return Promise.resolve([]); }
+        } };
+        sandbox.DetectLabReportOverlap = {
+            loadOverlap: function () {
+                return Promise.resolve({ buildings: [building], roads: [roadLine], sources: [] });
+            }
+        };
+        // 11b left the UAT source unreadable (fail-closed); this run needs
+        // open land again — everything red, like the main end-to-end setup.
+        sandbox._uatGetTile = () => Promise.resolve({
+            data: new Uint8ClampedArray(256 * 256 * 4).fill(0).map((v, i) => (i % 4 === 3 ? 255 : 20)),
+            size: 256
+        });
+        sandbox.toggleArcheoReportLayer(true);
+        sandbox._archeoReportSetPoint(C.lat, C.lng);
+        const ovModel = await sandbox.runArcheoReport();
+        check('the report runs with the overlap check live', !!ovModel);
+        if (ovModel) {
+            check('meta records the checked fabric',
+                ovModel.meta.buildingsChecked === 1 && ovModel.meta.roadSegmentsChecked === 1,
+                JSON.stringify([ovModel.meta.buildingsChecked, ovModel.meta.roadSegmentsChecked]));
+            check('seeds on the building and the road were counted as rejected',
+                (ovModel.meta.rejected.building_overlap || 0) > 0 && (ovModel.meta.rejected.road_overlap || 0) > 0,
+                JSON.stringify(ovModel.meta.rejected));
+            check('no result sits on the building or the road',
+                ovModel.results.every(function (r) {
+                    const m = R.projectToLocalMeters(r.lat, r.lng, 46.8);
+                    return R.overlapReasonAt(m.x, m.y, { overlapIndex: idx }) === null;
+                }), ovModel.results.map(r => [r.lat.toFixed(4), r.lng.toFixed(4)]).join(' '));
+        }
+
+        sandbox.DetectLabReportOverlap = {
+            loadOverlap: function () { return Promise.reject(new Error('tiles down')); }
+        };
+        const ovFailed = await sandbox.runArcheoReport();
+        check('an unreadable building/road source fails the run closed',
+            ovFailed === null && /building/i.test(String(domNodes['archReportStatus'].textContent)),
+            domNodes['archReportStatus'].textContent);
+
+        // clean country again for the sections that follow
+        sandbox.DetectLabReportOverlap = {
+            loadOverlap: function () {
+                return Promise.resolve({ buildings: [], roads: [], sources: [] });
+            }
+        };
+    }
+
         /* ═══════════════ 12. wiring: index.html + sw.js ═══════════════ */
     section('Page + service-worker wiring');
     {
@@ -1924,6 +2035,11 @@ section('End-to-end analysis (runReport)');
             const file = ['js/archeo-report.js', 'js/translations.js', 'css/styles.css'][i];
             check('the SW pre-caches ' + file + tag, sw.indexOf("'" + file + tag + "'") !== -1);
         });
+        const Vov = tagOf('js/report-overlap.js');
+        check('js/report-overlap.js is loaded by index.html', html.indexOf('src="js/report-overlap.js' + Vov + '"') !== -1);
+        check('the SW pre-caches js/report-overlap.js' + Vov, sw.indexOf("'js/report-overlap.js" + Vov + "'") !== -1);
+        check('report-overlap loads before the report',
+            html.indexOf('js/report-overlap.js' + Vov) < html.indexOf('js/archeo-report.js' + Vfix));
     }
 
     /* ═══════════════ 12b. Denmark edition ═══════════════ */
@@ -2085,7 +2201,7 @@ section('End-to-end analysis (runReport)');
         ['5', '45', '4', 'unknown', 'unknown_waived'].forEach(function (v) { used.add('arch_report_apm_explain_' + v); });
         ['high', 'medium', 'low'].forEach(function (v) { used.add('arch_report_class_' + v); });
         ['apm', 'lidar', 'potential'].forEach(function (v) { used.add('arch_report_fig_' + v + '_title'); used.add('arch_report_fig_' + v + '_caption'); });
-        ['uat_not_red', 'uat_too_close', 'site_radius', 'site_polygon', 'apm_below_average', 'lidar_ignored'].forEach(function (v) { used.add('arch_report_rej_' + v); });
+        ['uat_not_red', 'uat_too_close', 'site_radius', 'site_polygon', 'apm_below_average', 'lidar_ignored', 'building_overlap', 'road_overlap'].forEach(function (v) { used.add('arch_report_rej_' + v); });
         ['inside', 'near', 'none'].forEach(function (v) { used.add('arch_report_pot_' + v + '_long'); });
         ['hit', 'near', 'none'].forEach(function (v) { used.add('arch_report_lidar_' + v + '_long'); });
         ['near', 'none'].forEach(function (v) { used.add('arch_report_roads_' + v + '_long'); });

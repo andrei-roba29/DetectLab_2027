@@ -54,6 +54,13 @@
  *      polygon. Khaki/olive (3), magenta (2), red (1) and "no data" are
  *      rejected. There is no LIDAR waiver: being annotated never bypasses
  *      this filter (the scanner is a bonus, not a baseline).
+ *   D. Modern fabric — the point must not sit inside a building footprint
+ *      (Overture / VIDA, the sources the vector basemap draws) nor within
+ *      OVERLAP.ROAD_CLEARANCE_M of an OSM road centreline (OpenFreeMap
+ *      planet tiles, layer "transportation", ferries excluded). Loaded by
+ *      js/report-overlap.js; if the data cannot be read the run fails
+ *      closed with arch_report_overlap_unavailable — a report that could
+ *      not check must not claim clean results.
  *
  * WEIGHTED SCORE (CONFIG.SCORING — every weight is live-tunable)
  *   score = (W_APM · APM  +  [W_POTENTIAL · PotentialZone]  +  [W_LIDAR · LIDAR]) / active
@@ -173,6 +180,14 @@
             URL: 'https://raw.githubusercontent.com/andrei-roba29/geo_data/d81cd21/Cultural-Data/roads/roman_routes_under25mb.geojson'
         },
 
+        // Exclusion D — modern fabric: a candidate inside an Overture or
+        // VIDA building footprint, or within ROAD_CLEARANCE_M of an OSM
+        // road centreline, is never returned. The geometry is loaded by
+        // js/report-overlap.js (the same sources the vector basemap draws).
+        OVERLAP: {
+            ROAD_CLEARANCE_M: 2        // ≈ half a carriageway from the centreline
+        },
+
         SCORING: {
             W_APM: 0.40,
             W_POTENTIAL: 0.30,
@@ -272,7 +287,9 @@
         arch_report_step_dk: 'Reading the Fund og Fortidsminder register…',
         arch_report_region_world: 'Worldwide edition · sites from the national and regional inventories; no built-up (UAT) exclusion applies here.',
         arch_report_step_world: 'Reading the national and regional inventories…',
-        arch_report_sites_note_world: 'Distances are measured to the site geometry; for polygon sites, to the nearest point of their boundary. Links open the record in the national or regional register that lists the site.'
+        arch_report_sites_note_world: 'Distances are measured to the site geometry; for polygon sites, to the nearest point of their boundary. Links open the record in the national or regional register that lists the site.',
+        arch_report_step_overlap: 'Reading buildings and roads…',
+        arch_report_overlap_unavailable: 'Could not read the building and road layers — the report needs that check before it can answer.'
     };
 
     function lang() {
@@ -1260,6 +1277,143 @@
         return { ok: true };
     }
 
+    /* ── exclusion D data: buildings + roads, indexed ─────────────────────
+     * js/report-overlap.js returns lng/lat geometry; here it becomes local
+     * metres under a uniform-grid index, so the per-seed test stays cheap
+     * even with tens of thousands of footprints in a dense 10 km area.
+     * Buildings are inserted under every cell their bounding box touches
+     * (a freak huge footprint goes to an always-tested list instead); road
+     * segments are sampled every ≤25 m along their length, and a query
+     * checks its own cell plus the 3×3 neighbourhood for roads — together
+     * that cannot miss a segment within ROAD_CLEARANCE_M of the point. */
+    var OVERLAP_CELL_M = 100;
+    var OVERLAP_MAX_BBOX_CELLS = 40;   /* per axis */
+
+    function buildOverlapIndex(buildings, roads, lat0) {
+        var polys = [];        // {rings: [[{x,y}...]...], minX, minY, maxX, maxY}
+        var segs = [];         // {ax, ay, bx, by}
+        var bCells = new Map(), rCells = new Map();
+        var bEverywhere = [];
+
+        function put(map, cx, cy, idx) {
+            var key = cx + ',' + cy, list = map.get(key);
+            if (!list) { list = []; map.set(key, list); }
+            list.push(idx);
+        }
+
+        (buildings || []).forEach(function (b) {
+            var rings = [], minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+            ((b && b.rings) || []).forEach(function (ring) {
+                if (!ring || ring.length < 3) return;
+                var pts = ring.map(function (pt) {
+                    return projectToLocalMeters(pt[1], pt[0], lat0);
+                });
+                pts.forEach(function (pt) {
+                    if (pt.x < minX) minX = pt.x;
+                    if (pt.x > maxX) maxX = pt.x;
+                    if (pt.y < minY) minY = pt.y;
+                    if (pt.y > maxY) maxY = pt.y;
+                });
+                rings.push(pts);
+            });
+            if (!rings.length) return;
+            var idx = polys.length;
+            polys.push({ rings: rings, minX: minX, minY: minY, maxX: maxX, maxY: maxY });
+            var cx0 = Math.floor(minX / OVERLAP_CELL_M), cx1 = Math.floor(maxX / OVERLAP_CELL_M);
+            var cy0 = Math.floor(minY / OVERLAP_CELL_M), cy1 = Math.floor(maxY / OVERLAP_CELL_M);
+            if (cx1 - cx0 > OVERLAP_MAX_BBOX_CELLS || cy1 - cy0 > OVERLAP_MAX_BBOX_CELLS) {
+                bEverywhere.push(idx);
+                return;
+            }
+            for (var cx = cx0; cx <= cx1; cx++) {
+                for (var cy = cy0; cy <= cy1; cy++) put(bCells, cx, cy, idx);
+            }
+        });
+
+        (roads || []).forEach(function (line) {
+            if (!line || line.length < 2) return;
+            var prev = projectToLocalMeters(line[0][1], line[0][0], lat0);
+            for (var i = 1; i < line.length; i++) {
+                var cur = projectToLocalMeters(line[i][1], line[i][0], lat0);
+                var idx = segs.length;
+                segs.push({ ax: prev.x, ay: prev.y, bx: cur.x, by: cur.y });
+                var len = Math.hypot(cur.x - prev.x, cur.y - prev.y);
+                var steps = Math.max(1, Math.ceil(len / 25));
+                var lastKey = null;
+                for (var k = 0; k <= steps; k++) {
+                    var t = k / steps;
+                    var px = prev.x + (cur.x - prev.x) * t;
+                    var py = prev.y + (cur.y - prev.y) * t;
+                    var cx = Math.floor(px / OVERLAP_CELL_M), cy = Math.floor(py / OVERLAP_CELL_M);
+                    var key = cx + ',' + cy;
+                    if (key === lastKey) continue;
+                    lastKey = key;
+                    put(rCells, cx, cy, idx);
+                }
+                prev = cur;
+            }
+        });
+
+        return {
+            cellM: OVERLAP_CELL_M, polys: polys, segs: segs,
+            bCells: bCells, rCells: rCells, bEverywhere: bEverywhere,
+            buildingsCount: polys.length, roadSegmentsCount: segs.length, sources: []
+        };
+    }
+
+    /* The exclusion-D verdict for one point: 'building_overlap',
+     * 'road_overlap', or null. Mirrors passesSiteFilters' contract. */
+    function overlapReasonAt(x, y, ctx) {
+        var ov = ctx && ctx.overlapIndex;
+        if (!ov) return null;
+        var cx = Math.floor(x / ov.cellM), cy = Math.floor(y / ov.cellM);
+        var i, j, list;
+        for (var pass = 0; pass < 2; pass++) {
+            list = pass === 0 ? ov.bCells.get(cx + ',' + cy) : ov.bEverywhere;
+            if (!list) continue;
+            for (i = 0; i < list.length; i++) {
+                var poly = ov.polys[list[i]];
+                if (x < poly.minX || x > poly.maxX || y < poly.minY || y > poly.maxY) continue;
+                for (j = 0; j < poly.rings.length; j++) {
+                    if (pointInPolygon(x, y, poly.rings[j])) return 'building_overlap';
+                }
+            }
+        }
+        var clearance = CONFIG.OVERLAP.ROAD_CLEARANCE_M;
+        for (var dx = -1; dx <= 1; dx++) {
+            for (var dy = -1; dy <= 1; dy++) {
+                list = ov.rCells.get((cx + dx) + ',' + (cy + dy));
+                if (!list) continue;
+                for (i = 0; i < list.length; i++) {
+                    var seg = ov.segs[list[i]];
+                    if (distPointToSegment(x, y, seg.ax, seg.ay, seg.bx, seg.by) <= clearance) {
+                        return 'road_overlap';
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /* Loads exclusion-D geometry for the analysis square through
+     * js/report-overlap.js and indexes it. Rejects when the source module
+     * is missing or any of its three tile sources cannot be read — the
+     * caller fails closed (arch_report_overlap_unavailable). */
+    function loadOverlapData(ctx) {
+        var api = (typeof window !== 'undefined') ? window.DetectLabReportOverlap : null;
+        if (!api || typeof api.loadOverlap !== 'function') {
+            return Promise.reject(new Error('building/road source unavailable'));
+        }
+        var sw = localMetersToLatLng(ctx.square.minX, ctx.square.minY, ctx.lat0);
+        var ne = localMetersToLatLng(ctx.square.maxX, ctx.square.maxY, ctx.lat0);
+        var box = { west: sw.lng, south: sw.lat, east: ne.lng, north: ne.lat };
+        return api.loadOverlap(box, {}).then(function (data) {
+            var idx = buildOverlapIndex((data && data.buildings) || [], (data && data.roads) || [], ctx.lat0);
+            idx.sources = (data && data.sources) || [];
+            return idx;
+        });
+    }
+
     // A result footprint represents an entire square cell, not just its
     // centre. Reject cells that touch an excluded raster cell, a protection
     // circle, a site polygon, or the edge of the analysis circle.
@@ -1304,6 +1458,10 @@
                 }
             }
         }
+        // Exclusion D for the footprint cells too: a cell centred inside a
+        // building footprint or within road clearance of a centreline is
+        // not drawn as part of a result.
+        if (overlapReasonAt(x, y, ctx) !== null) return false;
         return true;
     }
 
@@ -1379,6 +1537,10 @@
         var apmCls = apmClassAt(ctx.apmGrid, x, y);
         var apmAllowed = CONFIG.APM.ALLOWED.indexOf(apmCls) !== -1;
         if (!apmAllowed) return { ok: false, reason: 'apm_below_average' };
+
+        // ── exclusion D: no building footprint, no road centreline ──
+        var overlap = overlapReasonAt(x, y, ctx);
+        if (overlap) return { ok: false, reason: overlap };
 
         // ── weighted score ──
         var S = CONFIG.SCORING;
@@ -2322,6 +2484,12 @@
                 setStatus('arch_report_step_uat');
                 var bbox = buildBbox(ctx.square, CONFIG.UAT.CLEARANCE_M + CONFIG.UAT.CELL_M * 2, ctx.lat0);
                 ctx.bbox = bbox;
+                // Exclusion-D geometry (buildings + roads) loads while the
+                // UAT raster and the Next-Gen engine work; awaited below,
+                // before the seeds. The trailing catch only marks the
+                // rejection handled until that await surfaces it.
+                var overlapPromise = loadOverlapData(ctx);
+                overlapPromise.catch(function () { /* surfaced at the await below */ });
                 // Fără regiune cu intravilan nu se descarcă nimic: ctx.uatGrid
                 // rămâne un grid „inactiv”, ca restul codului (meta, PDF) să
                 // nu vadă null.
@@ -2342,6 +2510,16 @@
                     return null;
                 }
                 if (myVersion !== _state.version || !ctx.apmGrid) return null;
+
+                setStatus('arch_report_step_overlap');
+                try {
+                    ctx.overlapIndex = await overlapPromise;
+                } catch (err) {
+                    console.error('[ArcheoReport] building/road check failed:', err);
+                    setStatus('arch_report_overlap_unavailable', true);
+                    return null;
+                }
+                if (myVersion !== _state.version) return null;
 
                 // ── seeds → exclusions → weighted score ──
                 setStatus('arch_report_step_scoring');
@@ -2414,6 +2592,8 @@
                         siteBufferM: siteBufferM(ctx),
                         apmAvailable: !!ctx.apmGrid.available,
                         apmUnreadable: !!ctx.apmGrid.unreadable,
+                        buildingsChecked: ctx.overlapIndex ? ctx.overlapIndex.buildingsCount : 0,
+                        roadSegmentsChecked: ctx.overlapIndex ? ctx.overlapIndex.roadSegmentsCount : 0,
                         ms: Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0)
                     },
                     results: results,
@@ -2426,7 +2606,8 @@
                         lidarHitM: CONFIG.LIDAR.HIT_M,
                         lidarProximityM: CONFIG.LIDAR.PROXIMITY_M,
                         potentialProximityM: CONFIG.POTENTIAL.PROXIMITY_M,
-                        romanRoadProximityM: CONFIG.ROMAN_ROADS.PROXIMITY_M
+                        romanRoadProximityM: CONFIG.ROMAN_ROADS.PROXIMITY_M,
+                        roadClearanceM: CONFIG.OVERLAP.ROAD_CLEARANCE_M
                     }
                 };
 
@@ -3974,6 +4155,9 @@
         apmCellM: apmCellM,
         buildSeeds: buildSeeds,
         passesSiteFilters: passesSiteFilters,
+        buildOverlapIndex: buildOverlapIndex,
+        overlapReasonAt: overlapReasonAt,
+        loadOverlapData: loadOverlapData,
         focusCellAllowed: focusCellAllowed,
         nearestBubble: nearestBubble,
         nearestLidar: nearestLidar,

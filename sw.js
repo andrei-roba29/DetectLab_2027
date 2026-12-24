@@ -1273,7 +1273,7 @@
 // by js/landmarks-tiles.js), VIDA buildings and OSM roads + labels — and
 // the UNESCO World Heritage + Components point layers in Heritage
 // (js/heritage-global.js, external GeoJSON/PMTiles, terrain-viewer entries).
-const CACHE_NAME = 'detectlab-v506-world-report';
+const CACHE_NAME = 'detectlab-v507-report-overlap';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1352,6 +1352,12 @@ const PROTECTED_SITES_CACHE_KEY = 'protected-sites';
 //   report's Next-Gen TRAIN baseline can learn from hoards/tezaure as well as
 //   settlements. Re-tags apm-ui.js, apm-pipeline.js, apm-i18n.js, archeo-report.js,
 //   archeo-report-pdf.js and translations.js.
+// v507: report exclusion D — a result never sits inside an Overture or VIDA
+// building footprint nor within 2 m of an OSM road centreline (OpenFreeMap
+// planet "transportation" layer). Geometry comes from the new
+// js/report-overlap.js, loaded before js/archeo-report.js; unreadable data
+// fails the run closed. Re-tags archeo-report.js, archeo-report-pdf.js and
+// translations.js.
 // v506: the archaeological report goes worldwide on APM Next-Gen only. APM 2.0
 // is gone (default baseline is now Next-Gen train); TRAIN learns from Wikidata
 // settlements everywhere outside Romania (js/pmtiles-decode.js +
@@ -1630,6 +1636,11 @@ const PRECACHE_URLS = [
   'js/archeo-report.js?v=20261224-world-report',
   'js/archeo-report-pdf.js?v=20261224-world-report',
   'js/translations.js?v=20261224-world-report',
+  // v507: report exclusion D — building/road overlap for every result.
+  'js/report-overlap.js?v=20261224-report-overlap',
+  'js/archeo-report.js?v=20261224-report-overlap',
+  'js/archeo-report-pdf.js?v=20261224-report-overlap',
+  'js/translations.js?v=20261224-report-overlap',
   'js/archeo-potential.js?v=20261110-arch-dk',
   // v396: exclusion mask applied as a raster band, not thousands of clipping
   // rings — the TRAIN heatmap no longer exhausts the phone at display time.
