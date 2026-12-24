@@ -1273,7 +1273,7 @@
 // by js/landmarks-tiles.js), VIDA buildings and OSM roads + labels — and
 // the UNESCO World Heritage + Components point layers in Heritage
 // (js/heritage-global.js, external GeoJSON/PMTiles, terrain-viewer entries).
-const CACHE_NAME = 'detectlab-v513-world-heritage-resilience';
+const CACHE_NAME = 'detectlab-v514-lidar-crossval';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -2539,7 +2539,7 @@ const PRECACHE_URLS = [
   // v493: ADAF-style detection in the LIDAR Scanner — SLRM detector over both
   // World hillshade (terrarium) and Esri World Elevation (LERC), cross-confirmed.
   'js/lidar-scanner-adaf.js?v=20261223-adaf-segmentation',
-  'js/lidar-scanner.js?v=20261224-search-country-switch',
+  'js/lidar-scanner.js?v=20261224-lidar-crossval',
   // v503: Photon/OSM place search in the LIDAR Scanner row (terrain-viewer recipe).
   'js/photon-geocoder.js?v=20261224-search-country-switch',
   // v502: worldwide 200 m heritage guard for LIDAR Scanner results

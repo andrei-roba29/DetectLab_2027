@@ -216,7 +216,8 @@ const noise = (x, y) => 0.06 * Math.sin(x * 0.63) * Math.cos(y * 0.57);
     const sw = read('sw.js');
     const scanner = read('js/lidar-scanner.js');
     for (const v of ['tumulus', 'prospector', 'vilbig']) {
-        assert.ok(html.includes('<option value="' + v + '">'), 'the method select offers ' + v);
+        assert.ok(!html.includes('<option value="' + v + '">'),
+            'no single-model option remains for ' + v + ' (cross-validation replaces the pick-one model choice)');
         assert.ok(html.includes('js/lidar-scanner-' + v + '.js?v=20261223-scanner-models'),
             'index.html loads the ' + v + ' engine');
         assert.ok(sw.includes("'js/lidar-scanner-" + v + ".js?v=20261223-scanner-models'"),
@@ -228,6 +229,7 @@ const noise = (x, y) => 0.06 * Math.sin(x * 0.63) * Math.cos(y * 0.57);
         at('js/lidar-scanner-prospector.js') < at('js/lidar-scanner-vilbig.js') &&
         at('js/lidar-scanner-vilbig.js') < at('js/lidar-scanner.js'),
         'engine order: ADAF -> tumulus -> prospector -> vilbig -> scanner');
+    assert.ok(html.includes('<option value="cross">'), 'the method select offers cross-validation over all four models');
     assert.ok(html.includes('<option value="catalog" selected>'), 'catalogue points stay the default method');
     assert.ok(html.includes('class="lidar-scanner-library"'), 'the model-library block exists');
     for (const repo of ['ObuObuHub/tumulus-lidar-detector', 'dried-cypress/lidar-prospector',
@@ -243,7 +245,7 @@ const noise = (x, y) => 0.06 * Math.sin(x * 0.63) * Math.cos(y * 0.57);
     assert.ok(!scanner.includes('runAdaf'), 'the old single-engine entry point is gone');
     const cache = Number((sw.match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1] || 0);
     assert.ok(cache >= 501, 'the service-worker shell is bumped (v' + cache + ')');
-    console.log('  ✓ wiring: 3 new methods, credited library (8 repos), engine order, precache, dispatch');
+    console.log('  ✓ wiring: cross-validation method, credited library (8 repos), engine order, precache, dispatch');
 }
 
 console.log('\nAll scanner-model checks passed.');

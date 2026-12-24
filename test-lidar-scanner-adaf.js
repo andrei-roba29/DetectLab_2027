@@ -232,7 +232,7 @@ async function scannerIntegrationTest() {
         }
         return elements[id];
     }
-    el('lidarScannerMode').value = 'adaf';
+    el('lidarScannerMode').value = 'cross';
     const added = [];
     const handlers = {};
     const mockMap = {
@@ -302,7 +302,7 @@ async function scannerIntegrationTest() {
 
     const api = windowMock._lidarScannerApi;
     assert.ok(api, 'scanner API installed');
-    assert.equal(api.getMode(), 'adaf', 'the mode select steers the scanner to ADAF');
+    assert.equal(api.getMode(), 'cross', 'the mode select steers the scanner to cross-validation');
     el('lidarScannerToggle').checked = true;
     el('lidarScannerToggle').dispatch('change');   /* setActive(true): registers the map click */
     await new Promise(r => setTimeout(r, 10));      /* the rejected catalogue load settles */
@@ -317,6 +317,8 @@ async function scannerIntegrationTest() {
     assert.equal(JSON.stringify(resultPolygons[0].latlngs[0]),
         JSON.stringify([[46.0014, 23.0015], [46.0011, 23.0026], [46.0007, 23.0020], [46.0010, 23.0014]]),
         'the drawn polygon is the traced outline itself, not a circle around the centre');
+    assert.equal(resultPolygons[0].options.color, '#ffd60a',
+        'a candidate seen by one model only draws yellow (<50% șanse)');
     const resultCircles = everywhere.filter(l => l && l.options && Array.isArray(l.latlng) &&
         Math.abs(l.latlng[0] - 46.001) < 1e-9);
     assert.equal(resultCircles.length, 0, 'no radius circle substitutes for the segmented outline');
@@ -331,9 +333,9 @@ async function scannerIntegrationTest() {
     assert.equal(bridgeRing.length, 5, 'the bridge polygon closes the 4-point footprint ring');
     assert.ok(Math.abs(bridgeRing[0][0] - 23.0015) < 1e-9 && Math.abs(bridgeRing[0][1] - 46.0014) < 1e-9,
         'bridge coordinates are [lng, lat] of the traced footprint');
-    assert.ok(el('lidarScannerStatus').textContent.indexOf('confirmed on both DEMs') !== -1,
-        'the status reports the cross-source confirmation: ' + el('lidarScannerStatus').textContent);
-    console.log('  ✓ scanner ADAF mode: Scan draws the cross-confirmed segmented footprint (2D polygon + 3D bridge)');
+    assert.ok(el('lidarScannerStatus').textContent.indexOf('<50% șanse') !== -1,
+        'the status reports the single-model result as <50% șanse: ' + el('lidarScannerStatus').textContent);
+    console.log('  ✓ scanner cross-validation: a lone ADAF candidate draws its segmented footprint, draws yellow as <50% șanse (2D polygon + 3D bridge)');
 }
 
 /* ── 6. wiring in index.html / sw.js ──────────────────────────────────── */
@@ -343,7 +345,8 @@ async function scannerIntegrationTest() {
     const scanner = read('js/lidar-scanner.js');
     const adaf = read('js/lidar-scanner-adaf.js');
     assert.ok(html.includes('id="lidarScannerMode"'), 'the method select exists in the row');
-    assert.ok(html.includes('<option value="adaf">'), 'the ADAF method is offered');
+    assert.ok(html.includes('<option value="cross">'), 'the cross-validation method is offered (all four engines at once)');
+    assert.ok(!html.includes('<option value="adaf">'), 'the old pick-one-model ADAF option is gone');
     assert.ok(html.includes('<option value="catalog" selected>'), 'catalogue points stay the default method');
     const at = (n) => html.indexOf('src="' + n);
     assert.ok(at('js/terrain-tiles.js') < at('js/lidar-scanner-adaf.js') &&
@@ -351,7 +354,7 @@ async function scannerIntegrationTest() {
         'script order: DEM tile engine -> ADAF detector -> scanner');
     assert.ok(html.includes('js/lidar-scanner-adaf.js?v=20261223-adaf-segmentation'), 'index.html tags the ADAF module');
     assert.ok(sw.includes("'js/lidar-scanner-adaf.js?v=20261223-adaf-segmentation'"), 'sw.js precaches the ADAF module');
-    assert.ok(sw.includes("'js/lidar-scanner.js?v=20261224-search-country-switch'"), 'sw.js precaches the tagged scanner');
+    assert.ok(sw.includes("'js/lidar-scanner.js?v=20261224-lidar-crossval'"), 'sw.js precaches the tagged scanner');
     assert.ok(scanner.includes('HERITAGE_RADIUS_M = 200'), 'the scanner guard distance is 200 m');
     const cache = Number((sw.match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1] || 0);
     assert.ok(cache >= 498, 'the service-worker shell is bumped (v' + cache + ')');

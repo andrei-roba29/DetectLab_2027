@@ -4103,12 +4103,9 @@
                             <div class="lidar-scanner-search-credit">© OpenStreetMap contributors · Photon</div>
                         </div>
                         <div class="lidar-scanner-control"><span>Method / Metodă</span></div>
-                        <select id="lidarScannerMode" class="lidar-scanner-mode" aria-label="Scanner method: catalogue points, ADAF, Tumulus, Prospector or Vilbig detection">
+                        <select id="lidarScannerMode" class="lidar-scanner-mode" aria-label="Scanner method: catalogue points or cross-validation of the ADAF, Tumulus, Prospector and Vilbig models">
                             <option value="catalog" selected>Catalogue points / Puncte catalog</option>
-                            <option value="adaf">ADAF detection — World hillshade + Esri LERC / Detecție ADAF</option>
-                            <option value="tumulus">Tumulus detector (kurgans) / Detector Tumulus (movile funerare)</option>
-                            <option value="prospector">Prospector channels (mounds, rings, lines) / Canale Prospector</option>
-                            <option value="vilbig">Vilbig earthwork isolation (LRM) / Izolare terasamente Vilbig (LRM)</option>
+                            <option value="cross">Cross-validation · all 4 models (ADAF+Tumulus+Prospector+Vilbig) / Cross-validare · toate cele 4 modele</option>
                         </select>
                         <details class="lidar-scanner-library">
                             <summary>Model library / Biblioteca de modele</summary>
@@ -5656,7 +5653,7 @@
     <script src="js/lidar-scanner-vilbig.js?v=20261223-scanner-models"></script>
     <script src="js/lidar-scanner-heritage.js?v=20261223-scanner-heritage200"></script>
     <script src="js/photon-geocoder.js?v=20261224-search-country-switch"></script>
-    <script src="js/lidar-scanner.js?v=20261224-search-country-switch"></script>
+    <script src="js/lidar-scanner.js?v=20261224-lidar-crossval"></script>
     <script src="js/library-of-babel.js?v=20261101-ios-flow-keyboard"></script>
     <!-- Premium "Archeological Report" / "Raport arheologic": PDF writer →
          PDF layout → the analysis layer itself (this order matters). -->
