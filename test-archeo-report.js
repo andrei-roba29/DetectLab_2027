@@ -250,8 +250,8 @@ function baseCtx(overrides) {
 }
 const CENTER = R.projectToLocalMeters(46.8, 23.6, 46.8);
 
-/* ═══════════════ 1. APM 2.0 pixel classification ═══════════════ */
-section('APM 2.0 pixel classification');
+/* ═══════════════ 1. APM legend pixel classification ═══════════════ */
+section('APM legend pixel classification');
 {
     const cases = [
         [[0, 0, 255], 5, 'pure blue (legend 5)'],
@@ -639,7 +639,7 @@ section('Evidence alignment regressions');
     sandbox.showLayerInfo = (...args) => { info = args; };
     sandbox.showArcheoReportInfo();
     check('Info includes attribution followed by translated exclusions',
-        info[1] === '© DetectLab 2026 · APM 2.0 + RAN CIMEC + LIDAR' && info[2] === R.tr('arch_report_hint_bottom'));
+        info[1] === '© DetectLab 2026 · APM Next-Gen + RAN CIMEC + LIDAR' && info[2] === R.tr('arch_report_hint_bottom'));
     const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
     check('exclusions removed from the control panel', !html.includes('data-key="arch_report_hint_bottom"'));
     check('ignore checkbox has a change handler', fakeEl('archReportIgnoreLidar')._handlers.change.length === 1);
@@ -678,8 +678,8 @@ section('Result selection');
     check('a single result can be requested', R.selectResults(twelve, 1, 350).length === 1);
 }
 
-/* ═══════════════ 6b. APM 2.0 figure polygons (Search Help style) ═══════════════ */
-section('APM 2.0 figure polygonization');
+/* ═══════════════ 6b. APM figure polygons (Search Help style) ═══════════════ */
+section('APM figure polygonization');
 {
     const mkGrid = (w, h, fill) => {
         const g = mkApmGrid(w, h, 12, 0);
@@ -738,7 +738,7 @@ section('Report window: baseline, period, bonuses');
         html.indexOf('class="map-frame"') < html.indexOf('id="archReportPanel"') &&
         html.indexOf('id="archReportPanel"') < html.indexOf('/map-frame -->'));
     ['archReportPanel', 'archReportSettingsBtn', 'archReportPanelClose', 'archReportBaseline',
-     'archReportBaselineApm20', 'archReportBaselineCustom', 'archReportBaselineTrain',
+     'archReportBaselineCustom', 'archReportBaselineTrain',
      'archReportPeriod', 'archReportPeriodRow', 'archReportPeriodNote',
      'archReportBonusRoads', 'archReportBonusPotential', 'archReportBonusLidar']
         .forEach(id => check('index.html has #' + id, html.indexOf('id="' + id + '"') !== -1));
@@ -758,8 +758,9 @@ section('Report window: baseline, period, bonuses');
     check('the settings button re-opens the window', /id="archReportSettingsBtn"[^>]*aria-controls="archReportPanel"/.test(html));
 
     // Baseline choice + period + bonuses in the markup.
-    ['archReportBaselineApm20', 'archReportBaselineCustom', 'archReportBaselineTrain']
+    ['archReportBaselineCustom', 'archReportBaselineTrain']
         .forEach(id => check('baseline option #' + id + ' is offered', html.indexOf('id="' + id + '"') !== -1));
+    check('the retired APM 2.0 baseline tab is gone', html.indexOf('id="archReportBaselineApm20"') === -1);
     check('train mode asks for the period of time', html.indexOf('id="archReportPeriod"') !== -1);
     check('train mode also asks which data it learns from (settlements or hoards)',
         html.indexOf('id="archReportTrainCategory"') !== -1 && /id="archReportTrainCategoryRow" hidden/.test(html) &&
@@ -772,8 +773,8 @@ section('Report window: baseline, period, bonuses');
 
     // readSettings / setBaseline plumbing.
     const s0 = R.readSettings();
-    check('defaults: APM 2.0 baseline, all bonuses on, LIDAR kept, no period',
-        s0.baseline === 'apm20' && s0.bonuses.roads === true && s0.bonuses.potential === true &&
+    check('defaults: Next-Gen train baseline, all bonuses on, LIDAR kept, no period',
+        s0.baseline === 'nextgen_train' && s0.bonuses.roads === true && s0.bonuses.potential === true &&
         s0.bonuses.lidar === true && s0.ignoreLidar === false && s0.periodKey === null,
         JSON.stringify(s0));
     check('the trained baseline defaults to settlements, like the panel',
@@ -815,15 +816,16 @@ section('Report window: baseline, period, bonuses');
     check('setBaseline records the train mode',
         fakeEl('archReportBaseline').value === 'nextgen_train' &&
         R.readSettings().baseline === 'nextgen_train');
-    check('setBaseline highlights the train tab and drops the APM 2.0 one',
+    check('setBaseline highlights the train tab',
         fakeEl('archReportBaselineTrain').classList.contains('is-active') &&
-        !fakeEl('archReportBaselineApm20').classList.contains('is-active'));
+        !fakeEl('archReportBaselineCustom').classList.contains('is-active'));
     check('train mode shows the period row', fakeEl('archReportPeriodRow').hidden === false);
     R.setBaseline('nextgen_custom', false);
     check('custom mode hides the period row', fakeEl('archReportPeriodRow').hidden === true);
     R.setBaseline('nonsense', false);
-    check('an unknown baseline falls back to APM 2.0', fakeEl('archReportBaseline').value === 'apm20');
-    R.setBaseline('apm20', false);
+    check('an unknown baseline falls back to the default (train)',
+        fakeEl('archReportBaseline').value === 'nextgen_train');
+    R.setBaseline('nextgen_train', false);
 
     // Each bonus tick really changes the score (and renormalises the rest).
     const seed = { x: CENTER.x, y: CENTER.y, origin: 'grid' };
@@ -872,7 +874,7 @@ section('Report window: baseline, period, bonuses');
     const grid = R.rasterizeNextGenGrid(fc, bbox, 12);
     check('Next-Gen polygons rasterise onto the report grid',
         grid.available === true && grid.cls.length === grid.cols * grid.rows);
-    check('very-high → 5, high → 4.5, medium → 4 (same legend as APM 2.0)',
+    check('very-high → 5, high → 4.5, medium → 4 (the report legend scale)',
         R.apmClassAt(grid, CENTER.x, CENTER.y) === 5 &&
         R.apmClassAt(grid, CENTER.x + 450, CENTER.y) === 4.5 &&
         R.apmClassAt(grid, CENTER.x + 1000, CENTER.y) === 4 &&
@@ -926,7 +928,7 @@ section('Zone first: the window asks for the area before anything else');
     sandbox.toggleArcheoReportLayer(true);
     check('the window is marked as awaiting the area',
         fakeEl('archReportPanel').classList.contains('is-awaiting-zone') === true);
-    ['archReportBaselineApm20', 'archReportBaselineCustom', 'archReportBaselineTrain',
+    ['archReportBaselineCustom', 'archReportBaselineTrain',
      'archReportBonusRoads', 'archReportBonusPotential', 'archReportBonusLidar',
      'archReportIgnoreLidar', 'archReportDistance', 'archReportResultCount'].forEach(id => {
         check('#' + id + ' is locked until an area exists', fakeEl(id).disabled === true);
@@ -1032,7 +1034,7 @@ section('Settings never start the report by themselves');
     fakeEl('archReportBonusPotential').checked = true;
     fakeEl('archReportIgnoreLidar').checked = false;
     fakeEl('archReportPeriod').value = 'all';
-    R.setBaseline('apm20');
+    R.setBaseline('nextgen_train');
     delete sandbox.translations;
 }
 
@@ -1218,20 +1220,28 @@ section('End-to-end analysis (runReport)');
         size: 256
     });
 
-    // APM 2.0: main set is blue, NORD/SUD return "no data" (white)
-    sandbox._apm20Layer = { _url: 'https://r2.test/{z}/{x}/{y}.jpg' };
-    sandbox._apm20NorthLayer = { _url: 'https://r2.test/NORD/{z}/{x}/{y}.jpg' };
-    sandbox._apm20SouthLayer = { _url: 'https://r2.test/SUD/{z}/{x}/{y}.jpg' };
-    sandbox._apm20MergeMinZoom = 10;
+    // APM Next-Gen baseline: the engine answers with the top class over the
+    // whole area (the role the blue APM 2.0 tiles played before v506).
     const origPixelsFor = pixelsFor;
-    pixelsFor = function (url) {
-        const isNorthSouth = /\/(NORD|SUD)\//.test(url || '');
-        const rgb = isNorthSouth ? [250, 250, 245] : [20, 40, 220];   // white vs compressed blue
-        const data = new Uint8ClampedArray(256 * 256 * 4);
-        for (let i = 0; i < 256 * 256; i++) {
-            data[i * 4] = rgb[0]; data[i * 4 + 1] = rgb[1]; data[i * 4 + 2] = rgb[2]; data[i * 4 + 3] = 255;
+    sandbox.DetectLabApmUi = {
+        report: {
+            run: function () {
+                return Promise.resolve({
+                    geojson: {
+                        type: 'FeatureCollection',
+                        features: [{
+                            type: 'Feature', properties: { class: 'veryhigh' },
+                            geometry: { type: 'Polygon', coordinates: [[
+                                [C.lng - 0.06, C.lat - 0.06], [C.lng + 0.06, C.lat - 0.06],
+                                [C.lng + 0.06, C.lat + 0.06], [C.lng - 0.06, C.lat + 0.06],
+                                [C.lng - 0.06, C.lat - 0.06]
+                            ]] }
+                        }]
+                    }
+                });
+            },
+            periods: function () { return Promise.resolve([]); }
         }
-        return data;
     };
 
     // LIDAR Scanner: one annotated object at the centre, one 400 m east
@@ -1775,23 +1785,32 @@ section('End-to-end analysis (runReport)');
         check('a failed baseline clears stale results',
             sandbox._archeoReportState().results.length === 0);
 
-        delete sandbox.DetectLabApmUi;
-        fakeEl('archReportBaseline').value = 'apm20';
-        R.setBaseline('apm20', false);
+        // restore the working fake engine and a normal Next-Gen model for
+        // the sections that follow
+        sandbox.DetectLabApmUi = { report: {
+            run: function () { return Promise.resolve({ geojson: nextgenFC }); },
+            periods: function () { return Promise.resolve([]); }
+        } };
+        fakeEl('archReportBaseline').value = 'nextgen_custom';
+        R.setBaseline('nextgen_custom', false);
         fakeEl('archReportPeriod').value = '';
-        // bring a normal APM 2.0 model back for the sections that follow
         sandbox._archeoReportSetPoint(C.lat, C.lng);
         await sandbox.runArcheoReport();
-        check('switching back to APM 2.0 restores the classic baseline',
+        check('switching back to a Next-Gen baseline restores a normal model',
             (function () { const m = sandbox._archeoReportState().model;
-                return !!m && m.meta.baseline === 'apm20'; })());
+                return !!m && m.meta.baseline === 'nextgen_custom'; })());
     }
 
     pixelsFor = origPixelsFor;
     /* ═══════════ 11b. degraded sources (offline / CORS blocked) ═══════════ */
     section('Degraded sources');
     {
-        APM_UNREADABLE = true;                                   // tainted canvas (no CORS)
+        // the Next-Gen engine answers with no allowed class anywhere
+        sandbox.DetectLabApmUi = { report: {
+            run: function () {
+                return Promise.resolve({ geojson: { type: 'FeatureCollection', features: [] } });
+            }
+        } };
         sandbox._localLayerData = null;                          // heritage API unreachable
         sandbox._uatGetTile = () => Promise.resolve(sandbox._UAT_TILE_UNREADABLE);
         sandbox._lidarScannerApi = {
@@ -1826,8 +1845,8 @@ section('End-to-end analysis (runReport)');
         if (degradedOtherSources) {
             const degraded = degradedOtherSources;
             console.log('  [degraded]', JSON.stringify(degraded.meta.sources || degraded.meta));
-            check('APM marked unreadable, never guessed',
-                degraded.meta.apmUnreadable === true && degraded.meta.apmAvailable === false,
+            check('APM marked unavailable, never guessed',
+                degraded.meta.apmAvailable === false,
                 'unreadable=' + degraded.meta.apmUnreadable + ' available=' + degraded.meta.apmAvailable);
             check('UAT marked unavailable, so nothing is claimed as open land',
                 degraded.meta.uatAvailable === false, degraded.meta.uatAvailable);
@@ -1954,7 +1973,7 @@ section('End-to-end analysis (runReport)');
         check('a Romanian site still links to RAN / CIMEC',
             /ran\.cimec\.ro/.test(roInfo.url) && roInfo.ran === '54984', roInfo.url);
 
-        // ── end-to-end: APM 2.0 is refused, Next-Gen runs ──
+        // ── end-to-end: Next-Gen runs outside Romania too ──
         const toLatLngDk = (dx, dy) => ({ lat: DK.lat + dy / 111320,
             lng: DK.lng + dx / (111320 * Math.cos(DK.lat * Math.PI / 180)) });
         const dkFeatures = [];
@@ -1982,10 +2001,9 @@ section('End-to-end analysis (runReport)');
         sandbox.toggleArcheoReportLayer(true);
         sandbox._archeoReportSetPoint(DK.lat, DK.lng);
         R.setBaseline('apm20', false);
-        const refused = await sandbox.runArcheoReport();
-        check('APM 2.0 is refused outside Romania, not silently switched',
-            refused === null && /APM 2\.0/.test(domNodes['archReportStatus'].textContent),
-            domNodes['archReportStatus'].textContent);
+        check('APM 2.0 is no longer an offered baseline anywhere',
+            R.readSettings().baseline === 'nextgen_train',
+            fakeEl('archReportBaseline').value);
 
         // Next-Gen baseline covering the whole area with the top class.
         sandbox.DetectLabApmUi = {
@@ -2037,7 +2055,7 @@ section('End-to-end analysis (runReport)');
 
         // restart the potential layer cache for anything that follows
         sandbox._archeoPotentialResetCache();
-        R.setBaseline('apm20', false);
+        R.setBaseline('nextgen_custom', false);
     }
 
     /* ═══════════════ 13. translations (RO + EN) ═══════════════ */
@@ -2092,7 +2110,7 @@ section('End-to-end analysis (runReport)');
             arch_report_row_lidar: 'LIDAR', arch_report_badge_premium: 'PREMIUM',
             arch_report_src_lidar_title: 'LIDAR Scanner', arch_report_lidar_section_title: 'LIDAR Scanner',
             arch_report_tbl_indicator: 'Indicator', arch_report_tbl_link: 'RAN / CIMEC',
-            arch_report_row_apm: 'APM 2.0', arch_report_src_apm_title: 'APM 2.0', arch_report_row_uat: 'UAT',
+            arch_report_row_apm: 'APM Next-Gen', arch_report_row_uat: 'UAT',
             arch_report_src_apm_nextgen_title: 'APM Next-Gen'
         };
         const same = Object.keys(dict.en).filter(function (k) {

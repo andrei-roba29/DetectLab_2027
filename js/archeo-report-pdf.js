@@ -11,7 +11,7 @@
  *   2  Method             — the 3 sources, the 3 exclusions, the weighted score
  *   3… Result pages       — score breakdown + APM / potential-zone / LIDAR
  *                           interpretation + estimated period + nearest sites
- *   …  Figures            — APM 2.0 polygons, LIDAR, potential zones vs. sites
+ *   …  Figures            — APM Next-Gen polygons, LIDAR, potential zones vs. sites
  *   n  Sources & links    — provenance, CIMEC/RAN links, legend
  *
  * Everything the pages say comes from the `tr` passed into build() — a
@@ -615,24 +615,21 @@
         return tr(key);
     }
 
-    /* The APM component can come from the published 2.0 raster or from the
-     * Next-Gen engine (custom curves, or a model trained on a period) — the
-     * cover, method, score and sources pages must all say which. */
+    /* The APM component always comes from the Next-Gen engine (custom
+     * curves, or a model trained on a period) — the cover, method, score
+     * and sources pages must all say which mode. */
     function apmBaselineTitle(tr, meta) {
-        return (meta && meta.baseline && meta.baseline !== 'apm20')
-            ? tr('arch_report_src_apm_nextgen_title')
-            : tr('arch_report_src_apm_title');
+        return tr('arch_report_src_apm_nextgen_title');
     }
 
     var BASELINE_MODE_KEYS = {
-        apm20: 'arch_report_baseline_apm20',
         nextgen_custom: 'arch_report_baseline_custom',
         nextgen_train: 'arch_report_baseline_train'
     };
 
     function baselineModeLabel(tr, meta) {
-        var b = (meta && meta.baseline) || 'apm20';
-        var label = tr(BASELINE_MODE_KEYS[b] || BASELINE_MODE_KEYS.apm20);
+        var b = (meta && meta.baseline) || 'nextgen_train';
+        var label = tr(BASELINE_MODE_KEYS[b] || BASELINE_MODE_KEYS.nextgen_train);
         if (b === 'nextgen_train' && meta.baselineCategory === 'hoards') label += ' · ' + tr('arch_report_category_hoards');
         if (b === 'nextgen_train' && meta.baselinePeriod) label += ' · ' + meta.baselinePeriod;
         return label;
@@ -885,10 +882,12 @@
             { size: 8, rowHeight: 15 }
         );
         // Nota despre linkuri diferă: în RO duce la RAN / CIMEC, în DK la
-        // fișa Fund og Fortidsminder (CC0).
-        pt.para(tr(model && model.meta && model.meta.region === 'DK'
-            ? 'arch_report_sites_note_dk' : 'arch_report_sites_note'),
-            { size: 8, color: C.muted });
+        // fișa Fund og Fortidsminder (CC0), în restul lumii la registrul
+        // național/regional care listează situl.
+        var noteKey = model && model.meta && model.meta.region === 'DK' ? 'arch_report_sites_note_dk'
+            : model && model.meta && model.meta.region === 'WORLD' ? 'arch_report_sites_note_world'
+            : 'arch_report_sites_note';
+        pt.para(tr(noteKey), { size: 8, color: C.muted });
         return pt.finishPage();
     }
 
@@ -928,9 +927,7 @@
 
         pt.h2(tr('arch_report_provenance_title'));
         var detectLabOrigin = (window.DetectLabSite && window.DetectLabSite.canonicalOrigin) || 'https://detectlab.ro';
-        var apmProvenance = (model.meta && model.meta.baseline && model.meta.baseline !== 'apm20')
-            ? tr('arch_report_src_apm_nextgen_title') + ' — ' + baselineModeLabel(tr, model.meta) + ' (DetectLab APM Next-Gen engine)'
-            : detectLabOrigin + ' — APM 2.0 (Cloudflare R2 tiles)';
+        var apmProvenance = tr('arch_report_src_apm_nextgen_title') + ' — ' + baselineModeLabel(tr, model.meta) + ' (DetectLab APM Next-Gen engine)';
         [[apmBaselineTitle(tr, model.meta), apmProvenance],
          ['UAT', detectLabOrigin + ' — UAT raster (Cloudflare R2 tiles) · © geo-spatial.org'],
          [tr('arch_report_src_pot_title'), 'RAN / CIMEC — https://ran.cimec.ro'],
@@ -1004,7 +1001,7 @@
                     radius: model.meta.radiusKm != null ? model.meta.radiusKm : '',
                     area: model.meta.areaKm2
                 }),
-                keywords: 'DetectLab, APM 2.0, LIDAR, RAN, CIMEC, archaeology',
+                keywords: 'DetectLab, APM Next-Gen, LIDAR, RAN, CIMEC, archaeology',
                 date: model.meta.generatedAt
             });
             pages.forEach(function (dataUrl) {
