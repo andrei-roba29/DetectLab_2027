@@ -18,7 +18,7 @@ const zlib = require('zlib');
 
 const root = __dirname;
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
-const VERSION = '20261218-fluid-zoom';
+const VERSION = '20261225-animation-window';
 const TOOL_FILES = ['tools-store', 'tools-ui', 'tools-solar', 'tools-elevation', 'tools-routing', 'tools-drawing-format', 'tools-map',
     'tools-profile-chart', 'tools-drawing', 'tools-drawing-ui', 'tools-elevation-ui', 'tools-solar-ui', 'tools-animation', 'tools-animation-ui'];
 
@@ -33,7 +33,7 @@ const check = (ok, what, detail) => {
 const html = read('index.html');
 const sw = read('sw.js');
 const css = read('css/tools.css');
-for (const asset of ['js/tools.js?v=1', 'css/tools.css?v=1', 'js/terrain-sheet.js?v=9']) {
+for (const asset of ['js/tools.js?v=1', 'css/tools.css?v=20261225-animation-window', 'js/terrain-sheet.js?v=9']) {
     check(html.includes(asset) && sw.includes(asset), 'index.html and sw.js carry ' + asset);
 }
 for (const name of TOOL_FILES) {
@@ -45,7 +45,7 @@ for (const asset of ['js/vendor/terra-draw.umd.js', 'js/vendor/terra-draw-maplib
     check(sw.includes(asset) && fs.existsSync(path.join(root, asset)), 'sw.js precaches ' + asset);
 }
 check(Number((sw.match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1]) >= 471, 'the service worker cache name');
-for (const selector of ['#terrainSheet .ts-tools [hidden]', '#terrainSheet .ts-tools .tl-btn', '.tl-pin', '.tl-dock', '.tl-toast', '.tl-drawing-active']) {
+for (const selector of [':is(#terrainSheet .ts-tools, #map3d-animation-window) [hidden]', ':is(#terrainSheet .ts-tools, #map3d-animation-window) .tl-btn', '.tl-pin', '.tl-dock', '.tl-toast', '.tl-drawing-active']) {
     check(css.includes(selector), 'css/tools.css has ' + selector);
 }
 if (!process.env.PUPPETEER_MODULE_DIR) {

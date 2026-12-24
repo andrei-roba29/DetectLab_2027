@@ -381,8 +381,19 @@ body.is-3d #map3d-bar { display: flex; }
 
 .m3d-actions button:hover { background: rgba(22, 36, 62, 0.9); }
 
-/* The globe ⇄ flat toggle reads as a switch: lit while the Earth is a sphere. */
-.m3d-actions button[aria-pressed="true"] {
+/* The Animation window's camera button: icon only, centred in its cell.
+ * It reads as a switch while its window is up. */
+.m3d-actions button.m3d-animation {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 5px 9px;
+}
+
+.m3d-actions button.m3d-animation svg { display: block; }
+
+.m3d-actions button.m3d-animation[aria-expanded="true"] {
     background: rgba(200, 169, 110, 0.94);
     border-color: rgba(200, 169, 110, 1);
     color: #060e1e;
@@ -659,6 +670,95 @@ body:not(.is-pwa).is-3d #map3d-bar.collapsed .m3d-actions { display: flex; }
 }
 
 #map3d-focus .m3d-focus-card[hidden] { display: none; }
+
+/* ── the Animation window (js/map3d-terrain.js) ──────────────────────────
+ * terrain-viewer's Animation menu over the 3D view. The same card as the
+ * focus dialog above — dark glass, gold edge, Outfit — anchored to the
+ * free bottom-left strip while 3D is on. The header's up-chevron slides
+ * the body away (the chevron turns to point back down); the bar's camera
+ * button toggles the whole window. The fold's own summary stays hidden:
+ * the header carries the title. Its controls are styled by css/tools.css,
+ * whose .tl-* rules are scoped to this window as well as to the sheet. */
+#map3d-animation-window {
+    position: fixed;
+    left: 10px;
+    bottom: calc(12px + var(--map3d-safe-area-bottom, env(safe-area-inset-bottom, 0px)));
+    z-index: 1200;              /* above the 3D surface and bar, below the focus modal (1400) */
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: min(380px, calc(100% - 20px));
+    max-height: min(76vh, 620px);
+    background: rgba(6, 14, 30, 0.94);
+    border: 1px solid rgba(200, 169, 110, 0.42);
+    border-radius: 12px;
+    padding: 11px 13px 13px;
+    box-shadow: 0 18px 44px rgba(2, 6, 14, 0.6);
+    font-family: 'Outfit', sans-serif;
+    font-size: 0.78rem;
+    line-height: 1.3;
+    color: rgba(245, 240, 235, 0.94);
+    animation: m3d-anim-in 0.18s ease-out;
+}
+
+#map3d-animation-window[hidden] { display: none; }
+
+@keyframes m3d-anim-in {
+    from { transform: translateY(10px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+}
+
+.m3d-anim-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.m3d-anim-title {
+    margin: 0;
+    font-size: 0.9rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: rgba(200, 169, 110, 0.98);
+}
+
+/* The slide-up control: the same 44 px touch target as the focus dialog's
+ * close button. Collapsed, the chevron rotates to point back down. */
+.m3d-anim-up {
+    background: none;
+    border: none;
+    color: rgba(245, 240, 235, 0.75);
+    font: inherit;
+    line-height: 1;
+    cursor: pointer;
+    padding: 2px 6px;
+    border-radius: 6px;
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+}
+
+.m3d-anim-up:hover { background: rgba(184, 216, 240, 0.14); }
+
+.m3d-anim-up svg { transition: transform 0.18s ease-out; }
+
+#map3d-animation-window.is-collapsed .m3d-anim-up svg { transform: rotate(180deg); }
+
+.m3d-anim-body {
+    overflow-y: auto;
+    min-height: 0;
+}
+
+.m3d-anim-body[hidden] { display: none; }
+
+.m3d-anim-fold { margin: 0; }
+
+#map3d-animation-window .m3d-anim-fold > summary { display: none; }
 
 .m3d-focus-head {
     display: flex;

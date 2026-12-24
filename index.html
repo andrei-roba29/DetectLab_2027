@@ -31,7 +31,7 @@
          maplibre-gl.css must come before our own sheet, which re-skins its
          controls; the SDK itself is only downloaded when 3D is opened. -->
     <link rel="stylesheet" href="css/maplibre-gl.css?v=20261215-live-lighting">
-    <link rel="stylesheet" href="css/map3d-terrain.css?v=20261220-lidar-globe">
+    <link rel="stylesheet" href="css/map3d-terrain.css?v=20261225-animation-window">
     <link rel="stylesheet" href="css/hist-shift.css?v=20261014-hist-shift">
     <!-- „Alte hărți / Other maps” — punctele verzi + suprapunerea liberă a
          hărților ne-georeferențiate (Hungaricana + NLS Map Finder). -->
@@ -870,7 +870,7 @@
     </style>
     <link rel="stylesheet" href="css/terrain-sheet.css?v=10">
     <link rel="stylesheet" href="css/historical-imagery.css?v=20261221-historical-images">
-    <link rel="stylesheet" href="css/tools.css?v=1">
+    <link rel="stylesheet" href="css/tools.css?v=20261225-animation-window">
     <script>
         // Standalone (installed PWA) layout. `?pwa=1` forces the same layout in a
         // normal browser tab so the mobile UI can be previewed/tested on desktop.
@@ -5330,17 +5330,17 @@
          layer of the app (LIDAR, CORONA 60's, historical maps, APM…), one tile
          update per layer per gesture and a page-wide budget on live tiles.
          Must load right after Leaflet and before map-app.js. -->
-    <script src="js/tile-perf.js?v=20261218-fluid-zoom"></script>
+    <script src="js/tile-perf.js?v=20261225-animation-window"></script>
     <!-- Continuous 2D zoom (js/zoom-fluid.js): the wheel / trackpad eases
          towards any zoom level instead of jumping whole levels, and a pinch
          ends where the fingers left it. Replaces Leaflet's scroll-wheel
          handler for the DetectLab map (zoomSnap: 0). Must load after
          Leaflet and before map-app.js. -->
-    <script src="js/zoom-fluid.js?v=20261218-fluid-zoom"></script>
+    <script src="js/zoom-fluid.js?v=20261225-animation-window"></script>
     <script src="js/map-rotate.js?v=20261121-touch-rotation-stable"></script>
     <script src="js/L.Control.Layers.Tree.min.js"></script>
     <script src="js/L.Control.Locate.min.js"></script>
-    <script src="js/leaflet-hash.js?v=20261218-fluid-zoom"></script>
+    <script src="js/leaflet-hash.js?v=20261225-animation-window"></script>
     <script src="js/leaflet.photon.js"></script>
     <script src="js/leaflet-measure.js"></script>
     <script src="js/Autolinker.min.js"></script>
@@ -5519,7 +5519,7 @@
          itself is downloaded only when 3D is opened (js/map3d-terrain.js). -->
     <script src="js/map3d-mirror.js?v=20261223-hist-zoom-clamp"></script>
     <script src="js/map3d-live-lighting.js?v=5"></script>
-    <script src="js/map3d-terrain.js?v=20261223-lidar-light-fix"></script>
+    <script src="js/map3d-terrain.js?v=20261225-animation-window"></script>
     <script src="js/vendor/lerc-3.min.js?v=1"></script>
     <script src="js/terrain-global.js?v=1"></script>
     <script src="js/terrain-reference.js?v=1"></script>
