@@ -752,7 +752,8 @@
             var grid = L.gridLayer({
                 pane: 'dl-viz-lidar',
                 tileSize: SIZE,
-                minZoom: def.minzoom,
+                minZoom: 0,
+                minNativeZoom: def.minzoom,
                 maxNativeZoom: def.maxzoom,
                 maxZoom: 20,
                 keepBuffer: 1,

@@ -1273,7 +1273,7 @@
 // by js/landmarks-tiles.js), VIDA buildings and OSM roads + labels — and
 // the UNESCO World Heritage + Components point layers in Heritage
 // (js/heritage-global.js, external GeoJSON/PMTiles, terrain-viewer entries).
-const CACHE_NAME = 'detectlab-v515-vector-layers-sidebar';
+const CACHE_NAME = 'detectlab-v516-zoom-clamp';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1373,7 +1373,7 @@ const PRECACHE_URLS = [
   // exactly as published on ArcGIS (see the CACHE_NAME note).
   'js/terrain-gl.js?v=10',
   'js/terrain-options.js?v=16',
-  'js/lidar-hillshade.js?v=3',
+  'js/lidar-hillshade.js?v=4',
   // v491: the LiDAR coverage outline, Default settings tick, Reset buttons (see the CACHE_NAME note).
   'css/terrain-sheet.css?v=11',
   // v490: the composite fallback — LiDAR tiles as base relief (see the CACHE_NAME note).
@@ -1412,7 +1412,7 @@ const PRECACHE_URLS = [
   'js/heritage-popup.js?v=20261224-vector-basemap',
   'js/heritage-i18n.js?v=20261224-vector-basemap',
   'css/heritage-global.css?v=20261224-vector-basemap',
-  'js/terrain-sources-ui.js?v=20261224-vector-sidebar',
+  'js/terrain-sources-ui.js?v=20261224-zoom-clamp',
   'js/terrain-sources-ui.js?v=20261222-lidar-source',
   // v484: the Romanian LiDAR layers in the Hillshade row (see the CACHE_NAME note).
   'js/lidar-hillshade.js?v=1',

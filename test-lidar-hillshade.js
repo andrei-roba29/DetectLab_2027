@@ -255,7 +255,7 @@ async function main() {
 
     /* ── 1. the shell that serves the new files ─────────────────────────── */
     for (const asset of [
-        'js/lidar-hillshade.js?v=3',
+        'js/lidar-hillshade.js?v=4',
         'js/map-app.js?v=20261224-drawing-window-pin',
         'js/visualization-modes.js?v=20261223-shade-info',
         'js/terrain-options.js?v=16',
@@ -1067,7 +1067,8 @@ async function main() {
     assert.strictEqual(panes['dl-viz-lidar'].style.zIndex, '400', 'the overlay sits where the terrain panes are');
     assert.strictEqual(grids.length, 1);
     assert.strictEqual(grids[0].options.maxNativeZoom, 17);
-    assert.strictEqual(grids[0].options.minZoom, 9);
+    assert.strictEqual(grids[0].options.minZoom, 0, 'the layer shows at every zoom');
+    assert.strictEqual(grids[0].options.minNativeZoom, 9, 'the catalog minimum is the native floor');
     assert.strictEqual(grids[0].options.attribution, '© LIDAR CS - LAKI III');
     overlay.setOpacity(0.5); // the row sets its opacity on the layer it created
     let finished = null;
