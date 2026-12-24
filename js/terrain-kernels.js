@@ -136,6 +136,32 @@
             (padded[k + stride] * (1 - fx) + padded[k + stride + 1] * fx) * fy
         );
     }
+    /* The LRM trend for a radius given in metres: the ancestor level is
+       chosen per tile from the radius in pixels at that tile's ground
+       resolution (so the same metres mean the same trend at every zoom),
+       with the sample blended across the bracketing pyramid levels —
+       trilinear sampling, the mip-chain analogue of a Gaussian scale
+       space. Levels the pass did not fetch fall back to the nearest one. */
+    function lrmTrendSampler(pyramid, radiusPx) {
+        const levels = Object.keys(pyramid || {})
+            .map(Number)
+            .filter((l) => pyramid[l])
+            .sort((a, b) => a - b);
+        if (!levels.length) return () => NaN;
+        const lf = Math.min(6, Math.max(1, Math.log2(Math.max(1, radiusPx))));
+        let lo = levels[0],
+            hi = levels[levels.length - 1];
+        for (const l of levels) {
+            if (l <= lf) lo = l;
+            if (l >= lf) {
+                hi = l;
+                break;
+            }
+        }
+        if (lo === hi) return (x, y) => ancestorHeight(pyramid[lo], x, y);
+        const f = (lf - lo) / (hi - lo);
+        return (x, y) => ancestorHeight(pyramid[lo], x, y) * (1 - f) + ancestorHeight(pyramid[hi], x, y) * f;
+    }
     function lightVectors(p) {
         const b = (p.bearing || 0) * rad,
             t = (p.pitch || 0) * rad;
@@ -363,6 +389,10 @@
             return values;
         }
         const lighting = key === 'phong' && lightVectors(p);
+        /* Metres (Gaussian) LRM: the trend sampler for this tile's ground
+           resolution, built once; pixels mode keeps the single octave. */
+        const lrmTrend =
+            key === 'lrm' && p.smoothingMode !== 'pixels' ? lrmTrendSampler(pyramid, p.radius / m) : null;
         const texture = job.texture;
         if (key === 'matcap' || (key === 'phong' && p.live)) values.colors = new Uint8ClampedArray(N * N * 4);
         for (let y = 0; y < N; y++) {
@@ -375,7 +405,7 @@
                     continue;
                 }
                 if (key === 'lrm') {
-                    values[j] = h - ancestorHeight(pyramid[octave(p.radius)], x, y);
+                    values[j] = lrmTrend ? h - lrmTrend(x, y) : h - ancestorHeight(pyramid[octave(p.radius)], x, y);
                     continue;
                 }
                 const w = grid[i - 1],

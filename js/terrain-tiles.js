@@ -129,7 +129,14 @@
         for (const k of needed) {
             const p = settings[k];
             if (!p) continue;
-            if (k === 'lrm') octaves.add(octave(p.radius));
+            /* Pixels (fast): the single octave of the pixel radius.
+               Metres (Gaussian): every level — the radius in pixels moves
+               with the zoom, so the kernel blends whichever pair brackets
+               it at the tile's own ground resolution; the ancestor grids
+               are cached and shared between neighbouring tiles. */
+            if (k === 'lrm')
+                if (p.smoothingMode === 'pixels') octaves.add(octave(p.radius));
+                else for (let l = 1; l <= 6; l++) octaves.add(l);
             if (k === 'dominance') for (let l = octave(p.inner); l <= octave(p.radius); l++) octaves.add(l);
             if ((k === 'svf' || k === 'openness') && p.precision === 'fast' && p.radius > 8)
                 for (let l = 4; l <= Math.max(4, octave(p.radius)); l++) octaves.add(l);
@@ -621,7 +628,7 @@
     async function kernelBitmap(slot, job) {
         if (!fallback) {
             try {
-                const worker = (slot.worker ||= new Worker('js/terrain-kernels.js?v=5'));
+                const worker = (slot.worker ||= new Worker('js/terrain-kernels.js?v=6'));
                 return await new Promise((resolve, reject) => {
                     worker.onmessage = ({ data }) =>
                         data.error ? reject(Error(data.error)) : resolve(data.bitmap);

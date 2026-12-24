@@ -258,8 +258,8 @@ async function main() {
         'js/lidar-hillshade.js?v=4',
         'js/map-app.js?v=20261224-drawing-window-pin',
         'js/visualization-modes.js?v=20261223-shade-info',
-        'js/terrain-options.js?v=16',
-        'js/terrain-tiles.js?v=12',
+        'js/terrain-options.js?v=17',
+        'js/terrain-tiles.js?v=13',
         'js/terrain-gl.js?v=10'
     ]) {
         assert(html.includes('src="' + asset + '"') && sw.includes("'" + asset + "'"), asset + ' is tagged in index.html and precached');

@@ -266,7 +266,7 @@ const KEYS = ['wayback', 'hls', 'ge', 'google', 'bing', 'esri', 'googlesat', 'os
         'js/map-app.js': APP_TAG,
         'js/layer-registry.js': '20261223-hist-lowzoom-guard',
         'js/map3d-terrain.js': '20261224-drawing-window-pin',
-        'js/terrain-options.js': '16',
+        'js/terrain-options.js': '17',
         'js/visualization-modes.js': '20261223-shade-info',
         'js/terrain-sources-ui.js': '20261224-zoom-clamp',
         'css/terrain-sheet.css': '11'

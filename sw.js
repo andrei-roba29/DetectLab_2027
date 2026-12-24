@@ -1273,7 +1273,7 @@
 // by js/landmarks-tiles.js), VIDA buildings and OSM roads + labels — and
 // the UNESCO World Heritage + Components point layers in Heritage
 // (js/heritage-global.js, external GeoJSON/PMTiles, terrain-viewer entries).
-const CACHE_NAME = 'detectlab-v516-zoom-clamp';
+const CACHE_NAME = 'detectlab-v517-relief-smoothing';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1372,13 +1372,13 @@ const PRECACHE_URLS = [
   // v494: the Default settings tick stays ticked and draws the LiDAR layer
   // exactly as published on ArcGIS (see the CACHE_NAME note).
   'js/terrain-gl.js?v=10',
-  'js/terrain-options.js?v=16',
+  'js/terrain-options.js?v=17',
   'js/lidar-hillshade.js?v=4',
   // v491: the LiDAR coverage outline, Default settings tick, Reset buttons (see the CACHE_NAME note).
   'css/terrain-sheet.css?v=11',
   // v490: the composite fallback — LiDAR tiles as base relief (see the CACHE_NAME note).
   // v489: the LiDAR hillshade lit live without a readable archive (see the CACHE_NAME note).
-  'js/terrain-tiles.js?v=12',
+  'js/terrain-tiles.js?v=13',
   'js/visualization-modes.js?v=20261223-shade-info',
   'js/map3d-terrain.js?v=20261224-drawing-window-pin',
   // v486: „Austro-Ungaria sec XIX” (PMTiles) — see the CACHE_NAME note.
@@ -1817,7 +1817,7 @@ const PRECACHE_URLS = [
   'js/visualization-modes.js?v=8',
   // v470: bitmaps instead of PNG, CPU tile canvases, a cache of finished tiles.
   'js/map3d-mirror.js?v=20261223-hist-zoom-clamp', 'js/map3d-terrain.js?v=20261216-bitmap-tiles',
-  'js/terrain-kernels.js?v=5', 'js/terrain-tiles.js?v=9',
+  'js/terrain-kernels.js?v=6', 'js/terrain-tiles.js?v=9',
   // v471: the Tools section (js/tools.js loads the tools-*.js files below when
   // one of the four folds is first opened; Terra Draw, its adapters and
   // FlatGeobuf load with the Drawing tool).
