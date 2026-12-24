@@ -4361,11 +4361,10 @@
 
                     <div class="apm-group arch-report-config">
                         <div class="apm-group-title t" data-key="arch_report_opt_baseline">Baseline</div>
-                        <input type="hidden" id="archReportBaseline" value="apm20">
+                        <input type="hidden" id="archReportBaseline" value="nextgen_train">
                         <div class="apm-tabs" role="group" aria-label="Baseline">
-                            <button type="button" class="apm-tab is-active" id="archReportBaselineApm20" aria-pressed="true">APM 2.0</button>
                             <button type="button" class="apm-tab" id="archReportBaselineCustom" aria-pressed="false"><span class="t" data-key="arch_report_baseline_custom">APM Next-Gen — custom mode</span></button>
-                            <button type="button" class="apm-tab" id="archReportBaselineTrain" aria-pressed="false"><span class="t" data-key="arch_report_baseline_train">APM Next-Gen — train mode</span></button>
+                            <button type="button" class="apm-tab is-active" id="archReportBaselineTrain" aria-pressed="true"><span class="t" data-key="arch_report_baseline_train">APM Next-Gen — train mode</span></button>
                         </div>
                         <label class="apm-field" id="archReportTrainCategoryRow" hidden>
                             <span class="t" data-key="arch_report_opt_train_category">Training category</span>
@@ -5317,7 +5316,7 @@
     </footer>
 
     <script src="js/ios-input-focus.js?v=20261102-ios-viewport-settle"></script>
-    <script src="js/translations.js?v=20261222-austro-hungary-19"></script>
+    <script src="js/translations.js?v=20261224-world-report"></script>
 
     <!-- Leaflet JS (from qgis2web folder) -->
     <script src="js/leaflet.js"></script>
@@ -5630,17 +5629,23 @@
     <!-- Denmark: Fund og Fortidsminder as the TRAIN site source (settlements +
          hoards). Loaded before apm-ui.js, which asks it about Danish points. -->
     <script src="js/apm-next/apm-denmark-sites.js?v=20261111-apm-denmark-train"></script>
-    <script src="js/apm-next/apm-i18n.js?v=20261123-dem-timeout"></script>
+    <!-- Wikidata settlements: the TRAIN site source everywhere outside Romania
+         (DK included). Needs the shared PMTiles/MVT decoder loaded before it. -->
+    <script src="js/pmtiles-decode.js?v=20261224-wikidata-train"></script>
+    <script src="js/apm-next/apm-wikidata-sites.js?v=20261224-wikidata-train"></script>
+    <script src="js/apm-next/apm-i18n.js?v=20261224-wikidata-train"></script>
     <script src="js/apm-next/apm-train-cache.js?v=20261105-apm-mobile-train"></script>
-    <script src="js/apm-next/apm-pipeline.js?v=20261124-non-ro-no-uat"></script>
+    <script src="js/apm-next/apm-pipeline.js?v=20261224-wikidata-train"></script>
     <script src="js/apm-next/apm-loading-preview.js?v=20261109-apm-run-overlay"></script>
     <script src="js/apm-next/apm-run-overlay.js?v=20261109-apm-run-overlay"></script>
-    <script src="js/apm-next/apm-ui.js?v=20261221-layers-off"></script>
+    <script src="js/apm-next/apm-ui.js?v=20261224-wikidata-train"></script>
     <!-- Sursa de patrimoniu pe regiuni (RO: RAN în memorie, DK: Fund og
-         Fortidsminder prin WFS). Trebuie încărcată ÎNAINTE de
-         archeo-potential.js, care o întreabă ce regiune are la un punct. -->
-    <script src="js/archeo-dk-source.js?v=20261110-arch-dk"></script>
-    <script src="js/archeo-potential.js?v=20261124-non-ro-no-uat"></script>
+         Fortidsminder prin WFS, WORLD: inventarele naționale și regionale
+         din sources-all.pmtiles). Trebuie încărcată ÎNAINTE de
+         archeo-potential.js, care o întreabă ce regiune are la un punct, și
+         după pmtiles-decode.js, pe care îl folosește pentru WORLD. -->
+    <script src="js/archeo-dk-source.js?v=20261224-world-inventories"></script>
+    <script src="js/archeo-potential.js?v=20261224-world-inventories"></script>
     <script src="js/lidar-geo.js?v=20260811-latlon"></script>
     <script src="js/lidar-scanner-adaf.js?v=20261223-adaf-segmentation"></script>
     <script src="js/lidar-scanner-tumulus.js?v=20261223-scanner-models"></script>
@@ -5653,8 +5658,8 @@
     <!-- Premium "Archeological Report" / "Raport arheologic": PDF writer →
          PDF layout → the analysis layer itself (this order matters). -->
     <script src="js/pdf-writer.js?v=20260827-arch-report"></script>
-    <script src="js/archeo-report-pdf.js?v=20261110-arch-dk"></script>
-    <script src="js/archeo-report.js?v=20261223-scanner-heritage200"></script>
+    <script src="js/archeo-report-pdf.js?v=20261224-world-report"></script>
+    <script src="js/archeo-report.js?v=20261224-world-report"></script>
     <script src="js/tutorial.js?v=20261109-arch-report-zone"></script>
 
     <!-- AUTH MODAL -->

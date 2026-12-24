@@ -614,11 +614,13 @@
         if (siteMeta && siteMeta.includeEmptyCoord) warnings.push(M('train.emptyIncluded', {}, 'Unknown-position records are opted in.'));
         var radiusM = params.radiusKm * 1000;
         var areaM = (isHoard ? hoardConfig.trainingRadiusKm : TRAIN_AREA_KM) * 1000;
-        // Outside Romania the merged catalogues publish grid-cell points with a
-        // 110 m positional error: filter them with the ceiling they were published for.
+        // Outside Romania the Wikidata settlements carry a 50 m working
+        // accuracy; filter them with the looser 150 m ceiling kept for the
+        // outside source.
         var outsideRecords = !!(siteMeta && siteMeta.region === 'outside-romania');
-        // Denmark answers from its own register (Fund og Fortidsminder), not from
-        // the national repertory: same consequences for backgrounds, see below.
+        // Danish hoards answer from their own register (Fund og Fortidsminder),
+        // not from the national repertory: same consequences for backgrounds,
+        // see below.
         var denmarkRecords = !!(siteMeta && siteMeta.region === 'denmark');
         var sel = isHoard ? hoardProvider.filter(params.records, centre, params.period) : sites.filterSites(params.records, { center: centre, radiusKm: TRAIN_AREA_KM, period: params.period, dedupeM: -1,
             maxAccuracyM: outsideRecords ? 150 : undefined });

@@ -460,9 +460,10 @@
         if (!els.countNote) return;
         if (!state.records || !state.centre) { els.countNote.textContent = ''; els.countNote.className = 'apm-note'; state.siteCount = null; return; }
         var pool = isHoard() ? hoardRecords().filter(state.records,state.centre,state.period) : sites().filterSites(state.records, { center: state.centre, radiusKm: 50, period: state.period, dedupeM: state.siteInput === 'csv' ? 50 : -1,
-            // Outside Romania the merged catalogues include ARIADNE grid-cell points
-            // (one per 152 m cell, 110 m positional error): the shared 100 m ceiling
-            // would silently drop every one of them.
+            // Outside Romania the ceiling relaxes to 150 m
+            // (outsideAcceptAccuracyM): Wikidata records carry a 50 m working
+            // value, so they pass either way — the looser ceiling stays as a
+            // guard against any coarser point a future source may publish.
             maxAccuracyM: outsideRegion() ? outsideAcceptAccuracyM() : undefined });
         var n = isHoard() && state.records._meta && state.records._meta.insufficient ? state.records._meta.usable : pool.sites.length;
         state.siteCount = n;
@@ -477,36 +478,19 @@
         els.countNote.className = cls;
     }
 
-    // Outside Romania there is no national repertory: two catalogues answer, and
-    // apm-outside-sites merges them so a place attested by both appears once.
+    // Outside Romania the settlements answer from Wikidata
+    // (js/apm-next/apm-wikidata-sites.js): the worldwide gazetteer archive
+    // the Heritage panel already renders. Romania keeps the national
+    // repertory; see settlementGetSites below.
     var outsideProviderCache;
     function outsideProvider() {
         if (outsideProviderCache !== undefined) return outsideProviderCache;
         outsideProviderCache = null;
         try {
-            var outside = root.DetectLabApmOutsideSites, dare = root.DetectLabApmDareSites;
-            if (!outside || !dare) return outsideProviderCache;
-            var ariadne = null;
-            if (root.DetectLabAriadneProvider && root.DetectLabAriadneConfig && root.DetectLabAriadneUpstream) {
-                // Subject-only: the parser keeps Site/monument, and the panel says the
-                // portal's period filters are still not configured.
-                // 300 ms between tile calls: this is the user's own browser, not the
-                // shared gateway (which keeps 1500 ms). Nine tiles ≈ 3 s.
-                // The closed gateway function is not deployed, so the browser talks to
-                // the portal directly; 300 ms between tile calls keeps that polite on the
-                // user's own connection (the server mode keeps 1500 ms).
-                var base = root.DetectLabAriadneConfig;
-                var cfg = Object.assign({}, base, {
-                    transport: base.transport === 'server' && base.functionsUrl ? 'server' : 'browser',
-                    subjectOnlyPositive: true,
-                    minSpacingMs: 300
-                });
-                ariadne = root.DetectLabAriadneProvider.createProvider({
-                    config: cfg,
-                    transport: root.DetectLabAriadneUpstream.create(cfg, {})
-                });
+            var wikidata = root.DetectLabApmWikidataSites;
+            if (wikidata && wikidata.createProvider) {
+                outsideProviderCache = wikidata.createProvider();
             }
-            outsideProviderCache = outside.createProvider({ dare: dare.createProvider(), ariadne: ariadne });
         } catch (error) {
             outsideProviderCache = null;
         }
@@ -537,12 +521,9 @@
     }
 
     function settlementGetSites(centre, radiusKm, token) {
-        // Denmark first: the national register is the only site source wired for
-        // Danish ground, and it says so in the status line.
-        var dk = denmarkProvider();
-        if (dk && insideDenmark(centre)) {
-            return dk.getSites(centre, radiusKm, { token: token, signal: token && token.signal });
-        }
+        // Everywhere outside Romania — Denmark included — the settlements
+        // answer from Wikidata; the Danish national register stays wired
+        // only for hoards (denmarkProvider().getHoards in loadBuiltinSites).
         var provider = outsideProvider();
         var inside = root.DetectLabRomaniaApmSites.insideRomania(centre.lat, centre.lon);
         if (provider && !inside) return provider.getSites(centre, radiusKm, { token: token, signal: token.signal });
@@ -589,65 +570,45 @@
                 positionAccuracy: 'Position class from the source row' };
         }
         if (outsideRegion()) {
-            return { id: 'dare+ariadne', label: 'DARE + ARIADNE (outside Romania)',
-                url: 'DARE geojson.php + ARIADNE portal /api/search',
-                positionAccuracy: 'Merged catalogues; DARE points and ARIADNE geopoints or 152 m grid cells (110 m)' };
+            return { id: 'wikidata-settlements', label: 'Wikidata settlements (outside Romania)',
+                url: 'wikidata-heritage.pmtiles (DetectLab Storage)',
+                positionAccuracy: 'Wikidata coordinates; 50 m working value' };
         }
         return { id: 'romania-repertory', label: 'Romanian National Archaeological Repertory',
             url: 'Supabase archaeological_sites_a RPC',
             positionAccuracy: 'COORD=DA; empty opt-in=' + !!root.DetectLabRomaniaApmConfig.includeEmptyCoord };
     }
 
-    /** The position-accuracy ceiling the outside catalogues need (see apm-outside-sites). */
+    /** The position-accuracy ceiling the outside-Romania source needs. */
     function outsideAcceptAccuracyM() {
         var api = root.DetectLabApmOutsideSites;
         return api && api.CONFIG && api.CONFIG.acceptAccuracyM ? api.CONFIG.acceptAccuracyM : 150;
     }
 
-    /** True when the loaded site list is the DARE + ARIADNE answer for a non-Romanian point. */
+    /** True when the loaded site list is the Wikidata settlement answer for a non-Romanian point. */
     function outsideRegion() {
         return !!(state.records && state.records._meta && state.records._meta.region === 'outside-romania');
     }
 
+    /** Status line for the Wikidata settlement answer: counts and failures. */
     function outsideStatus(meta) {
-        var sources = (meta && meta.sources) || {};
-        var dare = sources.dare || {}, ariadne = sources.ariadne || {};
+        var src = (meta && meta.sources && meta.sources.wikidata) || {};
         var parts = [];
-        if (dare.ok) parts.push('DARE ' + dare.records);
-        // Both catalogues are always named. "Answered with nothing usable" and
-        // "never asked" are different facts and must not look the same.
-        if (ariadne.records) {
-            parts.push('ARIADNE ' + ariadne.records + (ariadne.cellPoints
-                ? ' (' + T('train.outsideCells', { n: ariadne.cellPoints }) + ')' : ''));
-        } else if (ariadne.ok) {
-            parts.push('ARIADNE 0 (' + T('train.outsidePortalEmpty', { detail: outsideAriadneDetail(ariadne) }) + ')');
-        } else {
-            parts.push('ARIADNE 0 (' + T('train.outsidePortalEmpty', { detail: ariadne.error || T('train.outsidePortalNotAsked') }) + ')');
-        }
-        var failed = [], notes = [];
-        if (!dare.ok && dare.error) failed.push('DARE: ' + dare.error);
-        if (ariadne.droppedOverBudget) notes.push('ARIADNE: ' + T('train.outsidePortalBudget', { n: ariadne.droppedOverBudget }));
-        if (ariadne.cellsCapped) notes.push('ARIADNE: ' + T('train.outsidePortalCapped', { n: ariadne.cellsCapped }));
-        if (ariadne.droppedNearDare) notes.push('ARIADNE: ' + T('train.outsidePortalNearDare', { n: ariadne.droppedNearDare }));
+        // The outcome is always named: "answered with 0" and "never asked"
+        // are different facts and must not look the same.
+        if (src.ok) parts.push('Wikidata ' + (src.records || 0));
+        else parts.push('Wikidata 0 (' + (src.error || T('train.outsidePortalNotAsked')) + ')');
+        var notes = [];
+        if (src.droppedOverBudget) notes.push('Wikidata: ' + T('train.wikidataBudget', { n: src.droppedOverBudget }));
         return T('train.outsideLoaded', {
             n: (meta && meta.returned) || 0,
             parts: parts.join(' + ') || '—',
-            merged: meta && meta.attestedByBoth != null ? meta.attestedByBoth : ((meta && meta.merged) || 0),
-            failed: failed.length ? ' ' + T('train.outsideFailed', { msg: failed.join('; ') }) : '',
-            notes: notes.length ? T('train.outsideNotes', { msg: notes.join('; ') }) : ''
+            failed: !src.ok && src.error ? ' ' + T('train.outsideFailed', { msg: src.error }) : '',
+            notes: notes.length ? ' ' + T('train.outsideNotes', { msg: notes.join('; ') }) : ''
         });
     }
 
-    /** Why ARIADNE contributed no point: what it answered, and what we had to drop. */
-    function outsideAriadneDetail(ariadne) {
-        var rej = ariadne.rejected || {};
-        var rejected = Object.keys(rej).reduce(function (n, k) { return n + rej[k]; }, 0);
-        var bits = [];
-        bits.push(T('train.outsidePortalSaw', { hits: ariadne.sawHits || 0, cells: ariadne.sawCells || 0 }));
-        if (rejected) bits.push(T('train.outsidePortalRejected', { n: rejected }));
-        if (!ariadne.sawHits && !ariadne.sawCells && ariadne.requests) bits.push(T('train.outsidePortalNoReply', { n: ariadne.requests }));
-        return bits.join(', ');
-    }
+
 
     function cancelSiteLoad() {
         if (state.sitesToken) state.sitesToken.cancelled = true;
@@ -847,7 +808,7 @@
                         positionAccuracy: siteSourceInfo().positionAccuracy
                     }),
                     // Restricted to Romanian territory only when the Romanian repertory is
-                    // the site source. Outside Romania (DARE + ARIADNE) the box itself defines
+                    // the site source. Outside Romania (Wikidata settlements) the box itself defines
                     // the background: a Romania-only predicate there rejects every candidate
                     // and the fit ends with "needs both site and background samples".
                     // The Romanian predicate answers "is this inside the national

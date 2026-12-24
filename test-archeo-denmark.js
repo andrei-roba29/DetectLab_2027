@@ -74,7 +74,9 @@ section('Danish source — regions');
     check('module attached to the global', !!R && typeof R.loadDanishSites === 'function');
     check('Aarhus resolves to DK', R.regionFor(C_DK.lat, C_DK.lng).id === 'DK');
     check('Cluj resolves to RO', R.regionFor(C_RO.lat, C_RO.lng).id === 'RO');
-    check('the North Sea resolves to nothing', R.regionFor(56.0, 3.0) === null);
+    check('the North Sea resolves to the worldwide inventories', R.regionFor(56.0, 3.0).id === 'WORLD');
+    check('WORLD keeps 600 + 100 m and has no UAT raster',
+        R.REGIONS.WORLD.siteRadiusM === 600 && R.REGIONS.WORLD.siteBufferM === 100 && R.REGIONS.WORLD.uat === false);
     check('DK has no UAT raster', R.REGIONS.DK.uat === false);
     check('DK protection radius is 100 + 25 m', R.REGIONS.DK.siteRadiusM === 100 && R.REGIONS.DK.siteBufferM === 25);
     check('RO keeps 600 + 100 m', R.REGIONS.RO.siteRadiusM === 600 && R.REGIONS.RO.siteBufferM === 100);

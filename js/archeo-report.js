@@ -6,9 +6,9 @@
  *   style as the APM Next-Gen panel, drag handle included), clicks one point
  *   on the map and presses "Generate report". Before the run the window asks:
  *
- *     • BASELINE  — APM 2.0 (the published raster), APM Next-Gen custom mode
- *                   or APM Next-Gen train mode; train mode additionally asks
- *                   for the PERIOD OF TIME the model is trained on.
+ *     • BASELINE  — APM Next-Gen custom mode or APM Next-Gen train mode
+ *                   (the only baseline, worldwide); train mode additionally
+ *                   asks for the PERIOD OF TIME the model is trained on.
  *     • BONUSES   — Roman road proximity, archaeological potential site score
  *                   and LiDAR Scanner proximity (fortification, burgus and
  *                   tumulus only), each tickable.
@@ -23,10 +23,12 @@
  *   the LIDAR Scanner) around that point, cross-referencing THREE premium
  *   data sources:
  *
- *     1. APM baseline            — APM 2.0 raster, or the Next-Gen engine's
- *                                  class polygons rasterised onto the same grid
+ *     1. APM baseline            — the Next-Gen engine's class polygons
+ *                                  rasterised onto the report grid
  *     2. Archeological Potential — the "zone cu potențial arheologic" bubbles
  *        Sites (triangulation)     produced by js/archeo-potential.js
+ *                                  (RO: RAN layers · DK: Fund og Fortidsminder ·
+ *                                  WORLD: national and regional inventories)
  *     3. LIDAR Scanner           — scanner annotations from the CSV (bonus)
  *
  *   …returns up to N ranked candidates (blue circular rings + labels on the map),
@@ -38,19 +40,20 @@
  *      UAT.CLEARANCE_M (500 m) from the nearest NON-red pixel. In this dataset
  *      "red" = outside the built-up area, transparent = inside the settlement,
  *      so the rule matches the product spec: nothing inside a UAT and nothing
- *      within 500 m of one. Missing/unreadable tiles FAIL CLOSED (treated as
+ *      within 500 m of one. (Romania only — Denmark and the rest of the world
+ *      have no UAT raster in the app, so the rule is skipped there.)
+ *      Missing/unreadable tiles FAIL CLOSED (treated as
  *      non-red) — the same policy map-app.js and archeo-potential.js use.
  *   B. Site radii — nothing inside a known site's protection radius. Point
  *      sites: distance > SITE.RADIUS_M + SITE.BUFFER_M. Polygon sites (layer 6):
  *      never inside the polygon, and the same clearance measured from guard
  *      points placed along the perimeter every POLYGON_GUARD_STEP_M plus the
  *      polygon centroid — i.e. exactly how the app builds those radii.
- *   C. APM baseline — the point must be at least neutral on the CHOSEN
- *      baseline: APM 2.0 blue (5), green (4.5) or yellow (4); or, for the
- *      Next-Gen baselines, inside a very-high / high / medium class polygon.
- *      Khaki/olive (3), magenta (2), red (1) and "no data" are rejected.
- *      There is no LIDAR waiver any more: being annotated never bypasses this
- *      filter (the scanner is a bonus, not a baseline).
+ *   C. APM baseline — the point must be at least neutral on the Next-Gen
+ *      baseline: inside a very-high (5), high (4.5) or medium (4) class
+ *      polygon. Khaki/olive (3), magenta (2), red (1) and "no data" are
+ *      rejected. There is no LIDAR waiver: being annotated never bypasses
+ *      this filter (the scanner is a bonus, not a baseline).
  *
  * WEIGHTED SCORE (CONFIG.SCORING — every weight is live-tunable)
  *   score = (W_APM · APM  +  [W_POTENTIAL · PotentialZone]  +  [W_LIDAR · LIDAR]) / active
@@ -118,9 +121,8 @@
             CLEARANCE_M: 500          // minimum distance to a non-red (UAT) pixel
         },
 
-        // APM 2.0 raster
+        // The classified APM grid (Next-Gen polygons rasterised onto it)
         APM: {
-            Z: 14,                    // sampling zoom (the layer's maxZoom is 15)
             CELL_M: 12,
             MAX_CLASS_DIST: 150,      // max RGB distance to a legend colour
             ALLOWED: [5, 4.5, 4],     // "cel puțin în zona neutră"
@@ -151,15 +153,15 @@
         // What the window asks for before the run: the APM baseline the APM
         // component is read from, and which optional bonuses may raise a score.
         BASELINE: {
-            DEFAULT: 'apm20',
-            MODES: ['apm20', 'nextgen_custom', 'nextgen_train'],
+            DEFAULT: 'nextgen_train',
+            MODES: ['nextgen_custom', 'nextgen_train'],
             // The Next-Gen TRAIN baseline can learn from settlements or hoards;
             // everything downstream (classes, allowed-class filter, PDF) is identical.
             DEFAULT_CATEGORY: 'settlements',
             CATEGORIES: ['settlements', 'hoards'],
             // Next-Gen class → the report's APM legend scale (5 / 4.5 / 4), so
             // the allowed-class filter, the focus polygons and the PDF figure
-            // behave exactly like the APM 2.0 path.
+            // read one and the same classified grid.
             CLASS_MAP: { veryhigh: 5, high: 4.5, medium: 4 }
         },
         BONUSES: { roads: true, potential: true, lidar: true },
@@ -229,11 +231,12 @@
     }
 
     /* ── Regiunea raportului ────────────────────────────────────────────────
-     * RO — situri RAN, mască UAT (fail-closed, 500 m clearance), APM 2.0 sau
-     *      Next-Gen ca baseline.
+     * RO — situri RAN, mască UAT (fail-closed, 500 m clearance).
      * DK — situri Fund og Fortidsminder (js/archeo-dk-source.js), FĂRĂ mască
-     *      UAT (nu există raster de intravilan danez), iar APM 2.0 nu acoperă
-     *      Danemarca: baseline-ul trebuie să fie Next-Gen.
+     *      UAT (nu există raster de intravilan danez).
+     * WORLD — restul lumii: situri din inventarele naționale și regionale
+     *      (js/archeo-dk-source.js → loadInventorySites), FĂRĂ mască UAT.
+     * Baseline-ul e mereu APM Next-Gen, peste tot pe glob.
      * Restul lanțului (scoruri, bonusuri, PDF) e identic. */
     function sourceApi() { return window.DetectLabArcheoRegions || null; }
 
@@ -265,9 +268,11 @@
         arch_report_score: 'Score',
         arch_report_site_unknown: 'Unnamed site',
         arch_report_sites_note_dk: 'Distances are measured to the site geometry; for polygon sites, to the nearest point of their boundary. Links open the Fund og Fortidsminder record (Slots- og Kulturstyrelsen, CC0).',
-        arch_report_apm20_outside: 'APM 2.0 covers Romania only — pick a Next-Gen baseline for this point.',
         arch_report_region_dk: 'Denmark edition · sites from Fund og Fortidsminder (CC0); no built-up (UAT) exclusion applies here.',
-        arch_report_step_dk: 'Reading the Fund og Fortidsminder register…'
+        arch_report_step_dk: 'Reading the Fund og Fortidsminder register…',
+        arch_report_region_world: 'Worldwide edition · sites from the national and regional inventories; no built-up (UAT) exclusion applies here.',
+        arch_report_step_world: 'Reading the national and regional inventories…',
+        arch_report_sites_note_world: 'Distances are measured to the site geometry; for polygon sites, to the nearest point of their boundary. Links open the record in the national or regional register that lists the site.'
     };
 
     function lang() {
@@ -836,15 +841,15 @@
     }
 
     /* ═══════════════════════════════════════════════════════════════════════
-     * 6. APM 2.0 RASTER — colour class per cell
+     * 6. THE CLASS LEGEND — what the APM component's numbers mean
      * ═══════════════════════════════════════════════════════════════════════
-     * The three APM 2.0 tile sets (main + NORD + SUD) are sampled in the same
-     * stacking order the map uses, and every pixel is matched to the nearest
-     * colour of the layer's own 6-entry legend. Nearest-neighbour (instead of
-     * the hand-tuned thresholds used by the "Search Help" tool) is deliberate:
-     * the report must tell khaki/olive (score 3) apart from light yellow
-     * (score 4) — the spec forbids the first and allows the second, yet both
-     * are "R+G high, B low". */
+     * The report's single baseline is APM Next-Gen (section 7): its class
+     * polygons are rasterised onto this 6-entry legend scale, and every
+     * downstream rule — the allowed-class filter, the focus polygons, the
+     * PDF figure — reads these classes. The legend table itself predates
+     * Next-Gen and is kept verbatim (the khaki/olive 3 vs light-yellow 4
+     * distinction is still load-bearing); `classifyApmPixel` stays for the
+     * debug API and the headless tests, which sample it directly. */
 
     var APM_LEGEND = [
         { cls: 5, rgb: [0, 0, 255], key: 'blue' },
@@ -870,19 +875,6 @@
         return { cls: best.cls, dist: bestD };
     }
 
-    function apmTileTemplates() {
-        function urlOf(layer, fallback) { return (layer && layer._url) ? layer._url : fallback; }
-        var R2 = 'https://pub-638f9319d3994d9ba6b7c4ce178867fd.r2.dev';
-        return [
-            { key: 'main', url: urlOf(window._apm20Layer, R2 + '/{z}/{x}/{y}.jpg') },
-            { key: 'north', url: urlOf(window._apm20NorthLayer, R2 + '/NORD/{z}/{x}/{y}.jpg') },
-            { key: 'south', url: urlOf(window._apm20SouthLayer, R2 + '/SUD/{z}/{x}/{y}.jpg') }
-        ];
-    }
-
-    var _apmTileCache = {};
-    var APM_TILE_UNREADABLE = { unreadable: true };
-
     function loadImage(url, useCors) {
         return new Promise(function (resolve) {
             if (typeof Image === 'undefined') return resolve(null);
@@ -894,93 +886,6 @@
         });
     }
 
-    // Reads one APM tile into {data,size}. Cached per tile + source.
-    function loadApmTileData(tmplKey, url, z, x, y) {
-        var key = tmplKey + '|' + z + '/' + x + '/' + y;
-        if (_apmTileCache[key]) return _apmTileCache[key];
-        var filled = url.replace('{z}', z).replace('{x}', x).replace('{y}', y);
-        var p = loadImage(filled, true).then(function (img) {
-            if (!img) return null;
-            try {
-                var c = document.createElement('canvas');
-                c.width = img.width || 256; c.height = img.height || 256;
-                var cx2 = c.getContext('2d', { willReadFrequently: true });
-                cx2.drawImage(img, 0, 0);
-                var d = cx2.getImageData(0, 0, c.width, c.height);
-                return { data: d.data, size: c.width, img: img };
-            } catch (e) {
-                return APM_TILE_UNREADABLE;   // CORS not configured on the bucket
-            }
-        });
-        _apmTileCache[key] = p;
-        return p;
-    }
-
-    function buildApmGrid(bbox, cellM, z) {
-        var cols = Math.max(1, Math.ceil((bbox.maxX - bbox.minX) / cellM));
-        var rows = Math.max(1, Math.ceil((bbox.maxY - bbox.minY) / cellM));
-        var cls = new Float32Array(cols * rows);      // 0 = no data
-        var grid = {
-            x0: bbox.minX, y0: bbox.minY, cols: cols, rows: rows, cellM: cellM,
-            cls: cls, available: false, unreadable: false, z: z, histogram: {}
-        };
-
-        var mergeMinZ = (typeof window._apm20MergeMinZoom === 'number') ? window._apm20MergeMinZoom : 10;
-        var templates = apmTileTemplates().filter(function (t, i) { return i === 0 || z >= mergeMinZ; });
-        var tiles = tileRangeFor(bbox.minLat, bbox.maxLat, bbox.minLng, bbox.maxLng, z);
-
-        var jobs = [];
-        templates.forEach(function (t) {
-            tiles.forEach(function (tile) {
-                jobs.push(loadApmTileData(t.key, t.url, z, tile.x, tile.y).then(function (data) {
-                    return { tmpl: t.key, tile: tile, data: data };
-                }));
-            });
-        });
-
-        return Promise.all(jobs).then(function (loaded) {
-            var byTile = {};   // "x,y" -> [{tmpl,data}] in stacking order
-            loaded.forEach(function (item) {
-                var k = item.tile.x + ',' + item.tile.y;
-                (byTile[k] || (byTile[k] = [])).push(item);
-                if (item.data === APM_TILE_UNREADABLE) grid.unreadable = true;
-            });
-            var order = { main: 0, north: 1, south: 2 };
-            Object.keys(byTile).forEach(function (k) {
-                byTile[k].sort(function (a, b) { return (order[a.tmpl] || 0) - (order[b.tmpl] || 0); });
-            });
-
-            for (var cy = 0; cy < rows; cy++) {
-                for (var cx = 0; cx < cols; cx++) {
-                    var x = bbox.minX + (cx + 0.5) * cellM;
-                    var y = bbox.minY + (cy + 0.5) * cellM;
-                    var ll = localMetersToLatLng(x, y, bbox.lat0);
-                    var txF = lngToTileXF(ll.lng, z), tyF = latToTileYF(ll.lat, z);
-                    var tx = Math.floor(txF), ty = Math.floor(tyF);
-                    var entries = byTile[tx + ',' + ty];
-                    var value = 0;
-                    if (entries) {
-                        for (var e = 0; e < entries.length && value === 0; e++) {
-                            var tile = entries[e].data;
-                            if (!tile || tile === APM_TILE_UNREADABLE) continue;
-                            var size = tile.size || 256;
-                            var px = Math.floor((txF - tx) * size), py = Math.floor((tyF - ty) * size);
-                            if (px < 0 || py < 0 || px >= size || py >= size) continue;
-                            var idx = (py * size + px) * 4;
-                            value = classifyApmPixel(tile.data[idx], tile.data[idx + 1], tile.data[idx + 2]).cls;
-                        }
-                    }
-                    cls[cy * cols + cx] = value;
-                    if (value !== 0) {
-                        grid.available = true;
-                        grid.histogram[value] = (grid.histogram[value] || 0) + 1;
-                    }
-                }
-            }
-            return grid;
-        });
-    }
-
     function apmClassAt(grid, x, y) {
         var cx = Math.floor((x - grid.x0) / grid.cellM);
         var cy = Math.floor((y - grid.y0) / grid.cellM);
@@ -989,13 +894,12 @@
     }
 
     /* ── APM Next-Gen baseline ───────────────────────────────────────────────
-     * When the window picks "APM Next-Gen custom" or "…train" as the baseline,
-     * the APM component comes from the Next-Gen engine instead of the
-     * published APM 2.0 raster. The engine returns class polygons; they are
-     * rasterised onto the report's own classified grid (same cells, same
-     * 5 / 4.5 / 4 scale) so every downstream rule — the allowed-class filter,
-     * the focus polygons, the PDF figure — keeps reading the exact same data
-     * structure as the APM 2.0 path and can never disagree with it. */
+     * The report's only baseline: "APM Next-Gen custom" or "…train", asked
+     * in the window before every run. The engine returns class polygons;
+     * they are rasterised onto the report's own classified grid (same
+     * cells, same 5 / 4.5 / 4 scale) so every downstream rule — the
+     * allowed-class filter, the focus polygons, the PDF figure — reads one
+     * and the same data structure. */
 
     function nextGenReportApi() {
         var api = window.DetectLabApmUi;
@@ -1014,7 +918,7 @@
     function rasterizeNextGenGrid(fc, bbox, cellM) {
         var cols = Math.max(1, Math.ceil((bbox.maxX - bbox.minX) / cellM));
         var rows = Math.max(1, Math.ceil((bbox.maxY - bbox.minY) / cellM));
-        var cls = new Float32Array(cols * rows);          // 0 = no data (same as APM 2.0)
+        var cls = new Float32Array(cols * rows);          // 0 = no data
         var grid = {
             x0: bbox.minX, y0: bbox.minY, cols: cols, rows: rows, cellM: cellM,
             cls: cls, available: false, unreadable: false, source: 'nextgen', histogram: {}
@@ -1093,8 +997,8 @@
         }).then(function (res) {
             if (token.cancelled || myVersion !== _state.version) return null;
             // available === false (the engine produced no allowed-class cell
-            // here) fails closed exactly like an unreadable APM 2.0 raster:
-            // every seed is rejected as apm_below_average, nothing is guessed.
+            // here) fails closed: every seed is rejected as apm_below_average,
+            // nothing is guessed.
             return rasterizeNextGenGrid(res && res.geojson, ctx.bbox, apmCellM(ctx.radiusM));
         }).finally(function () {
             if (_state.baselineToken === token) _state.baselineToken = null;
@@ -2166,7 +2070,7 @@
      * they are disabled and dimmed: the report has nothing to analyse without a
      * centre, and the LiDAR-3D card asks for its point the same way. */
     var CONFIG_CONTROL_IDS = [
-        'archReportBaselineApm20', 'archReportBaselineCustom', 'archReportBaselineTrain',
+        'archReportBaselineCustom', 'archReportBaselineTrain',
         'archReportPeriod', 'archReportBonusRoads', 'archReportBonusPotential',
         'archReportBonusLidar', 'archReportIgnoreLidar', 'archReportDistance',
         'archReportResultCount', 'archReportResultsToggle'
@@ -2290,19 +2194,18 @@
 
         return (async function main() {
             try {
-                // Regiunea decide sursa siturilor și ce excluderi se aplică.
-                // În Danemarca APM 2.0 nu acoperă zona: cerem explicit un
-                // baseline Next-Gen, fără să comutăm în tăcere.
+                // Regiunea decide sursa siturilor și ce excluderi se aplică:
+                // RO = situri RAN + mască UAT; DK și restul lumii (WORLD) =
+                // sursă externă prin regiuni, fără mască UAT. Baseline-ul e
+                // mereu Next-Gen, deci nu există poartă de acoperire.
                 var region = regionFor(center.lat, center.lng);
                 var isDK = !!(region && region.id === 'DK');
-                setStatus(isDK ? 'arch_report_step_dk' : 'arch_report_step_sites');
-                if (isDK && settings.baseline === 'apm20') {
-                    setStatus('arch_report_apm20_outside', true);
-                    return null;
-                }
+                var isWorld = !!(region && region.id === 'WORLD');
+                setStatus(isDK ? 'arch_report_step_dk'
+                    : isWorld ? 'arch_report_step_world' : 'arch_report_step_sites');
                 var radii = regionSiteRadii(region);
 
-                if (isDK) {
+                if (isDK || isWorld) {
                     var prep = window._archeoPotentialDebug &&
                         window._archeoPotentialDebug.prepareRegionSites;
                     if (typeof prep !== 'function') {
@@ -2344,9 +2247,9 @@
                     areaKm2: Math.PI * radiusM * radiusM / 1e6,
                     square: analysisArea(center.lat, center.lng, radiusM),
                     region: region ? region.id : null,
-                    regionMeta: isDK && window._archeoPotentialDebug && window._archeoPotentialDebug.externalMeta
+                    regionMeta: (isDK || isWorld) && window._archeoPotentialDebug && window._archeoPotentialDebug.externalMeta
                         ? window._archeoPotentialDebug.externalMeta() : null,
-                    // Fără raster de intravilan (DK) excluderea A nu se aplică.
+                    // Fără raster de intravilan (DK/WORLD) excluderea A nu se aplică.
                     uatApplied: regionUatApplied(region),
                     siteRadiusM: radii.radiusM,
                     siteBufferM: radii.bufferM
@@ -2425,31 +2328,20 @@
                 var uatPromise = ctx.uatApplied
                     ? buildUatGrid(bbox, uatCellM(ctx.radiusM))
                     : Promise.resolve({ applied: false, available: false, red: null, cellM: 0 });
-                if (ctx.baseline === 'apm20') {
-                    setStatus('arch_report_step_apm');
-                    var grids = await Promise.all([
-                        uatPromise,
-                        buildApmGrid(bbox, apmCellM(ctx.radiusM), CONFIG.APM.Z)
-                    ]);
-                    if (myVersion !== _state.version) return null;
-                    ctx.uatGrid = grids[0];
-                    ctx.apmGrid = grids[1];
-                } else {
-                    // Next-Gen baselines fetch their own DEM/water/model; the
-                    // UAT raster runs while that engine is working.
-                    ctx.uatGrid = await uatPromise;
-                    if (myVersion !== _state.version) return null;
-                    try {
-                        ctx.apmGrid = await buildNextGenBaselineGrid(ctx, settings, myVersion);
-                    } catch (err) {
-                        console.error('[ArcheoReport] Next-Gen baseline failed:', err);
-                        setStatus('arch_report_baseline_failed', true, {
-                            msg: (err && err.message) ? err.message : String(err)
-                        });
-                        return null;
-                    }
-                    if (myVersion !== _state.version || !ctx.apmGrid) return null;
+                // The Next-Gen baseline fetches its own DEM/water/model; the
+                // UAT raster runs while that engine is working.
+                ctx.uatGrid = await uatPromise;
+                if (myVersion !== _state.version) return null;
+                try {
+                    ctx.apmGrid = await buildNextGenBaselineGrid(ctx, settings, myVersion);
+                } catch (err) {
+                    console.error('[ArcheoReport] Next-Gen baseline failed:', err);
+                    setStatus('arch_report_baseline_failed', true, {
+                        msg: (err && err.message) ? err.message : String(err)
+                    });
+                    return null;
                 }
+                if (myVersion !== _state.version || !ctx.apmGrid) return null;
 
                 // ── seeds → exclusions → weighted score ──
                 setStatus('arch_report_step_scoring');
@@ -2546,7 +2438,8 @@
                     rejected);
 
                 if (!results.length) setStatus('arch_report_no_results', true);
-                else setStatus(ctx.region === 'DK' ? 'arch_report_region_dk' : 'arch_report_done');
+                else setStatus(ctx.region === 'DK' ? 'arch_report_region_dk'
+                    : ctx.region === 'WORLD' ? 'arch_report_region_world' : 'arch_report_done');
                 return _state.model;
             } catch (err) {
                 console.error('[ArcheoReport] analysis failed:', err);
@@ -3334,7 +3227,7 @@
 
     /**
      * The explanatory figures required by the spec:
-     *   1. APM 2.0 high-potential polygons over the satellite   (always)
+     *   1. APM Next-Gen high-potential polygons over the satellite   (always)
      *   2. LIDAR view of the area                               (if LIDAR objects)
      *   3. Potential zones vs. other known sites                (if ≥1 bubble)
      * `langCode` binds the figure titles/badges/labels to a language — the
@@ -3355,7 +3248,7 @@
             centerLat: c.lat, centerLng: c.lng, spanM: spanM,
             sources: [{ key: 'sat', label: trx('arch_report_fig_satellite'), url: SATELLITE_URL, opacity: 1, maxNativeZoom: 18 }],
             title: trx('arch_report_fig_apm_title'),
-            badge: 'APM 2.0',
+            badge: 'APM Next-Gen',
             draw: function (g, proj) {
                 if (apmPolys.length) drawApmFigurePolygons(g, proj, apmPolys, ctx.apmGrid, c.lat);
                 drawAnalysisSquare(g, proj, model);
@@ -3704,7 +3597,6 @@
      * ═══════════════════════════════════════════════════════════════════════ */
 
     var BASELINE_TABS = [
-        ['archReportBaselineApm20', 'apm20'],
         ['archReportBaselineCustom', 'nextgen_custom'],
         ['archReportBaselineTrain', 'nextgen_train']
     ];
@@ -3716,7 +3608,7 @@
 
     /* Everything the window asks for, read fresh on every run. Elements that
      * are missing (headless harness, older shell) fall back to the defaults,
-     * so a bare page still behaves like the classic APM 2.0 report. */
+     * so a bare page still behaves like the classic Next-Gen report. */
     function readSettings() {
         var input = el('archReportBaseline');
         var baseline = input ? String(input.value || '') : '';
@@ -4025,17 +3917,19 @@
      * ═══════════════════════════════════════════════════════════════════════ */
     window.showArcheoReportInfo = function () {
         if (typeof window.showLayerInfo !== 'function') return;
-        // Fereastra de info urmează regiunea punctului curent: în Danemarca
-        // siturile vin din Fund og Fortidsminder, APM 2.0 nu există și nu se
-        // aplică nicio excludere de intravilan.
+        // Fereastra de info urmează regiunea punctului curent: siturile și
+        // excluderea de intravilan diferă pe regiuni (RO/DK/WORLD), baseline-ul
+        // fiind mereu APM Next-Gen.
         var pt = _state && _state.point;
         var region = pt ? regionFor(pt.lat, pt.lng) : null;
         var isDK = !!(region && region.id === 'DK');
+        var isWorld = !!(region && region.id === 'WORLD');
         window.showLayerInfo(
             tr('layer_arch_report'),
             isDK ? '© DetectLab 2026 · APM Next-Gen + Fund og Fortidsminder (CC0) + LIDAR'
-                 : '© DetectLab 2026 · APM 2.0 + RAN CIMEC + LIDAR',
-            tr(isDK ? 'arch_report_region_dk' : 'arch_report_hint_bottom'));
+                : isWorld ? '© DetectLab 2026 · APM Next-Gen + national and regional inventories + LIDAR'
+                : '© DetectLab 2026 · APM Next-Gen + RAN CIMEC + LIDAR',
+            tr(isDK ? 'arch_report_region_dk' : isWorld ? 'arch_report_region_world' : 'arch_report_hint_bottom'));
     };
     window.toggleArcheoReportLayer = setActive;
     window.runArcheoReport = runReport;
@@ -4110,7 +4004,6 @@
         isRedUatPixel: isRedUatPixel,
         uatVerdict: uatVerdict,
         buildUatGrid: buildUatGrid,
-        buildApmGrid: buildApmGrid,
         apmClassAt: apmClassAt,
         readSettings: readSettings,
         applyGate: applyGate,

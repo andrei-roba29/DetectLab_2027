@@ -102,11 +102,13 @@
         //   RO — straturile RAN din window._localLayerData (0/5/6) + raster UAT
         //   DK — Fund og Fortidsminder (WFS, CC0) prin js/archeo-dk-source.js,
         //        fără UAT (nu există raster de intravilan danez în aplicație)
-        // `REGION.OVERRIDE` forțează o regiune din consolă ('RO' / 'DK').
+        //   WORLD — inventarele naționale și regionale (PMTiles), fără UAT
+        // `REGION.OVERRIDE` forțează o regiune din consolă ('RO' / 'DK' / 'WORLD').
         REGION: { OVERRIDE: null },
         REGIONS: {                   // valori implicite când modulul de surse lipsește
             RO: { id: 'RO', siteRadiusM: 600, siteBufferM: 100, polygonGuardStepM: 400, uat: true },
-            DK: { id: 'DK', siteRadiusM: 100, siteBufferM: 25, polygonGuardStepM: 200, uat: false }
+            DK: { id: 'DK', siteRadiusM: 100, siteBufferM: 25, polygonGuardStepM: 200, uat: false },
+            WORLD: { id: 'WORLD', siteRadiusM: 600, siteBufferM: 100, polygonGuardStepM: 400, uat: false }
         },
 
         // Site protection radii (distance filter) ---------------------------
@@ -450,6 +452,7 @@
 
     // Pregătește sursa de situri pentru o rulare:
     //   DK → descarcă Fund og Fortidsminder (WFS) și o pune în `_externalSiteData`
+    //   WORLD → citește inventarele naționale și regionale (PMTiles)
     //   RO → așteaptă straturile RAN ca până acum și golește sursa externă
     // Rezolvă cu regiunea folosită (sau null când punctul e în afara zonelor).
     function prepareRegionSites(centerLat, centerLng, radiusM, opts) {
@@ -457,7 +460,9 @@
         var region = regionFor(centerLat, centerLng);
         var api = sourceApi();
 
-        if (region && region.id === 'DK' && api && typeof api.loadDanishSites === 'function') {
+        var loaderName = region && region.id === 'DK' ? 'loadDanishSites'
+            : region && region.id === 'WORLD' ? 'loadInventorySites' : null;
+        if (region && loaderName && api && typeof api[loaderName] === 'function') {
             // Raportul pregătește sursa o dată, apoi stratul de potențial o
             // cere din nou cu raza lui: dacă zona cerută e deja acoperită de
             // ce s-a descărcat, nu mai pleacă un al doilea val de request-uri.
@@ -471,7 +476,7 @@
                     return Promise.resolve(region);
                 }
             }
-            return api.loadDanishSites(centerLat, centerLng, radiusM, {
+            return api[loaderName](centerLat, centerLng, radiusM, {
                 force: !!opts.forceReload,
                 isCancelled: opts.isCancelled
             }).then(function (res) {
@@ -1824,7 +1829,7 @@
             if (isCancelled()) {
                 return { status: 'cancelled', results: [], bubbles: [], stats: { sites: 0 }, region: region ? region.id : null };
             }
-            if (region && region.id === 'DK' && _externalMeta &&
+            if (region && (region.id === 'DK' || region.id === 'WORLD') && _externalMeta &&
                 _externalMeta.sources.length && _externalMeta.failed === _externalMeta.sources.length) {
                 return { status: 'heritage_unavailable', results: [], bubbles: [],
                          stats: { sites: 0 }, region: region.id, meta: _externalMeta };
@@ -3616,11 +3621,21 @@
             no_bubbles_dk: 'Every scored cell sits too close to a site protection radius for a whole bubble to fit — switch to Heatmap to read the scores.',
             sparse_sites_dk: 'Only {n} site(s) from Fund og Fortidsminder in the area — the scores come from the site distances alone (no triangulation).',
             heritage_unavailable_dk: 'The Fund og Fortidsminder register could not be read — try again or check the connection.',
+            // Restul lumii (inventare naționale și regionale): aceleași scoruri.
+            running_source_world: 'Reading the national and regional inventories…',
+            done_world: 'Analysis complete · {n} sites from the national and regional inventories{t}.',
+            done_world_truncated: ', {t} source(s) truncated at the feature cap',
+            no_sites_world: 'Not enough inventory sites in the area (need at least 3).',
+            no_candidates_world: 'No cell passed the filters (site protection radii). Try a different area.',
+            no_bubbles_world: 'Every scored cell sits too close to a site protection radius for a whole bubble to fit — switch to Heatmap to read the scores.',
+            sparse_sites_world: 'Only {n} inventory site(s) in the area — the scores come from the site distances alone (no triangulation).',
+            heritage_unavailable_world: 'The national and regional inventories could not be read — try again or check the connection.',
             // Titlul + explicația afișate în fereastra de info a stratului
             // (butonul „i” din panou) — aceleași valori ca layer_archeo_potential /
             // archeo_hint din translations.js, mutate aici odată cu fereastra.
             info_title: 'Archeological Potential Sites',
             info_hint_dk: 'The same triangulation logic, but the sites come from Fund og Fortidsminder (Slots- og Kulturstyrelsen, CC0): protected points and areas, plus the protected-line features reduced to their midpoint. Red = the 100 m protection radius + 25 m clearance and the site outlines. Denmark has no built-up (UAT) raster in the app, so no built-up exclusion is applied here.',
+            info_hint_world: 'The same triangulation logic, but the sites come from the national and regional heritage inventories (per record: institution, licence): registered sites from around the world. Red = the 600 m protection radius + 100 m clearance and the site outlines. Outside Romania and Denmark there is no built-up (UAT) raster in the app, so no built-up exclusion is applied here.',
             info_hint: 'Searches for locations with archaeological potential reported to the marked archaeological sites, based on a triangulation logic — colour = score, on one absolute scale shared with the bubbles and with the legend. Red = the UAT built-up area and the protection radii of the sites, where nothing is generated.'
         },
         ro: {
@@ -3666,7 +3681,17 @@
             no_bubbles_dk: 'Fiecare celulă cu scor e prea aproape de o rază de protecție ca să încapă o bulă întreagă — treci pe Heatmap ca să vezi scorurile.',
             sparse_sites_dk: 'Doar {n} sit(uri) din Fund og Fortidsminder în zonă — scorurile vin numai din distanțele față de situri (fără triangulare).',
             heritage_unavailable_dk: 'Registrul Fund og Fortidsminder nu a putut fi citit — încearcă din nou sau verifică conexiunea.',
+            // Restul lumii (inventare naționale și regionale): aceleași scoruri.
+            running_source_world: 'Se citesc inventarele naționale și regionale…',
+            done_world: 'Analiză finalizată · {n} situri din inventarele naționale și regionale{t}.',
+            done_world_truncated: ', {t} sursă(e) trunchiate la plafonul de elemente',
+            no_sites_world: 'Nu sunt suficiente situri din inventare în zonă (e nevoie de cel puțin 3).',
+            no_candidates_world: 'Nicio celulă nu a trecut filtrele (razele de protecție ale siturilor). Încearcă altă zonă.',
+            no_bubbles_world: 'Fiecare celulă cu scor e prea aproape de o rază de protecție ca să încapă o bulă întreagă — treci pe Heatmap ca să vezi scorurile.',
+            sparse_sites_world: 'Doar {n} sit(uri) din inventare în zonă — scorurile vin numai din distanțele față de situri (fără triangulare).',
+            heritage_unavailable_world: 'Inventarele naționale și regionale nu au putut fi citite — încearcă din nou sau verifică conexiunea.',
             info_hint_dk: 'Aceeași logică de triangulare, dar siturile vin din Fund og Fortidsminder (Slots- og Kulturstyrelsen, CC0): puncte și areale protejate, plus liniile de protecție reduse la mijlocul lor. Roșu = raza de protecție de 100 m + 25 m siguranță și contururile siturilor. Danemarca nu are strat de intravilan (UAT) în aplicație, deci nu se exclude terenul construit.',
+            info_hint_world: 'Aceeași logică de triangulare, dar siturile vin din inventarele naționale și regionale de patrimoniu (per înregistrare: instituția, licența): situri înregistrate din toată lumea. Roșu = raza de protecție de 600 m + 100 m siguranță și contururile siturilor. În afara României și Danemarcei nu există raster de intravilan (UAT) în aplicație, deci nu se exclude terenul construit.',
             // Titlul + explicația afișate în fereastra de info a stratului.
             info_title: 'Zone cu potențial arheologic',
             info_hint: 'Se cauta locatii cu potential arheologic raportate la siturile arheologice marcate, pe baza unei logici de triangulare — culoarea = scorul, pe o scară absolută comună cu bulele și cu legenda. Roșu = intravilanul UAT și razele de protecție ale siturilor, unde nu se generează nimic.'
@@ -4235,7 +4260,7 @@
                 forceReload: !!opts.forceReload
             });
             if (isCancelled()) return { status: 'cancelled', results: [], ctx: null, stats: { sites: 0 } };
-            if (region && region.id === 'DK' && _externalMeta &&
+            if (region && (region.id === 'DK' || region.id === 'WORLD') && _externalMeta &&
                 _externalMeta.sources.length && _externalMeta.failed === _externalMeta.sources.length) {
                 // Niciun tip de geometrie nu a răspuns: raportăm, nu inventăm.
                 return { status: 'heritage_unavailable', results: [], ctx: null,
@@ -4353,9 +4378,11 @@
         var mode = outputMode();
         var runRegion = regionFor(center.lat, center.lng);
         var isDK = !!(runRegion && runRegion.id === 'DK');
+        var isWorld = !!(runRegion && runRegion.id === 'WORLD');
         setRunning(true);
-        // În DK prima etapă e descărcarea registrului, nu rasterul UAT.
+        // În DK/WORLD prima etapă e descărcarea sursei de situri, nu rasterul UAT.
         setStatus(isDK ? 'running_source_dk'
+            : isWorld ? 'running_source_world'
             : (_pinLatLng ? 'running_pin' : 'running_center'), false, { r: radiusKm() });
         setSummary({ scored: 0 }, mode);
 
@@ -4378,12 +4405,12 @@
 
                 if (field.status === 'cancelled') { setStatus('cancelled'); return; }
                 if (field.status === 'heritage_unavailable') {
-                    setStatus('heritage_unavailable_dk', true);
+                    setStatus(isWorld ? 'heritage_unavailable_world' : 'heritage_unavailable_dk', true);
                     setSummary({ scored: 0 }, mode);
                     return;
                 }
                 if (field.status === 'no_sites') {
-                    setStatus(isDK ? 'no_sites_dk' : 'no_sites', true);
+                    setStatus(isDK ? 'no_sites_dk' : isWorld ? 'no_sites_world' : 'no_sites', true);
                     setSummary(field.stats, mode);
                     return;
                 }
@@ -4405,19 +4432,23 @@
                 // Rasterul UAT necitit (offline / CORS / fără acoperire) nu mai
                 // golește harta: excluderea de intravilan e sărită și spunem asta.
                 var fieldDK = field.region === 'DK';
+                var fieldWorld = field.region === 'WORLD';
+                var fieldExt = fieldDK || fieldWorld;
                 var uatFailed = field.uat && field.uat.total ? field.uat.total - field.uat.ok : 0;
                 var trunc = (field.regionMeta && field.regionMeta.truncated) || 0;
-                if (!field.results.length) setStatus(fieldDK ? 'no_candidates_dk' : 'no_candidates', true);
-                else if (mode !== 'heat' && !field.bubbles.length) setStatus(fieldDK ? 'no_bubbles_dk' : 'no_bubbles', true);
-                else if (!fieldDK && !field.uat.available) setStatus('uat_unavailable', true, { n: field.uat.total || 0 });
-                else if (!fieldDK && uatFailed > 0) setStatus('uat_partial', false, {
+                if (!field.results.length) setStatus(fieldDK ? 'no_candidates_dk' : fieldWorld ? 'no_candidates_world' : 'no_candidates', true);
+                else if (mode !== 'heat' && !field.bubbles.length) setStatus(fieldDK ? 'no_bubbles_dk' : fieldWorld ? 'no_bubbles_world' : 'no_bubbles', true);
+                else if (!fieldExt && !field.uat.available) setStatus('uat_unavailable', true, { n: field.uat.total || 0 });
+                else if (!fieldExt && uatFailed > 0) setStatus('uat_partial', false, {
                     n: uatFailed,
                     p: Math.round(uatFailed / Math.max(1, field.uat.total) * 100)
                 });
                 else if (field.status === 'sparse_sites')
-                    setStatus(fieldDK ? 'sparse_sites_dk' : 'sparse_sites', false, { n: st.sites });
+                    setStatus(fieldDK ? 'sparse_sites_dk' : fieldWorld ? 'sparse_sites_world' : 'sparse_sites', false, { n: st.sites });
                 else if (fieldDK)
                     setStatus('done_dk', false, { n: st.sites, t: trunc ? tr('done_dk_truncated').replace('{t}', trunc) : '' });
+                else if (fieldWorld)
+                    setStatus('done_world', false, { n: st.sites, t: trunc ? tr('done_world_truncated').replace('{t}', trunc) : '' });
                 else setStatus('done');
                 setSummary(st, mode);
             } catch (err) {
@@ -4637,8 +4668,10 @@
             ? regionDefaults(_currentField.region)
             : (c ? regionFor(c.lat, c.lng) : null);
         var isDK = !!(region && region.id === 'DK');
+        var isWorld = !!(region && region.id === 'WORLD');
         var attribution = (region && region.attribution) || '© DetectLab 2026 · date RAN CIMEC';
-        window.showLayerInfo(tr('info_title'), attribution, tr(isDK ? 'info_hint_dk' : 'info_hint'));
+        window.showLayerInfo(tr('info_title'), attribution,
+            tr(isDK ? 'info_hint_dk' : isWorld ? 'info_hint_world' : 'info_hint'));
     };
     window.setArcheoPotentialMode = setOutputMode;
     window.setArcheoPotentialPinMode = setPinMode;

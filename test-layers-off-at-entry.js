@@ -249,7 +249,9 @@ function workerRace() {
         const RETAGGED = {
             'js/map-app.js': '?v=20261223-hist-lowzoom-guard',
             'js/visualization-modes.js': '?v=20261223-shade-info',
-            'js/terrain-sources-ui.js': '?v=20261224-vector-basemap'
+            'js/terrain-sources-ui.js': '?v=20261224-vector-basemap',
+            // apm-ui.js was re-tagged by v506 (Wikidata TRAIN source outside RO).
+            'js/apm-next/apm-ui.js': '?v=20261224-wikidata-train'
         };
         const tag = file + (RETAGGED[file] || '?v=20261221-layers-off');
         ok(tag + ' is tagged in index.html and precached',

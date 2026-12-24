@@ -2,11 +2,14 @@
  * DetectLab — surse de patrimoniu pe regiuni (România / Danemarca)
  * ═══════════════════════════════════════════════════════════════════════════
  *
- * Stratul „Zone cu potențial arheologic” are aceeași logică în ambele țări,
- * dar sursa siturilor diferă:
+ * Stratul „Zone cu potențial arheologic” are aceeași logică în toate
+ * regiunile, dar sursa siturilor diferă:
  *
- *   RO  window._localLayerData[0|5|6]  — straturile RAN încărcate de hartă
- *   DK  WFS-ul public Fund og Fortidsminder (Slots- og Kulturstyrelsen, CC0)
+ *   RO     window._localLayerData[0|5|6]  — straturile RAN încărcate de hartă
+ *   DK     WFS-ul public Fund og Fortidsminder (Slots- og Kulturstyrelsen, CC0)
+ *   WORLD  arhiva PMTiles a inventarelor naționale și regionale
+ *          (sources-all.pmtiles, același registru agregat pe care panoul
+ *          Heritage îl randează) — peste tot în afara RO și DK
  *
  * Modulul de față NU calculează nimic: aduce siturile Danemarcei din WFS și
  * le livrează în exact aceeași formă pe care `buildGlobalSiteIndex()` din
@@ -28,15 +31,16 @@
  *     ajunge în UI, nu e ascunsă;
  *   · geometriile vin în EPSG:4326, fără reproiectare locală.
  *
- * Nu se face niciun request către alt host decât kulturarv.dk / same-origin.
+ * Requesturi: kulturarv.dk (DK), same-origin (proxy DK) și arhiva PMTiles
+ * de pe Supabase Storage (WORLD) — niciun alt host.
  * ═══════════════════════════════════════════════════════════════════════════ */
 (function (root, factory) {
     if (typeof module === 'object' && module.exports) {
-        module.exports = factory();
+        module.exports = factory(require('./pmtiles-decode.js'));
     } else {
-        root.DetectLabArcheoRegions = factory();
+        root.DetectLabArcheoRegions = factory(root.DetectLabPmtilesDecode);
     }
-}(typeof self !== 'undefined' ? self : this, function () {
+}(typeof self !== 'undefined' ? self : this, function (decode) {
     'use strict';
 
     var DK_WFS = 'https://www.kulturarv.dk/ffgeoserver/public/wfs';
@@ -54,7 +58,10 @@
      * Razele de protecție: în RO vin din RAN (600 + 100 m). În DK monumentele
      * sunt protejate prin „beskyttelseslinje” de 100 m (naturbeskyttelsesloven
      * §18 pentru fortidsminder) — folosim 100 m + 25 m de siguranță, nu cifra
-     * românească. Diferența e documentată în DENMARK_LAYERS.md. */
+     * românească. Diferența e documentată în DENMARK_LAYERS.md.
+     *
+     * Restul lumii (WORLD) folosește razele implicite RO (600 + 100 m):
+     * arhiva de inventare nu poartă o rază per sit. */
     var REGIONS = {
         RO: {
             id: 'RO',
@@ -77,6 +84,20 @@
             uat: false,
             provider: 'Fund og Fortidsminder',
             attribution: '© Slots- og Kulturstyrelsen · Fund og Fortidsminder (CC0 1.0)'
+        },
+        /* Restul lumii: regiunea de rezervă pentru orice punct din afara
+         * dreptunghiurilor RO/DK de mai sus. Fără mască de intravilan (nu
+         * există un raster UAT mondial) și cu razele implicite. */
+        WORLD: {
+            id: 'WORLD',
+            country: null,
+            names: { ro: 'Restul lumii', en: 'Worldwide' },
+            bounds: null,
+            siteRadiusM: 600,
+            siteBufferM: 100,
+            uat: false,
+            provider: 'National and regional inventories',
+            attribution: 'National and regional heritage registers (per record: institution, licence)'
         }
     };
 
@@ -86,13 +107,14 @@
         return lat >= s[0] && lat <= n[0] && lng >= s[1] && lng <= n[1];
     }
 
-    // Regiunea unui punct; `null` = în afara zonelor acoperite.
+    // Regiunea unui punct; `null` doar pentru coordonate invalide — orice
+    // punct valid din afara RO/DK cade în regiunea WORLD.
     function regionFor(lat, lng) {
         lat = Number(lat); lng = Number(lng);
         if (!isFinite(lat) || !isFinite(lng)) return null;
         if (inBounds(lat, lng, REGIONS.DK.bounds)) return REGIONS.DK;
         if (inBounds(lat, lng, REGIONS.RO.bounds)) return REGIONS.RO;
-        return null;
+        return REGIONS.WORLD;
     }
 
     function regionById(id) {
@@ -352,7 +374,132 @@
         });
     }
 
-    function clearCache() { _cache = {}; }
+    /* ── WORLD: situri din inventarele naționale și regionale ─────────────
+     * Aceeași arhivă PMTiles pe care panoul Heritage o randează
+     * („National and regional inventories”, sources-all.pmtiles): registre
+     * naționale/regionale agregate, worldwide. Citim punctele (și
+     * poligoanele/liniile, dacă arhiva le are) din jurul punctului și le
+     * livrăm în aceeași formă {0: puncte, 6: poligoane} ca sursa daneză.
+     * Rezolvă ÎNTOTDEAUNA, cu meta.failed raportat — niciodată inventat. */
+    var INVENTORIES_URL = 'https://dacboefvooxgsngxkavx.supabase.co/storage/v1/object/public/Heritage/sources-all.pmtiles';
+    var _invCache = {};
+
+    function inventoryProps(properties) {
+        var src = properties || {};
+        var out = { __inv: true };
+        ['name', 'id', 'rid', 'kind', 'designation', 'source', 'iso3', 'url', 'wikidata', 'licence_class'].forEach(function (k) {
+            if (src[k] !== undefined && src[k] !== null && String(src[k]).trim() !== '') {
+                out[k] = typeof src[k] === 'string' ? src[k].trim() : src[k];
+            }
+        });
+        if (!out.name) out.name = String(out.rid || out.id || '');
+        return out;
+    }
+
+    function inventoryFeature(f, idx) {
+        if (!f) return null;
+        var props = inventoryProps(f.properties);
+        var id = props.rid != null ? String(props.rid)
+            : props.id != null ? String(props.id) : 'inv-' + idx;
+        if (f.type === 1) {
+            var pt = f.coordinates && f.coordinates[0] && f.coordinates[0][0];
+            if (!pt) return null;
+            return { layerId: 0, feature: { type: 'Feature', id: id, geometry: { type: 'Point', coordinates: pt }, properties: props } };
+        }
+        if (f.type === 3) {
+            var rings = f.coordinates || [];
+            if (!rings.length) return null;
+            return { layerId: 6, feature: { type: 'Feature', id: id, geometry: { type: 'Polygon', coordinates: rings }, properties: props } };
+        }
+        if (f.type === 2) {
+            var mid = lineMidpoint(f.coordinates);
+            if (!mid) return null;
+            props.__invLine = true;
+            return { layerId: 0, feature: { type: 'Feature', id: id, geometry: { type: 'Point', coordinates: mid }, properties: props } };
+        }
+        return null;
+    }
+
+    function loadInventorySites(lat, lng, radiusM, opts) {
+        opts = opts || {};
+        var bbox = opts.bbox || bboxFor(lat, lng, radiusM);
+        var key = cacheKey(bbox);
+        var now = Date.now();
+        if (!opts.force && _invCache[key] && (now - _invCache[key].at) < CACHE_TTL_MS) {
+            return Promise.resolve(_invCache[key].result);
+        }
+
+        var data = { 0: emptyCollection(), 6: emptyCollection() };
+        var meta = {
+            region: 'WORLD',
+            provider: REGIONS.WORLD.provider,
+            attribution: REGIONS.WORLD.attribution,
+            bbox: bbox,
+            radiusM: radiusM,
+            sources: [],
+            points: 0,
+            polygons: 0,
+            truncated: 0,
+            failed: 0,
+            lines: 0
+        };
+
+        function finish() {
+            var result = { data: data, meta: meta };
+            _invCache[key] = { at: Date.now(), result: result };
+            var keys = Object.keys(_invCache);
+            if (keys.length > 24) {
+                keys.sort(function (a, b) { return _invCache[a].at - _invCache[b].at; });
+                for (var i = 0; i < keys.length - 24; i++) delete _invCache[keys[i]];
+            }
+            return result;
+        }
+
+        var entry = { id: 'inventories', label: 'National and regional inventories', count: 0, truncated: false };
+        function fail(err) {
+            entry.error = (err && err.message) ? err.message : String(err);
+            meta.failed += 1;
+            meta.sources.push(entry);
+            return finish();
+        }
+
+        var lib = opts.lib || null;
+        if (!lib && typeof globalThis !== 'undefined') lib = globalThis.pmtiles || null;
+        if (!lib || !decode || typeof decode.readFeatures !== 'function') {
+            return Promise.resolve(fail(new Error('pmtiles library unavailable')));
+        }
+        if (opts.isCancelled && opts.isCancelled()) {
+            return Promise.resolve(fail(new Error('cancelled')));
+        }
+
+        var box = { west: bbox[0], south: bbox[1], east: bbox[2], north: bbox[3] };
+        return decode.readFeatures(lib, INVENTORIES_URL, box, {
+            layers: null,
+            maxTiles: 49
+        }).then(function (read) {
+            var budget = MAX_TOTAL_FEATURES;
+            var feats = read.features || [];
+            for (var i = 0; i < feats.length; i++) {
+                if (opts.isCancelled && opts.isCancelled()) break;
+                if (budget <= 0) { entry.truncated = true; break; }
+                var adapted = inventoryFeature(feats[i], i);
+                if (!adapted) continue;
+                data[adapted.layerId].features.push(adapted.feature);
+                budget -= 1;
+                entry.count += 1;
+                if (adapted.feature.properties.__invLine) meta.lines += 1;
+                if (adapted.layerId === 6) meta.polygons += 1;
+                else meta.points += 1;
+            }
+            if (entry.truncated) meta.truncated += 1;
+            meta.sources.push(entry);
+            return finish();
+        }, function (err) {
+            return fail(err);
+        });
+    }
+
+    function clearCache() { _cache = {}; _invCache = {}; }
 
     return {
         REGIONS: REGIONS,
@@ -363,6 +510,8 @@
         bboxFor: bboxFor,
         wfsUrl: wfsUrl,
         loadDanishSites: loadDanishSites,
+        loadInventorySites: loadInventorySites,
+        INVENTORIES_URL: INVENTORIES_URL,
         clearCache: clearCache,
         MAX_FEATURES_PER_TYPE: MAX_FEATURES_PER_TYPE,
         MAX_TOTAL_FEATURES: MAX_TOTAL_FEATURES
