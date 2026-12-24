@@ -71,7 +71,8 @@ window.buildTerrainOptions = function (rows, panels, refresh) {
         info: svg('M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v6M12 7.5v.5'),
         sigma: svg('M6 5h12l-7 7 7 7H6'),
         once: svg('M3 20l6-10 4 6 3-4 5 8z'),
-        follow: svg('M3 20l6-10 4 6 3-4 5 8zM17 3v6h-6M17 9a6 6 0 0 0-6-1')
+        follow: svg('M3 20l6-10 4 6 3-4 5 8zM17 3v6h-6M17 9a6 6 0 0 0-6-1'),
+        down: svg('M6 9l6 6 6-6')
     };
     const fmt = (v, decimals = 2) => String(Number(Number(v).toFixed(decimals)));
     const rad = Math.PI / 180;
@@ -342,6 +343,120 @@ window.buildTerrainOptions = function (rows, panels, refresh) {
         fields.push({ input, line, data, id });
         vis(line, o.show);
         return input;
+    }
+    /**
+     * A dropdown listbox whose closed trigger and every row carry a
+     * preview beside the name — a gradient strip for colour ramps, a
+     * sphere thumbnail for matcap materials — like the reference's
+     * ramp/material selects (a native <select> cannot show any).
+     * spec: { name, param, target, items: () => entries,
+     *         preview: (id) => element, current: () => id, pick: (id) => void }
+     * entries: [[id, label], …] | [{ group, items: [[id, label], …] }, …]
+     * The owner rebuilds and syncs it from its own onSync: build(entries)
+     * when the choice list changes, sync() on every update. */
+    function previewPicker(host, spec) {
+        const wrap = node(host, 'div', null, 'vm-picker');
+        const trigger = node(wrap, 'button', null, 'vm-picker-trigger');
+        trigger.type = 'button';
+        trigger.dataset.param = spec.param;
+        trigger.dataset.target = spec.target;
+        trigger.setAttribute('aria-haspopup', 'listbox');
+        trigger.setAttribute('aria-expanded', 'false');
+        named(trigger, spec.name);
+        const triggerSlot = node(trigger, 'span', null, 'vm-picker-swatch');
+        const caption = node(trigger, 'span', null, 'vm-picker-name');
+        const chev = node(trigger, 'span', null, 'vm-picker-chev');
+        chev.innerHTML = ICON.down;
+        const list = node(wrap, 'div', null, 'vm-picker-list');
+        list.setAttribute('role', 'listbox');
+        list.hidden = true;
+        const rows = new Map();
+        const labels = new Map();
+        let shown = null;
+        const close = () => {
+            if (list.hidden) return;
+            list.hidden = true;
+            trigger.setAttribute('aria-expanded', 'false');
+            document.removeEventListener('pointerdown', outside, true);
+        };
+        const outside = (e) => {
+            if (!wrap.contains(e.target)) close();
+        };
+        const open = () => {
+            list.hidden = false;
+            trigger.setAttribute('aria-expanded', 'true');
+            document.addEventListener('pointerdown', outside, true);
+            /* Open upwards when the list would run off the viewport. */
+            const rect = wrap.getBoundingClientRect();
+            wrap.classList.toggle('vm-picker-up', rect.bottom + Math.min(list.scrollHeight, 264) > innerHeight - 8);
+            rows.get(spec.current())?.row.scrollIntoView({ block: 'nearest' });
+        };
+        trigger.onclick = () => (list.hidden ? open() : close());
+        trigger.onkeydown = (e) => {
+            if (e.key !== 'ArrowDown') return;
+            e.preventDefault();
+            open();
+            rows.get(spec.current())?.row.focus();
+        };
+        list.onkeydown = (e) => {
+            if (e.key === 'Escape') {
+                close();
+                trigger.focus();
+                return;
+            }
+            if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+            e.preventDefault();
+            const items = [...rows.values()].map((r) => r.row);
+            if (!items.length) return;
+            const i = items.indexOf(document.activeElement);
+            items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+        };
+        const paintSlot = (slot, id) => slot.replaceChildren(spec.preview(id));
+        function build(entries) {
+            list.replaceChildren();
+            rows.clear();
+            labels.clear();
+            const addRow = (id, label) => {
+                labels.set(id, label);
+                const row = node(list, 'button', null, 'vm-picker-item');
+                row.type = 'button';
+                row.setAttribute('role', 'option');
+                paintSlot(node(row, 'span', null, 'vm-picker-swatch'), id);
+                node(row, 'span', label, 'vm-picker-name');
+                row.onclick = () => {
+                    spec.pick(id);
+                    sync();
+                    close();
+                    trigger.focus();
+                };
+                rows.set(id, { row, slot: row.firstElementChild });
+            };
+            for (const entry of entries) {
+                if (Array.isArray(entry)) addRow(entry[0], entry[1]);
+                else {
+                    node(list, 'div', entry.group, 'vm-picker-group');
+                    for (const [id, label] of entry.items) addRow(id, label);
+                }
+            }
+            shown = null;
+        }
+        function sync() {
+            const id = spec.current();
+            if (id !== shown) {
+                paintSlot(triggerSlot, id);
+                shown = id;
+            }
+            caption.textContent = words(labels.get(id) ?? String(id));
+            for (const [rid, { row }] of rows) row.setAttribute('aria-selected', String(rid === id));
+        }
+        /* Re-render one choice's preview (a custom ramp's stops change
+           without the choice list — or the current id — changing). */
+        function repaint(id) {
+            const rec = rows.get(id);
+            if (rec) paintSlot(rec.slot, id);
+            if (id === spec.current()) paintSlot(triggerSlot, id);
+        }
+        return { wrap, trigger, build, sync, repaint, close };
     }
     /** One choice out of a few: [[value, name, tooltip?], …]. */
     function segmented(id, label, value, options, o = {}) {
@@ -950,10 +1065,44 @@ window.buildTerrainOptions = function (rows, panels, refresh) {
                 })
             );
         }
+        /* Choosing a ramp: a different ramp brings its own bounds. */
+        const chooseRamp = (id) => {
+            data.ramp = id;
+            if (data.ramp !== 'custom') {
+                data.min = data.max = undefined;
+                data.boundLo = data.boundHi = undefined;
+                if (r.sticky) [data.min, data.max] = r.initial;
+            }
+            if (spec.onRamp) spec.onRamp(data.ramp, data);
+            changed('ramp', data, target, modeKey);
+        };
+        /* Every ramp carries its gradient strip beside its name — in the
+           closed picker and in each row of its list, like the reference. */
+        const rampSwatch = (id) => {
+            const swatch = document.createElement('span');
+            swatch.className = 'vm-ramp-swatch';
+            const ramp =
+                id === 'custom'
+                    ? ramps.resolve({
+                          ramp: 'custom',
+                          customStops: data.customStops,
+                          customDiscrete: data.customDiscrete
+                      })
+                    : ramps.get(id) || ramps.resolve({ ramp: id });
+            if (ramp) swatch.style.background = ramps.gradient(ramp);
+            return swatch;
+        };
         const pick = node(box, 'div', null, 'vm-ramp-pick');
-        const input = node(pick, 'select');
-        input.dataset.param = 'ramp';
-        input.dataset.target = target;
+        const picker = previewPicker(pick, {
+            name: 'Color Ramp|Paletă de culori',
+            param: 'ramp',
+            target,
+            items: () => choices(),
+            preview: rampSwatch,
+            current: () => data.ramp,
+            pick: chooseRamp
+        });
+        let pickerStamp = '';
         const stepButtons = [];
         if (spec.tabs)
             for (const [d, icon, name] of [
@@ -968,8 +1117,7 @@ window.buildTerrainOptions = function (rows, panels, refresh) {
                     const ids = ramps.list(tab);
                     if (!ids.length) return;
                     const i = ids.indexOf(data.ramp);
-                    input.value = ids[(i + d + ids.length) % ids.length];
-                    input.dispatchEvent(new Event('change'));
+                    chooseRamp(ids[(i + d + ids.length) % ids.length]);
                 };
                 stepButtons.push(button);
             }
@@ -1091,27 +1239,18 @@ window.buildTerrainOptions = function (rows, panels, refresh) {
             if (rest.length) groups.push({ group: 'Other ramps|Alte palete', items: rest.map((id) => [id, labelFor(id)]) });
             return groups;
         };
-        input.onchange = () => {
-            data.ramp = input.value;
-            if (data.ramp !== 'custom') {
-                // A different ramp brings its own bounds.
-                data.min = data.max = undefined;
-                data.boundLo = data.boundHi = undefined;
-                if (r.sticky) [data.min, data.max] = r.initial;
-            }
-            if (spec.onRamp) spec.onRamp(data.ramp, data);
-            changed('ramp', data, target, modeKey);
-        };
         onSync(() => {
             const custom = data.ramp === 'custom';
             const named = !custom && !!ramps.get(data.ramp);
             const options = choices();
             const stamp = JSON.stringify(options);
-            if (input.dataset.ids !== stamp) {
-                input.dataset.ids = stamp;
-                fill(input, options);
+            if (pickerStamp !== stamp) {
+                pickerStamp = stamp;
+                picker.build(options);
             }
-            if (input.value !== data.ramp) input.value = data.ramp;
+            picker.sync();
+            /* The custom row's strip follows the edited stops. */
+            picker.repaint('custom');
             const info = ramps.get(data.ramp);
             credit.textContent = info ? [info.author, LICENSES[info.license] || info.license].filter(Boolean).join(' · ') : '';
             for (const button of tabButtons) button.setAttribute('aria-pressed', String(button.dataset.tab === tab));
@@ -3033,7 +3172,58 @@ window.buildTerrainOptions = function (rows, panels, refresh) {
         false,
         'Shades the terrain surface from a material-capture image (like a 3D sculpting tool) instead of a directional light.|Umbrește suprafața terenului cu o imagine de material, în loc de o lumină direcțională.'
     );
-    cycle('material', 'Material', 'clay_studio', MATERIALS);
+    {
+        /* The material sphere beside its name — in the closed picker and
+           in every row, like the reference's material select. The images
+           are the ones the engines draw from (js/terrain-tiles.js). */
+        const m = settings.matcap,
+            modeKey = mode;
+        m.material = 'clay_studio';
+        const line = node(parent, 'div', null, 'vm-setting');
+        node(line, 'span', 'Material', 'vm-label');
+        const row = node(line, 'div', null, 'vm-ramp-pick');
+        const picker = previewPicker(row, {
+            name: 'Material',
+            param: 'material',
+            target: 'matcap',
+            items: () => MATERIALS,
+            preview: (id) => {
+                const img = document.createElement('img');
+                img.className = 'vm-matcap-thumb';
+                img.alt = '';
+                img.loading = 'lazy';
+                img.decoding = 'async';
+                img.src =
+                    'images/terrain/' +
+                    ({ normal_sphere: 'matcap-normal-sphere.png', duotone_sphere: 'matcap-duotone-sphere.png' }[id] ||
+                        id + '.jpg');
+                return img;
+            },
+            current: () => m.material,
+            pick: (id) => {
+                m.material = id;
+                changed('material', m, 'matcap', modeKey);
+            }
+        });
+        picker.build(MATERIALS);
+        for (const [d, icon, name] of [
+            [-1, ICON.prev, 'Previous|Anterioara'],
+            [1, ICON.next, 'Next|Următoarea']
+        ]) {
+            const button = node(row, 'button', null, 'vm-step');
+            button.type = 'button';
+            button.innerHTML = icon;
+            named(button, name);
+            button.onclick = () => {
+                const i = MATERIALS.findIndex(([v]) => v === m.material);
+                m.material = MATERIALS[(i + d + MATERIALS.length) % MATERIALS.length][0];
+                changed('material', m, 'matcap', modeKey);
+                picker.sync();
+            };
+        }
+        fields.push({ input: picker.trigger, line, data: m, id: 'material' });
+        onSync(() => picker.sync());
+    }
     slider('azimuth', 'Sphere Rotation|Rotația sferei', 0, 0, 360, 1, { suffix: '°' });
     segmented('camera', 'Light Anchor|Ancora luminii', true, [
         [false, 'Absolute', 'Material pinned to compass directions — an east-facing slope always samples the same spot on the sphere, whatever the camera does.|Materialul este fixat pe punctele cardinale, oricare ar fi camera.'],

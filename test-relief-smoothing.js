@@ -40,7 +40,7 @@ assert(kernels.includes('lrmTrendSampler(pyramid, p.radius / m)'), 'kernels: met
 assert(kernels.includes("p.smoothingMode !== 'pixels'"), 'kernels: metres is the default path');
 
 /* Asset tags for the release. */
-for (const asset of ['js/terrain-kernels.js?v=6', 'js/terrain-options.js?v=17', 'js/terrain-tiles.js?v=13'])
+for (const asset of ['js/terrain-kernels.js?v=6', 'js/terrain-options.js?v=18', 'js/terrain-tiles.js?v=13'])
     assert(html.includes(asset), `index.html loads ${asset}`);
 
 console.log('PASS: relief smoothing mode (Metres (Gaussian) default) wired through UI, tiles and kernels');
