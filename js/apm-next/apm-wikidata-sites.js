@@ -223,7 +223,7 @@
                     };
                     return none;
                 }
-                var stats = { ok: false, records: 0, received: 0, repeated: 0, droppedOverBudget: 0, error: null };
+                var stats = { ok: false, records: 0, received: 0, repeated: 0, droppedOverBudget: 0, failedTiles: 0, error: null };
                 var records = [];
                 try {
                     /* The pmtiles library is a page global; in Node tests it
@@ -244,6 +244,7 @@
                     });
                     stats.zoom = read.zoom;
                     stats.tiles = read.tiles;
+                    stats.failedTiles = read.failedTiles || 0;
                     stats.layers = Array.from(new Set((read.features || []).map(function (f) {
                         return f.layer || '';
                     }).filter(Boolean))).sort();
@@ -282,7 +283,7 @@
                     returned: records.length,
                     truncated: stats.droppedOverBudget > 0,
                     // A source that failed is named; the records shown are still real.
-                    incomplete: !stats.ok || stats.droppedOverBudget > 0,
+                    incomplete: !stats.ok || stats.droppedOverBudget > 0 || stats.failedTiles > 0,
                     periodSource: 'unknown'
                 };
                 return records;

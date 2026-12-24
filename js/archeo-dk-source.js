@@ -363,7 +363,9 @@
 
         return chain.then(function () {
             var result = { data: data, meta: meta };
-            _cache[key] = { at: Date.now(), result: result };
+            /* Same rule as the inventories cache: never cache a run where
+             * every type failed — the next run must retry, not replay. */
+            if (meta.failed < meta.sources.length) _cache[key] = { at: Date.now(), result: result };
             // Cache-ul nu trebuie să crească la infinit într-o sesiune lungă.
             var keys = Object.keys(_cache);
             if (keys.length > 24) {
@@ -432,6 +434,7 @@
         var data = { 0: emptyCollection(), 6: emptyCollection() };
         var meta = {
             region: 'WORLD',
+            failedTiles: 0,
             provider: REGIONS.WORLD.provider,
             attribution: REGIONS.WORLD.attribution,
             bbox: bbox,
@@ -446,7 +449,9 @@
 
         function finish() {
             var result = { data: data, meta: meta };
-            _invCache[key] = { at: Date.now(), result: result };
+            /* A total failure is never cached: the next run retries the
+             * archive instead of replaying the error for the whole TTL. */
+            if (!meta.failed) _invCache[key] = { at: Date.now(), result: result };
             var keys = Object.keys(_invCache);
             if (keys.length > 24) {
                 keys.sort(function (a, b) { return _invCache[a].at - _invCache[b].at; });
@@ -492,6 +497,7 @@
                 else meta.points += 1;
             }
             if (entry.truncated) meta.truncated += 1;
+            meta.failedTiles = read.failedTiles || 0;
             meta.sources.push(entry);
             return finish();
         }, function (err) {

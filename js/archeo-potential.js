@@ -1882,6 +1882,7 @@
                     lines: _externalMeta.lines,
                     truncated: _externalMeta.truncated,
                     failed: _externalMeta.failed,
+                    failedTiles: _externalMeta.failedTiles || 0,
                     sources: _externalMeta.sources
                 } : null,
                 ctx: ctx,

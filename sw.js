@@ -1273,7 +1273,7 @@
 // by js/landmarks-tiles.js), VIDA buildings and OSM roads + labels — and
 // the UNESCO World Heritage + Components point layers in Heritage
 // (js/heritage-global.js, external GeoJSON/PMTiles, terrain-viewer entries).
-const CACHE_NAME = 'detectlab-v512-drawing-window-pin';
+const CACHE_NAME = 'detectlab-v513-world-heritage-resilience';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1626,13 +1626,13 @@ const PRECACHE_URLS = [
   'js/apm-next/apm-worker.js?v=20261102-apm-continuous-heat',
   'js/archeo-dk-source.js?v=20261110-arch-dk',
   // v506: worldwide report — Wikidata TRAIN source + national/regional inventories.
-  'js/pmtiles-decode.js?v=20261224-wikidata-train',
-  'js/apm-next/apm-wikidata-sites.js?v=20261224-worldwide-tools',
+  'js/pmtiles-decode.js?v=20261224-world-heritage-resilience',
+  'js/apm-next/apm-wikidata-sites.js?v=20261224-world-heritage-resilience',
   'js/apm-next/apm-ui.js?v=20261224-wikidata-train',
   'js/apm-next/apm-i18n.js?v=20261224-wikidata-train',
   'js/apm-next/apm-pipeline.js?v=20261224-wikidata-train',
-  'js/archeo-dk-source.js?v=20261224-world-inventories',
-  'js/archeo-potential.js?v=20261224-world-inventories',
+  'js/archeo-dk-source.js?v=20261224-world-heritage-resilience',
+  'js/archeo-potential.js?v=20261224-world-heritage-resilience',
   'js/archeo-report.js?v=20261224-world-report',
   'js/archeo-report-pdf.js?v=20261224-world-report',
   'js/translations.js?v=20261224-world-report',
