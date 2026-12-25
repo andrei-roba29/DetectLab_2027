@@ -622,7 +622,7 @@
         // not from the national repertory: same consequences for backgrounds,
         // see below.
         var denmarkRecords = !!(siteMeta && siteMeta.region === 'denmark');
-        var sel = isHoard ? hoardProvider.filter(params.records, centre, params.period) : sites.filterSites(params.records, { center: centre, radiusKm: TRAIN_AREA_KM, period: params.period, dedupeM: -1,
+        var sel = isHoard ? hoardProvider.filter(params.records, centre, params.period) : sites.filterSites(params.records, { center: centre, radiusKm: TRAIN_AREA_KM, period: params.period, includeUndated: outsideRecords, dedupeM: -1,
             maxAccuracyM: outsideRecords ? 150 : undefined });
         var nSites = sel.sites.length;
         var minSites = params.minSites || 10, warnSites = params.warnSites || 30;

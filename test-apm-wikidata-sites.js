@@ -11,6 +11,7 @@
 const path = require('path');
 const decode = require(path.join(__dirname, 'js', 'pmtiles-decode.js'));
 const wiki = require(path.join(__dirname, 'js', 'apm-next', 'apm-wikidata-sites.js'));
+const sitesMod = require(path.join(__dirname, 'js', 'apm-next', 'apm-sites.js'));
 
 let failures = 0;
 function check(name, cond, extra) {
@@ -191,6 +192,50 @@ section('apm-wikidata-sites: class filter');
     check('malformed cls tokens are tolerated', wiki.isSettlement({ cls: 'foo, Q515 ,bar' }));
 }
 
+section('apm-wikidata-sites: settlement labels by country-specific name');
+{
+    const L = wiki.isSettlementLabel;
+    check('commune of France', L('commune of France'));
+    check('municipality of Spain', L('municipality of Spain'));
+    check('municipality of the Czech Republic', L('municipality of the Czech Republic'));
+    check('village of Ukraine / town of China', L('village of Ukraine') && L('town of China'));
+    check('town in the United States', L('town in the United States'));
+    check('locality of Mexico / settlement in Croatia', L('locality of Mexico') && L('settlement in Croatia'));
+    check('generic nouns (case-insensitive)', L('human settlement') && L('Village') && L('town') && L('locality'));
+    check('former/abandoned forms', L('former settlement') && L('abandoned village') && L('ghost town'));
+    check('local-language names', L('Ortsteil') && L('frazione') && L('desa') && L('masia'));
+    check('non-settlements rejected', !L('mountain') && !L('church building') && !L('village church') && !L('city wall') && !L('primary school') && !L('river'));
+    check('administrative divisions are not settlements', !L('administrative divisions of Russia'));
+    const qids = wiki.settlementQidsFromIndex([
+        { q: 'Q484170', label: 'commune of France' },
+        { q: 'Q8502', label: 'mountain' },
+        { q: 'Q777001', label: 'municipality of Ruritania' },
+        { q: 'Q999999', label: null },
+        { q: 'https://www.wikidata.org/wiki/Q532', label: 'Village' }
+    ]);
+    check('index rows → settlement QIDs only',
+        qids.Q484170 && qids.Q777001 && qids.Q532 && !qids.Q8502 && !qids.Q999999,
+        JSON.stringify(Object.keys(qids)));
+    check('props JSON blob is unwrapped for cls', wiki.isSettlement({ props: JSON.stringify({ cls: 'Q532' }) }));
+    check('props object blob is unwrapped for cls', wiki.isSettlement({ props: { cls: 'Q515' } }));
+}
+
+section('apm-sites: undated wikidata records under a chosen period');
+{
+    const rec = { id: 'Q1', lat: PARIS.lat + 0.01, lon: PARIS.lon, type: 'settlement', positionAccuracy: 50, approximatePosition: false, positionAccepted: true, source: 'wikidata', periods: [], periodSource: 'unknown' };
+    const period = { start: -500, end: 500 };
+    const dropped = sitesMod.filterSites([rec], { center: PARIS, radiusKm: 50, period: period, dedupeM: -1 });
+    check('undated record dropped for a chosen period by default (Romania behaviour)',
+        dropped.sites.length === 0 && dropped.dropped.undated === 1, JSON.stringify(dropped.dropped));
+    const kept = sitesMod.filterSites([rec], { center: PARIS, radiusKm: 50, period: period, includeUndated: true, dedupeM: -1 });
+    check('includeUndated keeps undated records (outside-Romania wikidata)',
+        kept.sites.length === 1 && kept.dropped.undated === 0, JSON.stringify(kept.dropped));
+    const dated = Object.assign({}, rec, { periods: [{ label: 'Roman', start: -100, end: 400 }] });
+    const out = sitesMod.filterSites([dated], { center: PARIS, radiusKm: 50, period: { start: 1000, end: 1200 }, includeUndated: true, dedupeM: -1 });
+    check('dated out-of-period record still dropped with includeUndated',
+        out.sites.length === 0 && out.dropped.outOfPeriod === 1, JSON.stringify(out.dropped));
+}
+
 section('apm-wikidata-sites: provider');
 (async function main() {
     const provider = wiki.createProvider();
@@ -235,6 +280,37 @@ section('apm-wikidata-sites: provider');
     const cross = await provider.getSites({ lat: 48.05, lon: 22.70 }, 30, { lib: fakeLib(borderFixture) });
     check('cross-border disc keeps only the non-Romanian settlement',
         cross.length === 1 && cross[0].id === 'Q401', cross.map((r) => r.id).join(','));
+
+    /* Archive shape + country-specific classes: the export packs the full
+     * properties into a `props` JSON string; flat cls/qid/label reads find
+     * nothing there ("no settlement anywhere"). And a settlement whose only
+     * class is its own country's name ("municipality of Ruritania") is
+     * selected only once the class index widens the static list. */
+    decode._clearCaches();
+    const blobFixture = [
+        Object.assign(near(PARIS, 0.01, 0.01), { properties: { props: JSON.stringify({ qid: 'Q500', label: 'Blob Village', cls: 'Q532' }) } }),
+        Object.assign(near(PARIS, -0.01, 0.02), { properties: { qid: 'Q501', label: 'Ruritan Town', cls: 'Q777001' } })
+    ];
+    const blobStatic = await provider.getSites({ lat: PARIS.lat, lon: PARIS.lon }, 10, { lib: fakeLib(blobFixture) });
+    check('props-blob feature is read (qid/label/cls inside the JSON)',
+        blobStatic.length === 1 && blobStatic[0].id === 'Q500' && blobStatic[0].name === 'Blob Village',
+        blobStatic.map((r) => r.id).join(','));
+    check('static list alone misses the country-specific class',
+        blobStatic._meta.sources.wikidata.classIndex === 'static',
+        JSON.stringify(blobStatic._meta.sources.wikidata));
+    decode._clearCaches();
+    const blobIndexed = await provider.getSites({ lat: PARIS.lat, lon: PARIS.lon }, 10, { lib: fakeLib(blobFixture), classIndex: [
+        { q: 'Q777001', label: 'municipality of Ruritania' },
+        { q: 'Q8502', label: 'mountain' }
+    ] });
+    check('country-specific settlement name from the index selects its places',
+        blobIndexed.length === 2 && blobIndexed.some((r) => r.id === 'Q501'),
+        blobIndexed.map((r) => r.id).join(','));
+    check('index stats recorded (source + extra classes)',
+        blobIndexed._meta.sources.wikidata.classIndex === 'index' &&
+        blobIndexed._meta.sources.wikidata.classIndexExtra >= 1 &&
+        blobIndexed._meta.sources.wikidata.settlementClasses > Object.keys(wiki.SETTLEMENT_QIDS).length,
+        JSON.stringify(blobIndexed._meta.sources.wikidata));
 
     console.log(failures ? `\n✘ ${failures} check(s) failed` : '\n✔ all checks passed');
     process.exit(failures ? 1 : 0);

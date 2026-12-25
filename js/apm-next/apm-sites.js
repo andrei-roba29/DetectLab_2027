@@ -176,7 +176,16 @@
                 });
                 if (!match) {
                     var dated = phases.some(function (p) { return p.start != null && p.end != null; });
-                    drop[dated ? 'outOfPeriod' : 'undated']++; return;
+                    // Undated records from a source that carries no period
+                    // at all (the outside-Romania Wikidata settlements:
+                    // periods [] for every record) must not be erased by
+                    // a period choice — the caller opts in with
+                    // includeUndated for that region only. Romania's
+                    // period-aware repertory keeps dropping its undated
+                    // sites for a chosen period, as before.
+                    if (!(opts.includeUndated && !dated)) {
+                        drop[dated ? 'outOfPeriod' : 'undated']++; return;
+                    }
                 }
             }
             kept.push(r);

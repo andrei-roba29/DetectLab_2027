@@ -40,11 +40,12 @@
     var node = typeof module === 'object' && module.exports;
     var api = factory(
         node ? require('./apm-romania-sites.js') : root.DetectLabRomaniaApmSites,
-        node ? require('../pmtiles-decode.js') : root.DetectLabPmtilesDecode
+        node ? require('../pmtiles-decode.js') : root.DetectLabPmtilesDecode,
+        node
     );
     if (node) module.exports = api;
     else root.DetectLabApmWikidataSites = api;
-})(typeof self !== 'undefined' ? self : this, function (romania, decode) {
+})(typeof self !== 'undefined' ? self : this, function (romania, decode, isNode) {
     'use strict';
 
     var CONFIG = {
@@ -52,6 +53,15 @@
         // archive js/lidar-scanner-heritage.js guards with, same layer the
         // Heritage style paints). Served with CORS from Storage.
         url: 'https://dacboefvooxgsngxkavx.supabase.co/storage/v1/object/public/Heritage/wikidata-heritage.pmtiles',
+        // The archive's class index (QID → English label, the same file the
+        // Heritage popup reads). Settlement classes are ALSO derived from
+        // these labels at runtime — see isSettlementLabel below — so each
+        // country's own settlement names ("commune of France",
+        // "municipality of Spain", "village of Ukraine", "locality of
+        // Mexico", "town of China"…) select their settlements without a
+        // hand-curated QID list per country. Browser-only; Node tests pass
+        // rows through opts.classIndex instead.
+        classIndexUrl: 'https://dacboefvooxgsngxkavx.supabase.co/storage/v1/object/public/Heritage/wikidata-all-classes.json',
         positionAccuracyM: 50,
         maxTiles: 49,          // tile budget per training disc (see pmtiles-decode)
         maxZoomCap: 14,
@@ -119,6 +129,105 @@
         Q744099: 'hillfort'
     };
 
+    /* Country-specific settlement names. Wikidata classes for populated
+     * places are mostly named per country — "commune of France",
+     * "municipality of Spain", "village of Poland", "town of China",
+     * "locality of Mexico", "settlement in Croatia"… — so a fixed QID
+     * whitelist curated from the biggest classes misses every country
+     * whose settlement class is smaller or differently named, and whole
+     * regions then answer "no usable settlement". The class index
+     * (CONFIG.classIndexUrl, QID → label) lets the selection follow the
+     * NAMES: generic settlement nouns plus the "<noun> of/in <country>"
+     * pattern cover those country-specific classes without a per-country
+     * QID table. The static SETTLEMENT_QIDS above remain the fallback
+     * when the index cannot be loaded. */
+    var SETTLEMENT_LABEL_EXACT = {
+        'human settlement': 1, 'village': 1, 'hamlet': 1, 'city': 1, 'town': 1,
+        'locality': 1, 'populated place': 1, 'former settlement': 1,
+        'abandoned village': 1, 'abandoned town': 1, 'deserted village': 1,
+        'deserted town': 1, 'ghost town': 1, 'rural settlement': 1,
+        'isolated settlement': 1, 'single entity of population': 1,
+        'unincorporated community': 1, 'municipality seat': 1,
+        'municipality capital': 1, 'census-designated place': 1,
+        'census designated place': 1, 'civil parish': 1,
+        // Local-language settlement names as they appear in the index.
+        'townland': 1, 'ortsteil': 1, 'ortschaft': 1, 'frazione': 1,
+        'desa': 1, 'kelurahan': 1, 'gampong': 1, 'posyolok': 1, 'khutor': 1,
+        'gromada': 1, 'masia': 1, 'sołectwo': 1
+    };
+    var SETTLEMENT_LABEL_PATTERNS = [
+        // Country-specific forms: commune of France, municipality of
+        // Spain, village of Ukraine, town in the United States,
+        // settlement in Croatia, locality of Mexico…
+        /^(municipality|commune|town|city|village|settlement|locality|borough) (of|in) /,
+        /^(former|abandoned|deserted|ghost|ancient) (settlement|village|town|city|hamlet)$/,
+        /(human settlement|populated place|ghost town)$/,
+        /(^| )(village|hamlet|settlement)$/
+    ];
+    // Buildings/features that merely mention a settlement noun
+    // ("village church", "city wall") are never settlements.
+    var SETTLEMENT_LABEL_REJECT = /\b(church|school|station|building|monastery|mosque|temple|castle|museum|bridge|tower|palace|cathedral|chapel|wall|gate|monument|memorial)\b/;
+
+    /** Is this Wikidata class LABEL (English, as in the class index) a settlement class? */
+    function isSettlementLabel(label) {
+        if (label == null) return false;
+        var text = String(label).trim().toLowerCase();
+        if (!text) return false;
+        if (SETTLEMENT_LABEL_EXACT[text]) return true;
+        if (SETTLEMENT_LABEL_REJECT.test(text)) return false;
+        return SETTLEMENT_LABEL_PATTERNS.some(function (re) { return re.test(text); });
+    }
+
+    /** Index rows ({q, label}) → { QID: label } for the settlement classes among them. */
+    function settlementQidsFromIndex(rows) {
+        var out = {};
+        if (!Array.isArray(rows)) return out;
+        rows.forEach(function (row) {
+            if (!row || row.q == null || !isSettlementLabel(row.label)) return;
+            var m = String(row.q).trim().match(/(?:^|\/)(Q\d+)$/i);
+            if (m) out[m[1].toUpperCase()] = String(row.label);
+        });
+        return out;
+    }
+
+    /* The archive's export packs the full feature properties into a
+     * `props` JSON string (or object) next to a few flat columns — the
+     * Heritage popup (js/heritage-popup.js fields()) merges it back the
+     * same way. Reading cls/qid/label flat off such a feature finds
+     * nothing at all, which presented as "no settlement anywhere". */
+    function mergedProps(properties) {
+        var p = properties || {};
+        if (typeof p.props === 'string') {
+            try {
+                var parsed = JSON.parse(p.props);
+                if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return Object.assign({}, p, parsed);
+            } catch (e) { /* fall through to the flat properties */ }
+        } else if (p.props && typeof p.props === 'object' && !Array.isArray(p.props)) {
+            return Object.assign({}, p, p.props);
+        }
+        return p;
+    }
+
+    /* Class-index fetch, cached for the page lifetime; null on any failure
+     * (the static QID list then applies). Browser only — in Node the index
+     * arrives through opts.classIndex so tests never touch the network. */
+    var classIndexCache = null;
+    function loadClassIndexQids(url) {
+        if (classIndexCache) return classIndexCache;
+        classIndexCache = (async function () {
+            try {
+                var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                var timer = ctl ? setTimeout(function () { ctl.abort(); }, 8000) : null;
+                var res = await fetch(url, { signal: ctl ? ctl.signal : undefined });
+                if (timer) clearTimeout(timer);
+                if (!res.ok) return null;
+                var rows = await res.json();
+                return Array.isArray(rows) ? settlementQidsFromIndex(rows) : null;
+            } catch (e) { return null; }
+        })();
+        return classIndexCache;
+    }
+
     function insideRomania(lat, lon) {
         return romania && typeof romania.insideRomania === 'function' ? romania.insideRomania(lat, lon) : false;
     }
@@ -141,25 +250,26 @@
         }).filter(Boolean);
     }
 
-    function settlementClassOf(properties) {
-        var ids = classIdsOf(properties);
+    function settlementClassOf(properties, qidMap) {
+        var map = qidMap || SETTLEMENT_QIDS;
+        var ids = classIdsOf(mergedProps(properties));
         for (var i = 0; i < ids.length; i++) {
-            if (SETTLEMENT_QIDS[ids[i]]) return ids[i];
+            if (map[ids[i]]) return ids[i];
         }
         return null;
     }
 
-    function isSettlement(properties) { return settlementClassOf(properties) !== null; }
+    function isSettlement(properties, qidMap) { return settlementClassOf(properties, qidMap) !== null; }
 
     /**
      * One decoded PMTiles feature → TRAIN record, or null when the feature
      * is not a settlement point. `feature` is a pmtiles-decode feature:
      * { type:1, properties:{...}, coordinates:[[[lng,lat],...]] }.
      */
-    function wikidataRecord(feature) {
+    function wikidataRecord(feature, qidMap) {
         if (!feature || feature.type !== 1) return null;
-        var properties = feature.properties || {};
-        var cls = settlementClassOf(properties);
+        var properties = mergedProps(feature.properties || {});
+        var cls = settlementClassOf(properties, qidMap);
         if (!cls) return null;
         var parts = feature.coordinates && feature.coordinates[0];
         var point = parts && parts[0];
@@ -223,7 +333,8 @@
                     };
                     return none;
                 }
-                var stats = { ok: false, records: 0, received: 0, repeated: 0, droppedOverBudget: 0, failedTiles: 0, error: null };
+                var stats = { ok: false, records: 0, received: 0, repeated: 0, droppedOverBudget: 0, failedTiles: 0, error: null,
+                    classIndex: 'static', settlementClasses: Object.keys(SETTLEMENT_QIDS).length, classIndexExtra: 0 };
                 var records = [];
                 try {
                     /* The pmtiles library is a page global; in Node tests it
@@ -248,10 +359,25 @@
                     stats.layers = Array.from(new Set((read.features || []).map(function (f) {
                         return f.layer || '';
                     }).filter(Boolean))).sort();
+                    // Settlement classes: the static list, widened by the
+                    // country-specific settlement NAMES from the class
+                    // index when it loads (commune of France, municipality
+                    // of Spain, village of Ukraine, locality of Mexico…).
+                    // opts.classIndex (rows) injects the index in tests.
+                    var classQids = SETTLEMENT_QIDS;
+                    var fromIndex = null;
+                    if (Array.isArray(opts.classIndex)) fromIndex = settlementQidsFromIndex(opts.classIndex);
+                    else if (!isNode && config.classIndexUrl && typeof fetch === 'function') fromIndex = await loadClassIndexQids(config.classIndexUrl);
+                    if (fromIndex) {
+                        classQids = Object.assign({}, SETTLEMENT_QIDS, fromIndex);
+                        stats.classIndex = 'index';
+                        stats.classIndexExtra = Object.keys(classQids).length - Object.keys(SETTLEMENT_QIDS).length;
+                        stats.settlementClasses = Object.keys(classQids).length;
+                    }
                     var maxM = radiusKm * 1000 * config.radiusSlack;
                     var seen = new Map();
                     (read.features || []).forEach(function (feature) {
-                        var record = wikidataRecord(feature);
+                        var record = wikidataRecord(feature, classQids);
                         if (!record) return;
                         stats.received++;
                         if (seen.has(record.id)) { stats.repeated++; return; }
@@ -298,6 +424,9 @@
         classIdsOf: classIdsOf,
         settlementClassOf: settlementClassOf,
         isSettlement: isSettlement,
+        isSettlementLabel: isSettlementLabel,
+        settlementQidsFromIndex: settlementQidsFromIndex,
+        mergedProps: mergedProps,
         wikidataRecord: wikidataRecord,
         bboxFor: bboxFor,
         haversineM: haversineM

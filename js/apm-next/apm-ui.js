@@ -459,7 +459,7 @@
     function renderSiteCount() {
         if (!els.countNote) return;
         if (!state.records || !state.centre) { els.countNote.textContent = ''; els.countNote.className = 'apm-note'; state.siteCount = null; return; }
-        var pool = isHoard() ? hoardRecords().filter(state.records,state.centre,state.period) : sites().filterSites(state.records, { center: state.centre, radiusKm: 50, period: state.period, dedupeM: state.siteInput === 'csv' ? 50 : -1,
+        var pool = isHoard() ? hoardRecords().filter(state.records,state.centre,state.period) : sites().filterSites(state.records, { center: state.centre, radiusKm: 50, period: state.period, includeUndated: outsideRegion(), dedupeM: state.siteInput === 'csv' ? 50 : -1,
             // Outside Romania the ceiling relaxes to 150 m
             // (outsideAcceptAccuracyM): Wikidata records carry a 50 m working
             // value, so they pass either way — the looser ceiling stays as a
