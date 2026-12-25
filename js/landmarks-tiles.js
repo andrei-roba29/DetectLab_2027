@@ -95,7 +95,12 @@
             };
         }
         function copyOf(f, properties) {
-            var geometry = f.loadGeometry();
+            // Each feature captures ITS geometry (upstream: a `const` per
+            // iteration). A shared `var` here would hand every feature the
+            // last one's geometry when vt-pbf reads them during encode.
+            return withGeometry(f, f.loadGeometry(), properties);
+        }
+        function withGeometry(f, geometry, properties) {
             return { id: f.id, type: f.type, properties: properties, loadGeometry: function () { return geometry; } };
         }
         function encode(layers) {
@@ -130,7 +135,7 @@
                         var guess = inferRoofShape(props, footprintAreaM2(geometry, layer.extent, z, y));
                         if (guess) { props[ROOF_SHAPE_FIELD] = guess; props[ROOF_INFERRED_FIELD] = true; }
                     }
-                    out.push({ id: f.id, type: f.type, properties: props, loadGeometry: function () { return geometry; } });
+                    out.push(withGeometry(f, geometry, props));
                 }
                 layers.push(outLayer(name, layer.extent, out));
             });
