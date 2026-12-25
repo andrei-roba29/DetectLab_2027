@@ -595,7 +595,7 @@ E.embedImageMetadata(new Blob([jpeg], { type: 'image/jpeg' }), meta).then(async 
     // ── wiring ────────────────────────────────────────────────────────────
     const html = read('index.html');
     const sw = read('sw.js');
-    for (const asset of ['js/terrain-export.js?v=4', 'js/terrain-export-ui.js?v=2', 'js/terrain-sheet.js?v=9', 'css/terrain-sheet.css?v=12',
+    for (const asset of ['js/terrain-export.js?v=4', 'js/terrain-export-ui.js?v=2', 'js/terrain-sheet.js?v=9', 'css/terrain-sheet.css?v=13',
         'js/layer-registry.js?v=20261223-hist-lowzoom-guard', 'js/map3d-mirror.js?v=20261223-hist-zoom-clamp']) {
         assert.ok(html.includes(asset) && sw.includes(asset), `${asset} is tagged in index.html and precached`);
     }

@@ -495,7 +495,7 @@ function makeClassList() {
     ['js/layer-registry.js', 'js/map-app.js', 'js/historical-pmtiles.js', 'js/historical-world-maps.js',
         'js/layer-panel-rows.js', 'js/vertical-opacity-control.js', 'js/subscriptions.js', 'css/styles.css']
         .forEach(file => {
-            const tag = file === 'css/styles.css' ? '20261223-shade-info-coverage'
+            const tag = file === 'css/styles.css' ? '20261224-frontend-dropdowns'
                 : (file === 'js/layer-registry.js') ? '20261223-hist-lowzoom-guard'
                 : (file === 'js/map-app.js') ? '20261224-drawing-window-pin'
                 : (file === 'js/historical-pmtiles.js') ? '20261223-hist-lowzoom-guard' : NEW_TAG;
