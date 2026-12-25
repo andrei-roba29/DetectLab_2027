@@ -26,7 +26,7 @@
     <link rel="stylesheet" href="css/leaflet.photon.css">
     <link rel="stylesheet" href="css/leaflet-measure.css">
     <link rel="stylesheet" href="css/fontawesome-all.min.css">
-    <link rel="stylesheet" href="css/styles.css?v=20261223-shade-info-coverage">
+    <link rel="stylesheet" href="css/styles.css?v=20261224-frontend-dropdowns">
     <!-- 3D TERRAIN VIEW (2D ⇄ 3D) — MapLibre GL JS, vendored like Leaflet.
          maplibre-gl.css must come before our own sheet, which re-skins its
          controls; the SDK itself is only downloaded when 3D is opened. -->
@@ -868,7 +868,7 @@
         }
 
     </style>
-    <link rel="stylesheet" href="css/terrain-sheet.css?v=12">
+    <link rel="stylesheet" href="css/terrain-sheet.css?v=13">
     <link rel="stylesheet" href="css/historical-imagery.css?v=20261221-historical-images">
     <link rel="stylesheet" href="css/tools.css?v=20261224-drawing-window-pin">
     <link rel="stylesheet" href="css/map-drawing-window.css?v=20261224-drawing-window-pin">
@@ -5532,6 +5532,9 @@
          (js/terrain-gl.js draws the chosen one; js/lidar-hillshade.js owns the
          layers and their paint). -->
     <script src="js/lidar-hillshade.js?v=4"></script>
+    <!-- Every <select> drawn by the frontend, not the device (js/dl-dropdown.js):
+         the native element stays underneath, trigger + list are ours. -->
+    <script src="js/dl-dropdown.js?v=1"></script>
     <script src="js/terrain-options.js?v=18"></script>
     <!-- The terrain layers of Iconem's terrain-viewer, drawn by MapLibre itself:
          a native hillshade and colour relief over a raster-dem source, raster
