@@ -516,3 +516,25 @@ terrainSheet .vm-preview { height: 10px; border-radius: 4px; margin: 6px 0 8px; 
 #vizPanel .vm-stops-list { grid-template-columns: minmax(0, 1fr); }
 #vizPanel .vm-stop { gap: 4px; min-width: 0; }
 #vizPanel :is(.vm-stop, .vm-range-inputs) .vm-bound { flex: 1 1 0; width: 0; min-width: 0; }
+
+/* Narrow-panel row material (v2): the 272px window (239px of content on a
+   phone) could not fit label + native select on one line. The select took
+   its intrinsic width (the long option text), the grid list sized its
+   column to it, and every row overflowed ~21px past the panel's right
+   edge (clipped by the panel's overflow-x); the label — flex:1 with
+   overflow-wrap:anywhere — crushed to one letter per line ("Sezon"
+   vertical). Fix: the list column is minmax(0,1fr), rows may wrap, the
+   label keeps a word-sized basis and breaks by words only, and the select
+   shrinks (its text ellipsizes; the opened native picker always shows the
+   full text). The sheet-scope twins prevent the same latent overflow in
+   the terrain sheet at phone width. */
+#vizPanel .ts-src-list { grid-template-columns: minmax(0, 1fr); }
+#terrainSheet .ts-src-list { grid-template-columns: minmax(0, 1fr); }
+#vizPanel .ts-src-row { flex-wrap: wrap; min-width: 0; }
+#vizPanel .ts-src-name { min-width: 0; overflow-wrap: normal; }
+#vizPanel .dl-vector-host .ts-src-name { overflow-wrap: normal; }
+#vizPanel .ts-src-row > .ts-src-name:first-child { flex: 0 1 auto; max-width: 88px; overflow-wrap: normal; }
+#vizPanel .ts-src-select { flex: 1 1 0; min-width: 0; max-width: 100%; }
+#vizPanel select { min-width: 0; max-width: 100%; }
+#terrainSheet .ts-src-select { flex: 0 1 auto; min-width: 0; }
+#terrainSheet .ts-src-row { min-width: 0; }

@@ -95,4 +95,29 @@ assert.deepEqual(kinds('water'), ['river']);
 assert.equal(tv.layers.land, undefined, 'roads-heavy land layer fully replaced');
 assert.equal(tv.layers.land_use, undefined);
 
+/* ── every feature keeps ITS geometry (upstream's per-iteration const) ────
+ * Regression: the port captured geometries through one shared `var`, so
+ * vt-pbf read the LAST feature's geometry for all of them during encode —
+ * buildings/trees drawn at the wrong place or not at all. */
+const twoHouses = vtpbf.fromVectorTileJs({ layers: {
+    building: layer('building', [
+        feat(11, 3, { class: 'house', height: 6, num_floors: 2 }, sq(100, 100, 40)),
+        feat(12, 3, { class: 'house', height: 6, num_floors: 2 }, sq(2000, 2000, 40)),
+    ]),
+}});
+const rewritten = decode(tiles.buildingsWithInferredRoofs(twoHouses, z, y));
+const inLayer = rewritten.layers.building;
+const ringXs = (i) => inLayer.feature(i).loadGeometry()[0].map((p) => p.x);
+assert.equal(JSON.stringify(ringXs(0)), JSON.stringify([100, 140, 140, 100, 100]), 'first house keeps its own footprint');
+assert.equal(JSON.stringify(ringXs(1)), JSON.stringify([2000, 2040, 2040, 2000, 2000]), 'second house keeps its own footprint');
+const treeTile = vtpbf.fromVectorTileJs({ layers: {
+    land: layer('land', [
+        feat(21, 1, { class: 'tree' }, [[{ x: 111, y: 222 }]]),
+        feat(22, 3, { class: 'forest' }, sq(3000, 3000, 100)),
+    ]),
+}});
+const treeOut = decode(tiles.overtureTreesTile(treeTile));
+assert.equal(JSON.stringify(treeOut.layers.pois.feature(0).loadGeometry()), JSON.stringify([[[{ x: 111, y: 222 }]]].flat()), 'tree point kept');
+assert.equal(treeOut.layers.landuse.feature(0).loadGeometry()[0][0].x, 3000, 'forest polygon kept');
+
 console.log('test-landmarks-tiles: PASS');
