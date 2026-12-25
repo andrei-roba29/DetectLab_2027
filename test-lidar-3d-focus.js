@@ -50,10 +50,10 @@ const viewerSource = read('js/map3d-terrain.js');
 const focusSource = read('js/lidar-3d-focus.js');
 
 /* Every build that changes the LiDAR 3D focus path bumps its own tag. */
-const TAG = '20261118-all-lidar-sublayers';
+const TAG = '20261224-lidar-combo-disc';
 const TAG_MIRROR = '20261223-hist-zoom-clamp';
 const TAG_VIEWER = '20261224-drawing-window-pin';
-const TAG_CSS = '20261224-anim-window-restyle';
+const TAG_CSS = '20261224-lidar-combo-disc';
 
 /* One real event-loop turn: the viewer runs its entry gate through a promise,
  * so the dialog is not in the DOM in the same tick as open(). */

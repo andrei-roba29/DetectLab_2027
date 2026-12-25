@@ -99,7 +99,7 @@ const ASSETS = [
     'css/historical-imagery.css?v=20261221-historical-images',
     'css/styles.css?v=20261223-shade-info-coverage',
     'css/terrain-sheet.css?v=12',
-    'js/visualization-modes.js?v=20261223-shade-info',
+    'js/visualization-modes.js?v=20261224-lidar-combo',
     'js/map-app.js?v=20261224-drawing-window-pin',
     'js/vertical-opacity-control.js?v=20261223-hist-world-maps'
 ];
