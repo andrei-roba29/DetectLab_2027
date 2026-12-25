@@ -1273,7 +1273,7 @@
 // by js/landmarks-tiles.js), VIDA buildings and OSM roads + labels — and
 // the UNESCO World Heritage + Components point layers in Heritage
 // (js/heritage-global.js, external GeoJSON/PMTiles, terrain-viewer entries).
-const CACHE_NAME = 'detectlab-v520-frontend-dropdowns';
+const CACHE_NAME = 'detectlab-v521-lidar-combo-fix';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1381,7 +1381,7 @@ const PRECACHE_URLS = [
   // v490: the composite fallback — LiDAR tiles as base relief (see the CACHE_NAME note).
   // v489: the LiDAR hillshade lit live without a readable archive (see the CACHE_NAME note).
   'js/terrain-tiles.js?v=13',
-  'js/visualization-modes.js?v=20261224-lidar-combo',
+  'js/visualization-modes.js?v=20261225-lidar-combo',
   'js/map3d-terrain.js?v=20261224-drawing-window-pin',
   // v486: „Austro-Ungaria sec XIX” (PMTiles) — see the CACHE_NAME note.
   'js/historical-pmtiles.js?v=20261223-hist-lowzoom-guard',
@@ -2790,7 +2790,7 @@ const PRECACHE_URLS = [
   'js/map3d-mirror.js?v=20261216-layer-export',
   // v433: standalone catalogue LiDAR layers join the existing whole-layer /
   // 1 km focus picker, retaining their live per-sublayer settings.
-  'js/lidar-3d-focus.js?v=20261224-lidar-combo-disc',
+  'js/lidar-3d-focus.js?v=20261225-lidar-combo-shade',
   // v462: the three measuring-table sheets are Historical maps.
   'js/danish-layers.config.js?v=20261215-historical-sheets'
 ];

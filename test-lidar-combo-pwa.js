@@ -37,6 +37,14 @@ assert(focus.includes("warnContinue: 'Continuă fără efecte'"), 'focus: RO con
 assert(focus.includes("warnChoose: 'Alege zona'"), 'focus: RO choose label');
 assert(css.includes('#map3d-focus-warn'), 'css: warning sheet styles');
 
+/* The Hillshade row's own LiDAR overlay joins the gate's layers in the
+ * installed app — without it the gate never saw that hillshade at all. */
+assert(modes.includes('function lidarShade()'), 'modes: lidarShade() exposes the row overlay');
+assert(modes.includes('lidarShade,'), 'modes: lidarShade exported');
+assert(focus.includes('function vizShadeState()'), 'focus: vizShadeState helper');
+assert(focus.includes("shadeEntry.layer._dlLidar = { key: 'lidar.' + shadeEntry.key, label: shadeEntry.label }"), 'focus: shade overlay tagged into activeLayers');
+assert(focus.includes("root.matchMedia('(display-mode: minimal-ui)')"), 'focus: standalone detection covers non-standalone display modes');
+
 /* The modes report the combination and can switch its rows off. */
 assert(modes.includes("['relief', 'analysis', 'lighting'].filter("), 'modes: combo = relief/analysis/lighting rows on');
 assert(modes.includes('function checkComboWarning()'), 'modes: live combo check');
@@ -47,8 +55,8 @@ assert(modes.includes('lidarCombo: lidarComboState'), 'modes: lidarCombo exposed
 
 /* Asset tags for the release. */
 for (const asset of [
-    'js/lidar-3d-focus.js?v=20261224-lidar-combo-disc',
-    'js/visualization-modes.js?v=20261224-lidar-combo',
+    'js/lidar-3d-focus.js?v=20261225-lidar-combo-shade',
+    'js/visualization-modes.js?v=20261225-lidar-combo',
     'css/map3d-terrain.css?v=20261224-lidar-combo-disc'
 ])
     assert(html.includes(asset), `index.html loads ${asset}`);

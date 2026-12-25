@@ -183,6 +183,16 @@ window.initVisualizationModes = function (host) {
        lighting, relief or analysis effects on, the 3D view prepares a 1 km
        disc instead of drawing the whole national pyramid. This module only
        reports the combination and turns the effect rows off on request. */
+    /* The Hillshade row's own LiDAR overlay, when it is the row's source:
+       the 3D focus (js/lidar-3d-focus.js) treats it as a LiDAR layer in the
+       installed app, so the gate can prepare/clip it like the registry
+       layers. Null in every other case. */
+    function lidarShade() {
+        const key = lidarKey();
+        if (!key || !rows.shade.box.checked || !rows.shade.layer) return null;
+        const H = window.DLLidarHillshade;
+        return { key, label: (H && H.NAMES && H.NAMES[key]) || key, layer: rows.shade.layer };
+    }
     function lidarComboState() {
         return {
             hillshade: !!lidarKey(),
@@ -734,6 +744,7 @@ window.initVisualizationModes = function (host) {
         onLightSync: options.onSync,
         isHillshadeOn: () => rows.shade.box.checked,
         lidarCombo: lidarComboState,
+        lidarShade,
         disableEffects,
         // The view presets (js/terrain-sheet.js) switch the row through this.
         toggleHillshade(on, map) {
