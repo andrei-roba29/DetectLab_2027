@@ -16,6 +16,15 @@
  * upstream terrain-viewer does them in a worker — a z14 tile rewrite costs
  * a short task here, and the last 24 are cached like upstream.
  *
+ * Lifecycle: upstream keeps ONE map alive and only mounts/unmounts these
+ * layers (cleanup: styledata listener off, custom layers first — their
+ * onRemove disposes the three.js renderer — then sources). DetectLab
+ * recreates its 3D map on close, so detach3D() runs that same cleanup
+ * before the map goes away, and a map the three.js renderer drew on is
+ * PARKED by the 3D view instead of destroyed: tearing down a canvas the
+ * library rendered on stalls the page (the reported 3D crash). The parked
+ * map is reused on the next open with a fresh style.
+ *
  * Season "sun" is the season of today's date at the map centre's latitude,
  * through the library's seasonAt: DetectLab exposes no sun-date setting to
  * read a chosen light date from, so today stands in for it.
@@ -300,6 +309,93 @@
         } catch (e) { console.warn('[vector-basemap] pmtiles protocol:', e); }
         try { ns.addProtocol('tvlandmarks', tvlandmarksHandler); } catch (e) { /* already registered */ }
         try { ns.addProtocol('dlfonts', glyphsHandler); } catch (e) { /* already registered */ }
+    }
+
+    // ── sprites (upstream lib/style-overlay.ts, ported) ───────────────────
+    // A style's sprite is added under an id (never setSprite: that would drop
+    // sprites other features added under their own ids); image names are
+    // prefixed with it (withSprite) unless it is the "default" sprite, whose
+    // names stay unprefixed. Per map, how many times each sprite was acquired
+    // here: removed with the last release; a sprite that was already on the
+    // map (not ours to remove) counts as Infinity.
+    var spriteUsers = typeof WeakMap === 'function' ? new WeakMap() : null;
+    function acquireSprite(map, url, id) {
+        if (!map || typeof map.getSprite !== 'function' || typeof map.addSprite !== 'function') return null;
+        var users = spriteUsers && spriteUsers.get(map);
+        if (!users) { users = new Map(); if (spriteUsers) spriteUsers.set(map, users); }
+        var present = [];
+        try { present = map.getSprite() || []; } catch (e) { return null; }
+        var have = null;
+        for (var i = 0; i < present.length; i++) if (present[i] && present[i].url === url) { have = present[i]; break; }
+        if (have) {
+            users.set(have.id, (users.get(have.id) || Infinity) + 1 === Infinity ? Infinity : (users.get(have.id) || 0) + 1);
+            return have.id;
+        }
+        try { map.addSprite(id, url); } catch (e) { return null; }
+        var now = [];
+        try { now = map.getSprite() || []; } catch (e) { return null; }
+        var ok = now.some(function (s) { return s.id === id && s.url === url; });
+        if (!ok) return null;
+        users.set(id, 1);
+        return id;
+    }
+    function releaseSprite(map, id) {
+        if (!map || !spriteUsers) return;
+        var users = spriteUsers.get(map);
+        var n = (users && users.get(id)) || 0;
+        if (n > 1) { users.set(id, n - 1); return; }
+        if (users) users.delete(id);
+        if (n !== 1) return;
+        try {
+            if (typeof map.getSprite === 'function' && (map.getSprite() || []).some(function (s) { return s.id === id; })) map.removeSprite(id);
+        } catch (e) { /* torn down */ }
+    }
+    function prefixImage(value, id) {
+        function text(s) { return s.trim() === '' ? s : id + ':' + s; }
+        if (typeof value === 'string') return text(value);
+        if (Array.isArray(value)) {
+            var op = value[0], args = value.slice(1);
+            var each = function (keep) {
+                return [op].concat(args.map(function (a, i) { return keep(i) ? prefixImage(a, id) : a; }));
+            };
+            switch (op) {
+                case 'literal': return value;
+                case 'image': return ['image', prefixImage(args[0], id)];
+                case 'coalesce': return each(function () { return true; });
+                case 'match': return each(function (i) { return i > 0 && (i % 2 === 0 || i === args.length - 1); });
+                case 'case': return each(function (i) { return i % 2 === 1 || i === args.length - 1; });
+                case 'step': return each(function (i) { return i > 0 && i % 2 === 1; });
+                case 'let': return each(function (i) { return i === args.length - 1; });
+                default: return ['concat', id + ':', value];
+            }
+        }
+        if (value && typeof value === 'object') {
+            var out = {};
+            Object.keys(value).forEach(function (k) { out[k] = value[k]; });
+            if (value.stops) out.stops = value.stops.map(function (s) { return [s[0], prefixImage(s[1], id)]; });
+            if (value.default !== undefined) out.default = prefixImage(value.default, id);
+            return out;
+        }
+        return value;
+    }
+    var IMAGE_LAYOUT = ['icon-image'];
+    var IMAGE_PAINT = ['fill-pattern', 'line-pattern', 'fill-extrusion-pattern', 'background-pattern'];
+    function withSprite(layer, id) {
+        if (id === 'default') return layer;
+        function patch(group, names) {
+            if (!group || !names.some(function (n) { return group[n] !== undefined; })) return group;
+            var out = {};
+            Object.keys(group).forEach(function (k) { out[k] = group[k]; });
+            names.forEach(function (n) { if (out[n] !== undefined) out[n] = prefixImage(out[n], id); });
+            return out;
+        }
+        var layout = patch(layer.layout, IMAGE_LAYOUT), paint = patch(layer.paint, IMAGE_PAINT);
+        if (layout === layer.layout && paint === layer.paint) return layer;
+        var copy = {};
+        Object.keys(layer).forEach(function (k) { copy[k] = layer[k]; });
+        if (layout) copy.layout = layout;
+        if (paint) copy.paint = paint;
+        return copy;
     }
 
     // ── Liberty style (OSM roads + labels) ────────────────────────────────
@@ -587,6 +683,7 @@
         removeLayerIf(map, 'dl3d-vida-fill');
         removeSourceIf(map, 'dl3d-vida');
     }
+    var roadsSprite3D = null; // { map, id } acquired for the Liberty layers
     function removeRoads3D(map) {
         try {
             (map.getStyle().layers || [])
@@ -594,6 +691,10 @@
                 .forEach(function (l) { removeLayerIf(map, l.id); });
         } catch (e) {}
         removeSourceIf(map, 'dl3d-osm');
+        if (roadsSprite3D && roadsSprite3D.map === map) {
+            releaseSprite(map, roadsSprite3D.id);
+            roadsSprite3D = null;
+        }
     }
 
     function buildOverture3D(map, url) {
@@ -638,7 +739,10 @@
                     setPaintIfChanged(map, id, prop, paint[prop]);
                 });
                 var currentFilter = null;
-                try { currentFilter = map.getFilter(id); } catch (e) {}
+                try { currentFilter = map.getFilter(id) || null; } catch (e) {}
+                // `undefined` and `null` both mean "no filter" (getFilter
+                // returns undefined for one): comparing them raw would call
+                // setFilter on every styledata, each firing the next one.
                 if (JSON.stringify(currentFilter) !== JSON.stringify(filter || null)) {
                     try { map.setFilter(id, filter || null); } catch (e) {}
                 }
@@ -663,6 +767,7 @@
             if (state.roofs === 'flat') options.fields = { roof_shape: NO_ROOF_FIELD };
             else if (state.roofs === 'inferred') options.fields = { roof_shape: 'tv_roof_shape' };
             map.addLayer(new lib.RoofsLayer(options), before);
+            markThreeUsed(map);
             roofsKey3D = key;
         } catch (e) {
             console.warn('[vector-basemap] roofs layer:', e);
@@ -672,7 +777,7 @@
 
     function buildTrees3D(map, buildingsUrl) {
         var lib = root.DetectLabLandmarksLib || null;
-        if (!lib || !state.trees || !state.overture) {
+        if (!lib || !state.trees) {
             if (map.getLayer('dl3d-trees')) removeTrees3D(map);
             return;
         }
@@ -717,6 +822,7 @@
                     onError: function (err) { console.warn('[vector-basemap] trees', err); },
                 });
                 map.addLayer(treesLayer3D, before);
+                markThreeUsed(map);
             }
             treeSourceKey3D = key;
         } catch (e) {
@@ -743,34 +849,103 @@
 
     function buildRoads3D(map, style) {
         if (!map.getSource('dl3d-osm')) map.addSource('dl3d-osm', libertySourceSpec(style));
-        var layers = libertyLayers(style, 'dl3d-osm-', 'dl3d-osm');
+        // Liberty's sprite as the "default" sprite (image names unprefixed);
+        // when the map already reads that sprite under another id, Liberty's
+        // names are prefixed with it (upstream VectorBasemapLayer).
+        var spriteId = typeof style.sprite === 'string' ? acquireSprite(map, style.sprite, 'default') : null;
+        if (spriteId && (!roadsSprite3D || roadsSprite3D.map !== map || roadsSprite3D.id !== spriteId)) {
+            roadsSprite3D = { map: map, id: spriteId };
+        }
+        var layers = libertyLayers(style, 'dl3d-osm-', 'dl3d-osm')
+            .map(function (l) { return spriteId ? withSprite(l, spriteId) : l; });
         routeGlyphs(map, layers);
         layers.forEach(function (layer) {
             if (!map.getLayer(layer.id)) map.addLayer(layer);
         });
     }
 
+    /* Resolve the Overture address once for the 3D map (buildings and the
+     * keyless trees read the same release), then resync whatever map is
+     * current. Shared by the buildings and trees branches below. */
+    var overtureUrlJob3D = null;
+    function ensureOvertureUrl3D() {
+        if (overtureUrl3D) return;
+        if (!overtureUrlJob3D) {
+            overtureUrlJob3D = overtureUrlReady().then(function (url) {
+                overtureUrl3D = url;
+                overtureUrlJob3D = null;
+                var viewer = root.DetectLabMap3D;
+                var current = viewer && viewer.getMap && viewer.getMap();
+                if (current) sync3D(current);
+            }, function (e) {
+                overtureUrlJob3D = null;
+                setStatus((e && e.message) || 'Overture unavailable', true);
+            });
+        }
+    }
+
+    /* Maps whose three.js renderer (roofs/trees) has ever drawn on their
+     * canvas. The 3D view parks such a map instead of destroying it (see
+     * detach3D): destroying a canvas the library rendered on stalls the
+     * teardown — upstream never destroys its map at all, it only unmounts
+     * these layers. */
+    var threeUsedMaps = typeof WeakSet === 'function' ? new WeakSet() : null;
+    var threeUsedList = [];
+    function markThreeUsed(map) {
+        if (threeUsedMaps) threeUsedMaps.add(map);
+        else if (threeUsedList.indexOf(map) < 0) threeUsedList.push(map);
+    }
+    function usedThreeOn(map) {
+        if (!map) return false;
+        return threeUsedMaps ? threeUsedMaps.has(map) : threeUsedList.indexOf(map) >= 0;
+    }
+
+    /* Live theme/season/density on the library (no rebuild) — upstream's
+     * separate effects: setTheme on theme change, setSeason on season
+     * change, setDensity on density change. NOT run from sync3D: styledata
+     * fires for every style mutation, and the library must not be poked
+     * from inside its own stylespan. */
+    var liveCache3D = typeof WeakMap === 'function' ? new WeakMap() : null;
+    function liveUpdate3D(map) {
+        var lib = root.DetectLabLandmarksLib || null;
+        if (!lib || !map || !liveCache3D) return;
+        var cache = liveCache3D.get(map);
+        if (!cache) { cache = {}; liveCache3D.set(map, cache); }
+        if (cache.theme !== state.theme) {
+            try { lib.setTheme(map, state.theme); } catch (e) {}
+            cache.theme = state.theme;
+        }
+        if (treesLayer3D && map.getLayer('dl3d-trees')) {
+            if (cache.density !== state.treeDensity) {
+                try { treesLayer3D.setDensity(state.treeDensity); } catch (e) {}
+                cache.density = state.treeDensity;
+            }
+            var seasonKey = state.season + '|' + seasonFor(lib, map);
+            if (cache.seasonKey !== seasonKey) {
+                try { treesLayer3D.setSeason(seasonFor(lib, map)); } catch (e) {}
+                cache.seasonKey = seasonKey;
+            }
+        }
+    }
+
     function sync3D(map) {
         if (!map || !map.getStyle) return;
-        try { if (!map.style) return; } catch (e) { return; }
+        try { if (!map.style || map._removed) return; } catch (e) { return; }
         try {
             if (state.overture) {
-                if (!overtureUrl3D) {
-                    overtureUrlReady().then(function (url) {
-                        overtureUrl3D = url;
-                        var viewer = root.DetectLabMap3D;
-                        var current = viewer && viewer.getMap && viewer.getMap();
-                        if (current) sync3D(current);
-                    }).catch(function (e) { setStatus(e.message || 'Overture unavailable', true); });
-                } else {
-                    buildOverture3D(map, overtureUrl3D);
-                    buildTrees3D(map, overtureUrl3D);
-                }
-            } else {
-                if (map.getLayer('dl3d-wall-buildings') || map.getLayer('dl3d-roofs')) {
-                    removeTrees3D(map);
-                    removeOvertureLayers3D(map);
-                }
+                if (!overtureUrl3D) ensureOvertureUrl3D();
+                else buildOverture3D(map, overtureUrl3D);
+            } else if (map.getLayer('dl3d-wall-buildings') || map.getLayer('dl3d-roofs')) {
+                removeOvertureLayers3D(map);
+            }
+            // Trees are their own toggle (upstream treeSource depends on the
+            // Trees switch and the Protomaps key, not on the roofs switch);
+            // keyless, they still read Overture's base theme of the release.
+            if (state.trees && root.DetectLabLandmarksLib) {
+                if (!overtureUrl3D) ensureOvertureUrl3D();
+                else buildTrees3D(map, overtureUrl3D);
+            } else if (map.getLayer('dl3d-trees')) {
+                removeTrees3D(map);
             }
             if (state.vida) buildVida3D(map);
             else if (map.getLayer('dl3d-vida-fill')) removeVida3D(map);
@@ -784,19 +959,42 @@
                 var has = (map.getStyle().layers || []).some(function (l) { return l.id.indexOf('dl3d-osm-') === 0; });
                 if (has) removeRoads3D(map);
             }
-            // Live lights/season/density on the library (no rebuild).
-            var lib = root.DetectLabLandmarksLib || null;
-            if (lib && state.overture) {
-                try { lib.setTheme(map, state.theme); } catch (e) {}
-                if (treesLayer3D && map.getLayer('dl3d-trees')) {
-                    try {
-                        treesLayer3D.setDensity(state.treeDensity);
-                        treesLayer3D.setSeason(seasonFor(lib, map));
-                    } catch (e) {}
-                }
-            }
         } catch (e) {
             console.warn('[vector-basemap] 3D sync:', e);
+        }
+    }
+
+    /* Hook the styledata resync once per map, with a named handler detach3D
+     * can take off again (upstream's effect cleanup does map.off first). */
+    var styledataHandlers = typeof WeakMap === 'function' ? new WeakMap() : null;
+    function hook3D(map) {
+        var hooked = hookedMaps ? hookedMaps.has(map) : hookedList.indexOf(map) >= 0;
+        if (hooked) return;
+        if (hookedMaps) hookedMaps.add(map); else hookedList.push(map);
+        var handler = function () { sync3D(map); };
+        if (styledataHandlers) styledataHandlers.set(map, handler);
+        map.on('styledata', handler);
+    }
+
+    /* Upstream unmount cleanup, for when the 3D map goes away: off first,
+     * then the custom layers (removing them runs the library's onRemove —
+     * the last one disposes the three.js renderer and its canvas listeners
+     * while the map is still healthy), then the rest, then the sources. */
+    function detach3D(map) {
+        if (!map) return;
+        try {
+            var handler = styledataHandlers && styledataHandlers.get(map);
+            if (handler && typeof map.off === 'function') map.off('styledata', handler);
+            if (styledataHandlers) styledataHandlers.delete(map);
+            if (hookedMaps) hookedMaps.delete(map);
+            var at = hookedList.indexOf(map);
+            if (at >= 0) hookedList.splice(at, 1);
+            removeTrees3D(map);
+            removeOvertureLayers3D(map);
+            removeVida3D(map);
+            removeRoads3D(map);
+        } catch (e) {
+            console.warn('[vector-basemap] detach 3D:', e);
         }
     }
 
@@ -806,20 +1004,13 @@
         var map = viewer.getMap && viewer.getMap();
         if (!map) return;
         ensureProtocols(root.maplibregl);
-        var hooked = hookedMaps ? hookedMaps.has(map) : hookedList.indexOf(map) >= 0;
-        if (!hooked) {
-            if (hookedMaps) hookedMaps.add(map); else hookedList.push(map);
-            map.on('styledata', function () { sync3D(map); });
-        }
+        hook3D(map);
         sync3D(map);
-        if (state.overture && state.trees && !root.DetectLabLandmarksLib) {
+        liveUpdate3D(map);
+        if ((state.overture || state.trees) && !root.DetectLabLandmarksLib) {
+            // Roofs, facades and trees want the library; walls work without it.
             loadLandmarksLib().then(function (lib) {
-                if (lib) sync3D(map);
-            });
-        } else if (state.overture && !root.DetectLabLandmarksLib) {
-            // Roofs/facades also want the library; walls work without it.
-            loadLandmarksLib().then(function (lib) {
-                if (lib) sync3D(map);
+                if (lib) { sync3D(map); liveUpdate3D(map); }
             });
         }
     }
@@ -884,15 +1075,24 @@
         return row;
     }
     function labelledRange(labelPair, value, attrs, format, onInput) {
-        var range = el('input', Object.assign({ type: 'range', 'aria-label': t(labelPair) }, attrs));
+        // Callers pass either a [en, ro] pair or a function returning the
+        // already-resolved string (the height/density labels change with
+        // state). t() on a function read pair[1] off it and rendered an
+        // EMPTY label — the blank slider captions in the panel photos.
+        // Normalise both shapes through one resolver.
+        function resolveLabel() {
+            var v = typeof labelPair === 'function' ? labelPair() : labelPair;
+            return Array.isArray(v) ? t(v) : v;
+        }
+        var range = el('input', Object.assign({ type: 'range', 'aria-label': resolveLabel() }, attrs));
         range.value = value;
         var out = el('span', { class: 'ts-src-name', text: format(value) });
         out.style.minWidth = '52px';
         out.style.textAlign = 'right';
-        var labelNode = el('span', { class: 'ts-src-name', text: t(labelPair) });
+        var labelNode = el('span', { class: 'ts-src-name', text: resolveLabel() });
         range.addEventListener('input', function () {
             var v = Number(range.value);
-            labelNode.textContent = t(labelPair());
+            labelNode.textContent = resolveLabel();
             out.textContent = format(v);
             onInput(v);
         });
@@ -1045,6 +1245,11 @@
     root.DetectLabVectorBasemap = {
         mount: mount,
         apply: applyAll,
+        /* Upstream unmount cleanup for the 3D map (off, custom layers, then
+         * sources) and whether the landmarks three.js renderer ever drew on
+         * this map's canvas (such a map is parked, never destroyed). */
+        detach3D: detach3D,
+        usedThreeOn: usedThreeOn,
         state: state,
         SOURCES: SOURCES,
         _test: {
@@ -1063,6 +1268,11 @@
             overtureBaseUrl: overtureBaseUrl,
             libertyLayers: libertyLayers,
             libertyVectorSourceId: libertyVectorSourceId,
+            prefixImage: prefixImage,
+            withSprite: withSprite,
+            acquireSprite: acquireSprite,
+            releaseSprite: releaseSprite,
+            markThreeUsed: markThreeUsed,
         },
     };
 })(window, document);

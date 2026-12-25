@@ -4191,7 +4191,11 @@
             height: auto;
             max-height: none;
             display: block;
-            padding: 22px 16px 0;
+            /* Safe-area padding: in the installed PWA (viewport-fit=cover,
+               black-translucent status bar) the window reaches the very
+               top/bottom of the screen, so its first/last rows sat under
+               the notch / home indicator. 0px outside a PWA fullscreen. */
+            padding: calc(22px + env(safe-area-inset-top, 0px)) 16px env(safe-area-inset-bottom, 0px);
             width: 272px;
             /* Same material as the map controls (--ctl-*): the window is a
                translucent violet glass pane, not the near-opaque navy slab it

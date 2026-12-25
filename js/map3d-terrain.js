@@ -114,6 +114,9 @@
 
     var state = {
         open: false,
+        /* A map the landmarks three.js renderer drew on, kept alive across
+         * close (see close()): destroying its canvas stalls the page. */
+        parked: false,
         engine: 'maplibre',
         exaggeration: CONFIG.terrain.exaggeration,
         proxyHosts: {},                  /* host → true when it must be proxied */
@@ -5509,24 +5512,45 @@
             var cam = focusCamera(cameraFrom2D());
             var profile = deviceProfile();
 
-            /* One attempt at full quality, one at the minimum a phone will
-             * grant. MapLibre throws SYNCHRONOUSLY from the constructor when
-             * getContext('webgl2') returns null, so this is a plain try/catch
-             * around `new` — no promise, no event, no error dialog by itself. */
-            try {
-                map = new maplibre.Map(buildMapOptions(cam, profile, false));
-            } catch (firstError) {
-                pushError('first GL context refused: ' + String((firstError && firstError.message) || firstError));
-                state.safeMode = true;
-                state.probe = null;          /* the memoised verdict is now stale */
-                console.warn('[Map3D] WebGL context refused — retrying in safe mode');
-                /* Throws again → falls through to the .catch below, which now
-                 * has a real message to show the user. */
-                map = new maplibre.Map(buildMapOptions(cam, profile, true));
+            /* A parked map (close() kept it because the landmarks three.js
+             * renderer drew on its canvas — destroying that canvas stalls
+             * the page) is reused with a FRESH style on the same canvas:
+             * setStyle re-runs the deck sync and the vector resync, and the
+             * handlers the first open registered stay on it. Everything
+             * additive below (controls, watchers, handlers) is fresh-only. */
+            var reuseMap = !!(map && state.parked);
+            if (reuseMap) {
+                state.parked = false;
+                map.setStyle(buildStyle(maplibre, false));
+                map.jumpTo({
+                    center: cam.center, zoom: cam.zoom, bearing: cam.bearing,
+                    pitch: (CONFIG.camera && CONFIG.camera.pitch) || 60,
+                });
+                map.resize();
+            } else {
+                /* One attempt at full quality, one at the minimum a phone will
+                 * grant. MapLibre throws SYNCHRONOUSLY from the constructor when
+                 * getContext('webgl2') returns null, so this is a plain try/catch
+                 * around `new` — no promise, no event, no error dialog by itself. */
+                try {
+                    map = new maplibre.Map(buildMapOptions(cam, profile, false));
+                } catch (firstError) {
+                    pushError('first GL context refused: ' + String((firstError && firstError.message) || firstError));
+                    state.safeMode = true;
+                    state.probe = null;          /* the memoised verdict is now stale */
+                    console.warn('[Map3D] WebGL context refused — retrying in safe mode');
+                    /* Throws again → falls through to the .catch below, which now
+                     * has a real message to show the user. */
+                    map = new maplibre.Map(buildMapOptions(cam, profile, true));
+                }
             }
             if (!state.open) {                    /* closed while the SDK was loading */
-                try { map.remove(); } catch (e) { /* ignore */ }
-                map = null;
+                if (reuseMap) {
+                    state.parked = true;         /* back to the parked shelf */
+                } else {
+                    try { map.remove(); } catch (e) { /* ignore */ }
+                    map = null;
+                }
                 return false;
             }
             /* The camera is moved by gestures only (see MAP3D_GESTURE_CAMERA.md):
@@ -5543,7 +5567,7 @@
             // info control rather than as a permanent text panel. MapLibre
             // expands compact credits when the first source is discovered, so
             // collapse that initial state once the attribution text is ready.
-            if (maplibre.AttributionControl) {
+            if (!reuseMap && maplibre.AttributionControl) {
                 map.addControl(new maplibre.AttributionControl({ compact: true }), 'bottom-left');
 
                 var collapseInitialAttribution = function () {
@@ -5581,7 +5605,7 @@
              * (`style.terrain` in buildStyle, with the fixed exaggeration), and
              * a DEM that cannot load already falls back to the flat view with a
              * console warning. Nothing to toggle. */
-            if (maplibre.ScaleControl) {
+            if (!reuseMap && maplibre.ScaleControl) {
                 map.addControl(new maplibre.ScaleControl({ maxWidth: 80, unit: 'metric' }), 'bottom-left');
             }
             /* The 3D bar and the analysis dock are placed against the controls
@@ -5599,11 +5623,14 @@
 
             /* iOS drops the GL context when the app is backgrounded or memory
              * runs short; MapLibre then renders a black canvas with no visible
-             * reason. Say so, and redraw as soon as it comes back. */
-            watchContextLoss();
-            /* Requests killed while the app was in the background are never
-             * re-asked on their own; a resume redraws the deck. */
-            watchResume();
+             * reason. Say so, and redraw as soon as it comes back. (Once, on
+             * the first open: a parked map keeps its watchers.) */
+            if (!reuseMap) {
+                watchContextLoss();
+                /* Requests killed while the app was in the background are never
+                 * re-asked on their own; a resume redraws the deck. */
+                watchResume();
+            }
 
             /* The deck is not gated on a single event: 'load' waits for the DEM,
              * so a slow/unreachable elevation model would hide every layer.
@@ -5628,6 +5655,11 @@
                 startPanelWatcher();
                 announce3dReady();
             }
+            /* Fresh maps get the full wiring. A parked map keeps the first
+             * open's handlers (the projection, sourcedata and error ones are
+             * generation-free and stay correct); only its inert,
+             * generation-bound firstSync triggers are replaced below. */
+            if (!reuseMap) {
             map.on('styledata', function () { if (!state.firstSyncDone) { state.firstSyncDone = true; firstSync(); } });
             /* The projection is part of the style: put it back after every
              * style reload, whatever reloaded it. */
@@ -5660,6 +5692,13 @@
                 }
                 pushError(message);
             });
+            } else {
+                /* This generation's firstSync triggers: setStyle's styledata
+                 * fires the fresh one; the first open's copies close over
+                 * its generation and return early without doing harm. */
+                map.on('styledata', function () { if (!state.firstSyncDone) { state.firstSyncDone = true; firstSync(); } });
+                map.on('load', firstSync);
+            }
             settleOpeningView(map, generation);
             /* Safety: whatever happens to the DEM, the layers appear. */
             state.healthTimers.push(root.setTimeout(function () { if (state.open && map && !state.firstSyncDone) firstSync(); }, 2500));
@@ -5687,6 +5726,13 @@
      */
     function fail3D(error) {
         hideDesktopHint();
+        /* A parked map that failed to come back is destroyed for real: the
+         * retry button must get a fresh canvas, not the same failure. */
+        if (map && state.parked) {
+            try { map.remove(); } catch (e) { /* ignore */ }
+            map = null;
+            state.parked = false;
+        }
         var message = String((error && error.message) || error || 'unknown error');
         state.lastError = message;
         pushError(message);
@@ -5782,11 +5828,32 @@
         stopPanelWatcher();
         state.healthTimers.forEach(function (timer) { root.clearTimeout(timer); });
         state.healthTimers = [];
+        /* The vector layers come off first, upstream-style (their cleanup):
+         * detaching unhooks the styledata resync and removes the landmarks
+         * custom layers — the last one disposes the three.js renderer —
+         * while the map is still healthy. A map that renderer drew on is
+         * then PARKED below instead of destroyed: MapLibre's teardown
+         * (loseContext + canvas removal) stalls the page on such a context,
+         * which is the reported crash with Buildings (Overture) on.
+         * Upstream keeps its one map alive and only unmounts layers. */
+        var vbPark = false;
+        try {
+            var vb = root.DetectLabVectorBasemap;
+            if (vb && typeof vb.detach3D === 'function' && map) {
+                vbPark = typeof vb.usedThreeOn === 'function' && vb.usedThreeOn(map);
+                vb.detach3D(map);
+            }
+        } catch (e) { /* the map is going away anyway */ }
         clearLighting();
         if (map) {
             cameraTo2D();
-            try { map.remove(); } catch (e) { /* ignore */ }
-            map = null;
+            if (vbPark) {
+                state.parked = true;
+            } else {
+                try { map.remove(); } catch (e) { /* ignore */ }
+                map = null;
+                state.parked = false;
+            }
         }
         resetLiberty3D();
         state.loadedSources = {};
