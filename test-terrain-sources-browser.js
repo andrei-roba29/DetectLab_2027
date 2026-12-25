@@ -15,7 +15,7 @@ const root = __dirname;
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 for (const asset of ['js/terrain-sources-library.js?v=1', 'js/terrain-sources.js?v=1', 'js/terrain-sources-ui.js?v=20261224-zoom-clamp',
     'js/terrain-kernels.js?v=6', 'js/vendor/tz-lookup.js?v=1', 'js/terrain-ramps-library.js?v=1', 'js/terrain-ramps.js?v=1',
-    'js/lidar-hillshade.js?v=4', 'js/terrain-options.js?v=18', 'js/terrain-tiles.js?v=13', 'js/terrain-gl.js?v=10', 'js/visualization-modes.js?v=20261224-lidar-combo', 'js/terrain-sheet.js?v=9', 'css/terrain-sheet.css?v=13']) {
+    'js/lidar-hillshade.js?v=4', 'js/terrain-options.js?v=18', 'js/terrain-tiles.js?v=13', 'js/terrain-gl.js?v=10', 'js/visualization-modes.js?v=20261225-lidar-combo', 'js/terrain-sheet.js?v=9', 'css/terrain-sheet.css?v=13']) {
     assert(read('index.html').includes(asset) && read('sw.js').includes(asset), 'missing asset ' + asset);
 }
 assert(Number((read('sw.js').match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1]) >= 471, 'the service worker cache name');

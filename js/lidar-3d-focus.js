@@ -367,6 +367,19 @@
         // master group. Include every live, explicitly tagged layer too.
         var photoSource = root.DLPhotoFilter && root.DLPhotoFilter.source3d && root.DLPhotoFilter.source3d();
         if (photoSource && candidates.indexOf(photoSource) === -1) candidates.push(photoSource);
+        /* Installed app: the Hillshade row's own LiDAR layer (its elevation
+         * source) is a hillshade layer too. Without it the gate never sees
+         * that layer — hillshade + effects opened 3D whole, with no menu —
+         * so in standalone it joins the candidates, tagged with its family
+         * key, and the disc prepares/clips it like the registry layers. */
+        if (standalonePWA()) {
+            var shadeEntry = vizShadeState();
+            if (shadeEntry && shadeEntry.layer && candidates.indexOf(shadeEntry.layer) === -1) {
+                if (!shadeEntry.layer._dlLidar)
+                    shadeEntry.layer._dlLidar = { key: 'lidar.' + shadeEntry.key, label: shadeEntry.label };
+                candidates.push(shadeEntry.layer);
+            }
+        }
         if (typeof map.eachLayer === 'function') {
             try {
                 map.eachLayer(function (layer) {
@@ -1887,6 +1900,12 @@
     function standalonePWA() {
         try {
             if (root.matchMedia && root.matchMedia('(display-mode: standalone)').matches) return true;
+            /* An installed app whose manifest display is not exactly
+             * 'standalone' (fullscreen / minimal-ui / window-controls-overlay)
+             * is still not a browser tab — the rule must see it too. */
+            if (root.matchMedia && root.matchMedia('(display-mode: fullscreen)').matches) return true;
+            if (root.matchMedia && root.matchMedia('(display-mode: minimal-ui)').matches) return true;
+            if (root.matchMedia && root.matchMedia('(display-mode: window-controls-overlay)').matches) return true;
         } catch (e) { /* fall through to the iOS flag */ }
         return !!(root.navigator && root.navigator.standalone === true);
     }
@@ -1899,6 +1918,18 @@
         if (!viz || typeof viz.lidarCombo !== 'function') return null;
         try {
             return viz.lidarCombo();
+        } catch (e) {
+            return null;
+        }
+    }
+
+    /* The Hillshade row's own LiDAR overlay (js/visualization-modes.js):
+     * { key, label, layer } or null. */
+    function vizShadeState() {
+        var viz = root.DetectLabVisualization;
+        if (!viz || typeof viz.lidarShade !== 'function') return null;
+        try {
+            return viz.lidarShade();
         } catch (e) {
             return null;
         }

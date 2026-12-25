@@ -267,7 +267,7 @@ const KEYS = ['wayback', 'hls', 'ge', 'google', 'bing', 'esri', 'googlesat', 'os
         'js/layer-registry.js': '20261223-hist-lowzoom-guard',
         'js/map3d-terrain.js': '20261224-drawing-window-pin',
         'js/terrain-options.js': '18',
-        'js/visualization-modes.js': '20261224-lidar-combo',
+        'js/visualization-modes.js': '20261225-lidar-combo',
         'js/terrain-sources-ui.js': '20261224-zoom-clamp',
         'css/terrain-sheet.css': '13'
     };
