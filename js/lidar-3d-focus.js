@@ -202,7 +202,16 @@
             estimateMulti: '≈ {tiles} tile-uri în total · ~{size} MB',
             pickNone: 'Bifează cel puțin un strat LiDAR.',
             noLayersPicked: 'Niciun strat LiDAR bifat.',
-            cap: RADIUS_CHOICE ? 'maximum ' + MAX_RADIUS_KM + ' km' : ''
+            cap: RADIUS_CHOICE ? 'maximum ' + MAX_RADIUS_KM + ' km' : '',
+            /* Installed app only: the whole-layer scope is not offered while
+             * lighting/relief/analysis effects are on (v519). */
+            comboNote: 'Cu efecte (lumină, relief sau analiză) active, în 3D se pregătește doar discul de {km} km — ' +
+                'pentru funcționarea optimă a aplicației instalate. În 2D, efectele rămân active pe toată suprafața.',
+            warnTitle: 'Zonă de vizualizat în 3D',
+            warnText: 'Ai activat efecte (lumină / relief / analiză) peste stratul LiDAR întreg, în 3D. ' +
+                'Pentru funcționarea optimă, alege o zonă de {km} km pe care să o vizualizezi în 3D cu toate setările aplicate live.',
+            warnChoose: 'Alege zona',
+            warnContinue: 'Continuă fără efecte'
         },
         en: {
             title: 'LiDAR in 3D',
@@ -257,7 +266,14 @@
             estimateMulti: '≈ {tiles} tiles in total · ~{size} MB',
             pickNone: 'Tick at least one LiDAR layer.',
             noLayersPicked: 'No LiDAR layer ticked.',
-            cap: RADIUS_CHOICE ? 'maximum ' + MAX_RADIUS_KM + ' km' : ''
+            cap: RADIUS_CHOICE ? 'maximum ' + MAX_RADIUS_KM + ' km' : '',
+            comboNote: 'With effects (lighting, relief or analysis) on, 3D prepares only the {km} km disc — ' +
+                'required for smooth running of the installed app. In 2D the effects stay active over the whole surface.',
+            warnTitle: 'Area to view in 3D',
+            warnText: 'You turned on effects (lighting / relief / analysis) over the whole LiDAR layer in 3D. ' +
+                'For optimal performance, choose a {km} km area to view in 3D with all settings applied live.',
+            warnChoose: 'Choose area',
+            warnContinue: 'Continue without effects'
         }
     };
 
@@ -877,6 +893,7 @@
         deferred: null,
         mode: 'gate',
         scope: DEFAULT_SCOPE,   /* 'full' (whole layers) or 'disc' (1 km)      */
+        forceDisc: false,       /* installed app + effects on: disc only (v519) */
         layers: [],             /* every LiDAR layer on the 2D map, topmost last */
         picks: {},              /* key → the entry the user ticked             */
         chosen: null,           /* the first ticked entry (kept for the dock
@@ -1045,6 +1062,8 @@
 
     /* ── the scope: how much of the LiDAR goes into 3D ──────────────────── */
     function setScope(scope) {
+        /* A forced disc (installed app with effects on) has no whole layers. */
+        if (dialog.forceDisc && normalScope(scope) !== SCOPE_DISC) return;
         var next = normalScope(scope) || DEFAULT_SCOPE;
         if (dialog.scope === next) { paintDialog(); return; }
         dialog.scope = next;
@@ -1068,7 +1087,9 @@
         if (!dialog.host) return;
         var el = dialog.el;
         el.title.textContent = t('title');
-        el.lead.textContent = t('lead');
+        el.lead.textContent = dialog.forceDisc
+            ? t('comboNote', { km: dialog.radiusKm })
+            : t('lead');
         el.layerLabel.textContent = t('layer');
         el.cap.textContent = t('cap');
         var disc = dialog.scope === SCOPE_DISC;
@@ -1134,6 +1155,8 @@
                 button.textContent = scope === SCOPE_DISC
                     ? t('scopeDisc', { km: dialog.radiusKm })
                     : t('scopeFull');
+                /* Forced disc: the whole-layer choice is not offered. */
+                if (dialog.forceDisc && scope === SCOPE_FULL) button.hidden = true;
                 var on = dialog.scope === scope;
                 button.classList.toggle('is-on', on);
                 button.setAttribute('aria-pressed', on ? 'true' : 'false');
@@ -1234,6 +1257,8 @@
         }
         dialog.chosen = pickedEntries()[0] || defaultLayer(dialog.layers);
         dialog.scope = normalScope(options.scope) || (previous && normalScope(previous.scope)) || lastScope;
+        dialog.forceDisc = !!options.forceDisc;
+        if (dialog.forceDisc) dialog.scope = SCOPE_DISC;
         lastScope = dialog.scope;
         var previousRadius = previous ? (previous.mask ? previous.mask.radiusKm : previous.radiusKm) : null;
         dialog.radiusKm = Math.max(MIN_RADIUS_KM, Math.min(MAX_RADIUS_KM,
@@ -1857,6 +1882,98 @@
      *  single question the viewer asks: “may I open?” — and the answer is a
      *  prepared disc, not a promise.
      * ═══════════════════════════════════════════════════════════════════════ */
+    /* The installed app only (v519): in a browser tab the gate below keeps
+     * its whole-layers / disc choice untouched. */
+    function standalonePWA() {
+        try {
+            if (root.matchMedia && root.matchMedia('(display-mode: standalone)').matches) return true;
+        } catch (e) { /* fall through to the iOS flag */ }
+        return !!(root.navigator && root.navigator.standalone === true);
+    }
+
+    /* What the visualization modes have on (js/visualization-modes.js):
+     * { hillshade, effects: ['relief'|'analysis'|'lighting', …] } or null
+     * when the modes are not built yet. */
+    function vizComboState() {
+        var viz = root.DetectLabVisualization;
+        if (!viz || typeof viz.lidarCombo !== 'function') return null;
+        try {
+            return viz.lidarCombo();
+        } catch (e) {
+            return null;
+        }
+    }
+
+    /* ── the live combo warning (installed app) ─────────────────────────────
+     * Effects switched on over the whole LiDAR layer while 3D is already
+     * open: ask once — prepare the 1 km disc (every setting then applies
+     * live over it), or continue in 3D without the effects. Cancelling the
+     * area choice keeps the settings as they are. */
+    var warnNode = null,
+        warnState = null;
+    function ensureWarnNode(host) {
+        if (warnNode) return warnNode;
+        var node = document.createElement('div');
+        node.id = 'map3d-focus-warn';
+        node.className = 'm3d-focus';
+        node.hidden = true;
+        node.innerHTML =
+            '<div class="m3d-focus-card" role="alertdialog" aria-modal="true" aria-labelledby="m3d-focus-warn-title">' +
+            '<header class="m3d-focus-head"><h2 id="m3d-focus-warn-title"></h2>' +
+            '<button type="button" class="m3d-focus-x">×</button></header>' +
+            '<p class="m3d-focus-warn-text"></p>' +
+            '<div class="m3d-focus-actions">' +
+            '<button type="button" class="m3d-focus-go"></button>' +
+            '<button type="button" class="m3d-focus-cancel"></button>' +
+            '</div></div>';
+        ((host && host.parentNode) || document.body).appendChild(node);
+        warnNode = node;
+        node.querySelector('.m3d-focus-x').addEventListener('click', function () {
+            settleWarn('cancelled');
+        });
+        node.querySelector('.m3d-focus-cancel').addEventListener('click', function () {
+            settleWarn('none');
+        });
+        node.querySelector('.m3d-focus-go').addEventListener('click', function () {
+            node.hidden = true;
+            showDialog({ mode: 'live', scope: 'disc', radiusKm: DEFAULT_RADIUS_KM, forceDisc: true }).then(function (result) {
+                settleWarn(result && !result.cancelled ? 'disc' : 'cancelled', true);
+            });
+        });
+        node.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape') settleWarn('cancelled');
+        });
+        return node;
+    }
+    function settleWarn(choice, alreadyHidden) {
+        if (!warnState) return;
+        var state = warnState;
+        warnState = null;
+        if (!alreadyHidden) state.node.hidden = true;
+        state.resolve(choice);
+    }
+    function warnComboEffects() {
+        return new Promise(function (resolve) {
+            var host = buildDialog();
+            if (!host) {
+                resolve('cancelled');
+                return;
+            }
+            if (warnState) settleWarn('cancelled');
+            var node = ensureWarnNode(host);
+            node.querySelector('#m3d-focus-warn-title').textContent = t('warnTitle');
+            node.querySelector('.m3d-focus-warn-text').textContent = t('warnText', { km: DEFAULT_RADIUS_KM });
+            node.querySelector('.m3d-focus-go').textContent = t('warnChoose');
+            node.querySelector('.m3d-focus-cancel').textContent = t('warnContinue');
+            node.querySelector('.m3d-focus-x').setAttribute('aria-label', t('close'));
+            warnState = { node: node, resolve: resolve };
+            node.hidden = false;
+            try {
+                node.querySelector('.m3d-focus-go').focus();
+            } catch (e) { /* ignore */ }
+        });
+    }
+
     function gate() {
         var api = viewer();
         if (!api || typeof api.setEntryGate !== 'function') return Promise.resolve(true);
@@ -1874,6 +1991,24 @@
             try { if (api && api.getLidarFocus && api.getLidarFocus()) api.clearLidarFocus(); } catch (e2) {}
             try { clearDisc(); } catch (e3) {}
             return Promise.resolve(true);
+        }
+        /* Installed app (PWA) only: with lighting / relief / analysis effects
+         * on, 3D prepares the 1 km disc only (no whole layers to choose);
+         * LiDAR hillshade alone opens entirely, with no dialog at all. The
+         * photo filter keeps its own flow below. */
+        if (standalonePWA() && !usePhoto) {
+            var combo = vizComboState();
+            if (combo && Array.isArray(combo.effects) && combo.effects.length) {
+                return showDialog({ mode: 'gate', scope: 'disc', radiusKm: 1, forceDisc: true }).then(function (result) {
+                    if (!result || result.cancelled) return false;
+                    return true; /* applyFocus() already ran in confirmDialog */
+                });
+            }
+            if (combo) {
+                try { if (api && api.getLidarFocus && api.getLidarFocus()) api.clearLidarFocus(); } catch (e2) {}
+                try { clearDisc(); } catch (e3) {}
+                return Promise.resolve(true);
+            }
         }
         /* The photo filter is image-only, not elevation. For the same chosen
          * area its processed pixels are draped over the 3D terrain. */
@@ -2021,6 +2156,8 @@
         beginPick: beginPick,
         endPick: endPick,
         openDialog: function (options) { return showDialog(options || {}); },
+        standalonePWA: standalonePWA,
+        warnComboEffects: warnComboEffects,
         closeDialog: function () { cancelDialog(); },
         minimizeDialog: minimizeDialog,
         expandDialog: expandMinimized,

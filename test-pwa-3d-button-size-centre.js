@@ -51,7 +51,7 @@ function specificity(selector) {
     return [ids, classes, elements];
 }
 
-const TAG = '20261224-anim-window-restyle';
+const TAG = '20261224-lidar-combo-disc';
 let passed = 0;
 function ok(label) { passed += 1; console.log('  ✓ ' + label); }
 

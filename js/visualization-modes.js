@@ -179,6 +179,50 @@ window.initVisualizationModes = function (host) {
         const key = options.settings.shade.lidar;
         return H && typeof key === 'string' && H.layer(key) ? key : '';
     };
+    /* Installed-app (PWA) rule for LiDAR in 3D (js/lidar-3d-focus.js): with
+       lighting, relief or analysis effects on, the 3D view prepares a 1 km
+       disc instead of drawing the whole national pyramid. This module only
+       reports the combination and turns the effect rows off on request. */
+    function lidarComboState() {
+        return {
+            hillshade: !!lidarKey(),
+            effects: ['relief', 'analysis', 'lighting'].filter(
+                (key) => rows[key].box.checked && (options.groups[key] || []).some((id) => options.settings[id]?.enabled)
+            )
+        };
+    }
+    let comboWarnedFor = '',
+        comboWarnSuppressed = false;
+    function checkComboWarning() {
+        if (comboWarnSuppressed || !threeD()) return;
+        const focus3d = window.DetectLabLidar3D;
+        if (!focus3d?.standalonePWA || !focus3d.warnComboEffects || !focus3d.standalonePWA()) return;
+        const signature = lidarComboState().effects.join('+');
+        if (!signature) {
+            comboWarnedFor = '';
+            return;
+        }
+        if (signature === comboWarnedFor) return;
+        const focus = viewer.getLidarFocus?.();
+        if (focus && focus.scope === 'disc') return;
+        if (!focus3d.activeLayers().length) return;
+        comboWarnedFor = signature;
+        focus3d.warnComboEffects(lidarComboState().effects).then((choice) => {
+            /* "Continue without effects": the rows go off in 3D and 2D alike;
+               a disc (or a cancelled area choice) leaves the settings as they
+               are — in 2D they keep applying over the whole surface. */
+            if (choice === 'none') disableEffects(lidarComboState().effects);
+        });
+    }
+    function disableEffects(keys) {
+        comboWarnSuppressed = true;
+        for (const key of keys || [])
+            if (rows[key]?.box.checked) {
+                setMode(key, false);
+                commit(key);
+            }
+        comboWarnSuppressed = false;
+    }
     function apply(key, rebuild = false, map = window._dlMap, automatic = false) {
         const row = rows[key];
         if (!map) return;
@@ -426,6 +470,7 @@ window.initVisualizationModes = function (host) {
         // Lighting in 3D is live GL layers, not mirrored overlays: the deck
         // only has to re-read the mirror when a 2D overlay really changed.
         if (viewer?.isOpen() && (key !== 'lighting' || lightingOverlaysChanged)) viewer.syncLayers?.();
+        checkComboWarning();
     }
     const list = document.createElement('div');
     list.innerHTML = '<div class="vm-heading"></div>';
@@ -688,6 +733,8 @@ window.initVisualizationModes = function (host) {
         applyLight: options.applyLight,
         onLightSync: options.onSync,
         isHillshadeOn: () => rows.shade.box.checked,
+        lidarCombo: lidarComboState,
+        disableEffects,
         // The view presets (js/terrain-sheet.js) switch the row through this.
         toggleHillshade(on, map) {
             setMode('shade', on);

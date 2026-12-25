@@ -31,7 +31,7 @@
          maplibre-gl.css must come before our own sheet, which re-skins its
          controls; the SDK itself is only downloaded when 3D is opened. -->
     <link rel="stylesheet" href="css/maplibre-gl.css?v=20261215-live-lighting">
-    <link rel="stylesheet" href="css/map3d-terrain.css?v=20261224-anim-window-restyle">
+    <link rel="stylesheet" href="css/map3d-terrain.css?v=20261224-lidar-combo-disc">
     <link rel="stylesheet" href="css/hist-shift.css?v=20261014-hist-shift">
     <!-- „Alte hărți / Other maps” — punctele verzi + suprapunerea liberă a
          hărților ne-georeferențiate (Hungaricana + NLS Map Finder). -->
@@ -5545,7 +5545,7 @@
          the engine has no DOM in it; the section loads before the sheet. -->
     <script src="js/terrain-sources-library.js?v=1"></script>
     <script src="js/terrain-sources.js?v=1"></script>
-    <script src="js/visualization-modes.js?v=20261223-shade-info"></script>
+    <script src="js/visualization-modes.js?v=20261224-lidar-combo"></script>
     <script src="js/terrain-export.js?v=4"></script>
     <script src="js/terrain-export-ui.js?v=2"></script>
     <!-- Vector layers under the base map (js/vector-basemap.js): Overture
@@ -5572,7 +5572,7 @@
          tile path (js/map3d-terrain.js → prefetchTiles) before 3D opens, then
          the view opens framed on it, on tiles that are already in memory.
          Installs the viewer's entry gate (DetectLabMap3D.setEntryGate). -->
-    <script src="js/lidar-3d-focus.js?v=20261118-all-lidar-sublayers"></script>
+    <script src="js/lidar-3d-focus.js?v=20261224-lidar-combo-disc"></script>
     <!-- Mutarea hărților istorice (gratuite + premium) prin long-press:
          switch ON = drag-ul mișcă suprapunerea istorică (limitat, persistent),
          long-press din nou + switch OFF = lock pe poziția curentă. -->
