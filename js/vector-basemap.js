@@ -18,12 +18,14 @@
  *
  * Lifecycle: upstream keeps ONE map alive and only mounts/unmounts these
  * layers (cleanup: styledata listener off, custom layers first — their
- * onRemove disposes the three.js renderer — then sources). DetectLab
- * recreates its 3D map on close, so detach3D() runs that same cleanup
- * before the map goes away, and a map the three.js renderer drew on is
- * PARKED by the 3D view instead of destroyed: tearing down a canvas the
- * library rendered on stalls the page (the reported 3D crash). The parked
- * map is reused on the next open with a fresh style.
+ * onRemove disposes the three.js renderer — then sources). The 3D view
+ * now does the same: close() detaches (this cleanup), parks the map and
+ * never destroys it; the parked map is reused on the next open with a
+ * fresh style. Tearing down a canvas the library rendered on stalls the
+ * page (the reported 3D crash), and the destroy/recreate cycle itself —
+ * fresh GL context, fresh terrain render-to-texture, fresh protocol
+ * state on every close — is avoided entirely, for VIDA and the Liberty
+ * roads+labels exactly as for the Overture roofs/trees.
  *
  * Season "sun" is the season of today's date at the map centre's latitude,
  * through the library's seasonAt: DetectLab exposes no sun-date setting to
@@ -663,6 +665,8 @@
     var roofsKey3D = '';
     var treeSourceKey3D = '';
     var overtureUrl3D = null;
+    var libertyStyle3D = null;      /* the fetched Liberty style, cached for sync3D */
+    var libertyJob3D = null;        /* its one in-flight install job */
 
     function removeOvertureLayers3D(map) {
         removeLayerIf(map, 'dl3d-roofs');
@@ -950,11 +954,31 @@
             if (state.vida) buildVida3D(map);
             else if (map.getLayer('dl3d-vida-fill')) removeVida3D(map);
             if (state.roads) {
-                loadLiberty().then(function (style) {
-                    var viewer = root.DetectLabMap3D;
-                    var current = viewer && viewer.getMap && viewer.getMap();
-                    if (current && state.roads) buildRoads3D(current, style);
-                }).catch(function (e) { setStatus('OSM roads + labels: ' + (e.message || e), true); });
+                /* Once per style generation, not once per styledata:
+                 * sync3D runs on every styledata event, and re-running the
+                 * Liberty install (sprite acquire, glyph routing, ~110
+                 * layer specs) from a fresh promise callback each time is
+                 * churn piled on the map's busiest moments. The style
+                 * itself is fetched once (loadLiberty caches its promise);
+                 * buildRoads3D is idempotent, so rebuild only while this
+                 * map's dl3d-osm source is missing (first install, or a
+                 * fresh style after a reopen). */
+                if (!map.getSource('dl3d-osm')) {
+                    if (libertyStyle3D) {
+                        buildRoads3D(map, libertyStyle3D);
+                    } else if (!libertyJob3D) {
+                        libertyJob3D = loadLiberty().then(function (style) {
+                            libertyStyle3D = style;
+                            libertyJob3D = null;
+                            var viewer = root.DetectLabMap3D;
+                            var current = viewer && viewer.getMap && viewer.getMap();
+                            if (current && state.roads && !current.getSource('dl3d-osm')) buildRoads3D(current, style);
+                        }).catch(function (e) {
+                            libertyJob3D = null;
+                            setStatus('OSM roads + labels: ' + (e.message || e), true);
+                        });
+                    }
+                }
             } else {
                 var has = (map.getStyle().layers || []).some(function (l) { return l.id.indexOf('dl3d-osm-') === 0; });
                 if (has) removeRoads3D(map);

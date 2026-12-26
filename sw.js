@@ -1276,7 +1276,7 @@
 // v524: installed-app layers window: dropdowns no longer push it sideways.
 // v526: Animation window minimizes from the header corner '−' button
 // (js/map3d-terrain.js, css/map3d-terrain.css).
-const CACHE_NAME = 'detectlab-v526-anim-minus-button';
+const CACHE_NAME = 'detectlab-v527-no-globe-3d';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1385,7 +1385,7 @@ const PRECACHE_URLS = [
   // v489: the LiDAR hillshade lit live without a readable archive (see the CACHE_NAME note).
   'js/terrain-tiles.js?v=13',
   'js/visualization-modes.js?v=20261225-lidar-combo',
-  'js/map3d-terrain.js?v=20261226-anim-minus-button',
+  'js/map3d-terrain.js?v=20261226-no-globe-3d',
   // v486: „Austro-Ungaria sec XIX” (PMTiles) — see the CACHE_NAME note.
   'js/historical-pmtiles.js?v=20261223-hist-lowzoom-guard',
   // v488: the historical-world catalogue's panel rows (see the CACHE_NAME note).
@@ -1409,7 +1409,7 @@ const PRECACHE_URLS = [
   'js/terrain-options.js?v=11',
   'js/terrain-gl.js?v=4',
   // v504: vector layers under the base map + UNESCO heritage (see CACHE_NAME).
-  'js/vector-basemap.js?v=20261226-pwa-panel',
+  'js/vector-basemap.js?v=20261226-no-globe-3d',
   'js/landmarks-tiles.js?v=20261224-vector-basemap',
   'js/vendor/landmarks/mvt-codec.bundle.js?v=20261224-vector-basemap',
   'js/vendor/landmarks/maplibre-landmarks.bundle.js?v=20261224-vector-basemap',
@@ -1451,7 +1451,7 @@ const PRECACHE_URLS = [
   // (see the CACHE_NAME note). js/lidar-source.generated.js is NOT here: it
   // carries the signed URL and does not exist without the environment variable.
   'js/lidar-source.js?v=20261220-lidar-source',
-  'js/map3d-terrain.js?v=20261226-anim-minus-button',
+  'js/map3d-terrain.js?v=20261226-no-globe-3d',
   'css/map3d-terrain.css?v=20261226-anim-minus-button',
   'js/layer-registry.js?v=20261225-animation-window',
   'js/heritage-global.js?v=20261225-animation-window',

@@ -130,12 +130,12 @@ assert.equal(T.tvlandmarksTemplate('trees', 'https://x/base.pmtiles'),
     /* ── wiring pins ─────────────────────────────────────────────────── */
     const html = read('index.html');
     const at = (needle) => html.indexOf(needle);
-    assert.ok(at('js/vector-basemap.js?v=20261226-pwa-panel') >= 0, 'module script tag');
+    assert.ok(at('js/vector-basemap.js?v=20261226-no-globe-3d') >= 0, 'module script tag');
     assert.ok(at('js/vector-basemap.js') < at('js/terrain-sources-ui.js'), 'loads before the sources UI mounts it');
     assert.ok(at('js/heritage-global.js?v=20261224-vector-basemap') >= 0, 'heritage-global re-tagged');
     const sw = read('sw.js');
     assert.ok(Number((sw.match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1]) >= 504, 'v504+ cache');
-    for (const asset of ['js/vector-basemap.js?v=20261226-pwa-panel',
+    for (const asset of ['js/vector-basemap.js?v=20261226-no-globe-3d',
         'js/landmarks-tiles.js?v=20261224-vector-basemap',
         'js/vendor/landmarks/maplibre-landmarks.bundle.js?v=20261224-vector-basemap',
         'js/vendor/landmarks/mvt-codec.bundle.js?v=20261224-vector-basemap']) {
@@ -236,15 +236,22 @@ assert.equal(T.tvlandmarksTemplate('trees', 'https://x/base.pmtiles'),
     api.state.overture = false;
     delete root.DetectLabMap3D;
 
-    /* ── map3d lifecycle pins: detach before remove, park, reuse ───────── */
+    /* ── map3d lifecycle pins: upstream single-map lifecycle ──────────────
+     * One map for the whole session: close() detaches the vector layers
+     * (upstream unmount cleanup) and parks the map — it never destroys it.
+     * Destroying canvases (fresh GL context + terrain RTT per close) is
+     * the teardown the crash reports have in common, with the landmarks
+     * renderer, VIDA and the Liberty roads+labels alike. */
     const m3d = read('js/map3d-terrain.js');
     const closeAt = m3d.indexOf('function close()');
     const closeEnd = m3d.indexOf('function fail3D', closeAt);
     const closeSrc = m3d.slice(closeAt, closeEnd);
     assert.ok(closeSrc.includes('vb.detach3D(map)'), 'close detaches the vector layers first');
-    assert.ok(closeSrc.indexOf('vb.detach3D(map)') < closeSrc.indexOf('map.remove()'),
-        'detach runs before any map.remove()');
-    assert.ok(closeSrc.includes('state.parked = true'), 'a three-used map is parked, not destroyed');
+    assert.ok(!closeSrc.includes('map.remove()'),
+        'close never destroys the map (parked for the next open)');
+    assert.ok(closeSrc.includes('state.parked = true'), 'the map is always parked, not destroyed');
+    assert.ok(closeSrc.includes('if (wasOpen) cameraTo2D()'),
+        'the camera is handed back only on a live close, not on the pre-open reset');
     assert.ok(m3d.includes('var reuseMap = !!(map && state.parked)'), 'openNow reuses the parked map');
     assert.ok(m3d.includes("map.setStyle(buildStyle(maplibre, false))"), 'reuse installs a fresh style on the same canvas');
 
@@ -255,6 +262,14 @@ assert.equal(T.tvlandmarksTemplate('trees', 'https://x/base.pmtiles'),
     const vbSrc = read('js/vector-basemap.js');
     assert.ok(vbSrc.includes('function resolveLabel()'), 'labelledRange resolves function/pair labels via resolveLabel');
     assert.ok(!vbSrc.includes("labelNode.textContent = t(labelPair())"), 'slider label is not built from t(function)');
+
+    /* ── roads install once per style generation ──────────────────────────
+     * sync3D runs on every styledata; the Liberty install (sprite, glyphs,
+     * ~110 layers) must not re-run from a fresh promise callback each
+     * time — it builds only while the map's dl3d-osm source is missing. */
+    assert.ok(vbSrc.includes("if (!map.getSource('dl3d-osm'))") &&
+              vbSrc.includes('libertyStyle3D') && vbSrc.includes('libertyJob3D'),
+        'the Liberty roads+labels install is cached and guarded by the missing source');
 
     console.log('test-vector-basemap: PASS');
 })().catch((e) => { console.error(e); process.exit(1); });

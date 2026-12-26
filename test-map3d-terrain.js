@@ -81,7 +81,7 @@ const skin = read('css/map3d-terrain.css');
 
 const TAG = '20261215-live-lighting';           /* MapLibre itself (6.22.0)             */
 const TAG_3D = '20261223-hist-zoom-clamp';       /* mirror (canvas tiles)          */
-const TAG_VIEWER = '20261226-anim-minus-button'; /* viewer (js)           */
+const TAG_VIEWER = '20261226-no-globe-3d'; /* viewer (js)           */
 const TAG_CSS = '20261226-anim-minus-button';  /* viewer skin (css)              */
 const TAG_FOCUS = '20261225-lidar-combo-shade'; /* LiDAR focus (3D, one disc)   */
 const TAG_REGISTRY = '20261223-hist-lowzoom-guard'; /* shared registry (re-tagged by v488: historical-world PMTiles catalogue) */
@@ -593,8 +593,8 @@ const TAG_REGISTRY = '20261223-hist-lowzoom-guard'; /* shared registry (re-tagge
     assert(style.layers.map(function (l) { return l.id; }).join() ===
            'm3d-background,m3d-underbase,m3d-basemap-veil',
         'the style holds the background, the white underbase and the basemap veil only');
-    assert(style.projection && style.projection.type === 'globe',
-        'the Earth is drawn as a sphere (MapLibre globe projection)');
+    assert(style.projection && style.projection.type === 'mercator' && !viewer.includes("type: 'globe'"),
+        'the 3D projection is fixed Mercator (no globe in 3D, as in terrain-viewer’s 3D mode)');
     const veil = style.layers[2];
     assert(veil.type === 'background' && veil.paint['background-color'] === '#ffffff' &&
            veil.paint['background-opacity'] === 0,
@@ -608,7 +608,7 @@ const TAG_REGISTRY = '20261223-hist-lowzoom-guard'; /* shared registry (re-tagge
     const sky = api.registry.config().sky.paint;
     assert(Array.isArray(sky['atmosphere-blend']) && sky['atmosphere-blend'].join() ===
            'interpolate,linear,zoom,5,1,7,0',
-        'the atmosphere glow around the globe fades out between zoom 5 and 7');
+        'the sky paint keeps its zoom-faded atmosphere blend');
 
     /* The deck order: background ▸ base ▸ overlays in 2D pane order. */
     const entries = [
@@ -658,11 +658,12 @@ const TAG_REGISTRY = '20261223-hist-lowzoom-guard'; /* shared registry (re-tagge
     assert(!style.layers.some(function (l) { return l.type === 'raster' && l.source === 'detectlab-dem'; }),
         'the DEM source is never also rendered as a visible raster layer');
     /* The bar: the Animation window's camera button and this view's two
-     * opacity sliders. The globe ⇄ flat toggle no longer spends a bar slot
-     * (setGlobe() stays on the public API). */
+     * opacity sliders. There is no globe toggle any more (the projection
+     * is fixed Mercator; setGlobe() stays on the public API but always
+     * answers false), and horizon roll is off as in terrain-viewer. */
     assert(viewer.includes("'.m3d-animation'") && viewer.includes("'.m3d-shade-alpha'") &&
            viewer.includes("'.m3d-base-alpha'") && viewer.includes('aria-expanded') &&
-           !viewer.includes('m3d-globe'),
+           !viewer.includes('m3d-globe') && viewer.includes('rollEnabled: false'),
         'the 3D bar carries the Animation camera button and the LiDAR / basemap opacity sliders');
     /* The Animation window (v510): the minimize control is the compact
      * '−' button in the header's top-right corner — no bottom-bar button,
@@ -818,7 +819,7 @@ const TAG_REGISTRY = '20261223-hist-lowzoom-guard'; /* shared registry (re-tagge
            lidarApi._lidarPaint(-1)['hillshade-shadow-color'] === 'rgba(0,0,0,0)',
         'the LiDAR opacity is clamped to 0..1');
     const lidarStatus = lidarApi.status();
-    assert(lidarStatus.globe.on === true && lidarStatus.basemapAlpha === 1 &&
+    assert(lidarStatus.globe.on === false && lidarStatus.basemapAlpha === 1 &&
            lidarStatus.lidarArchive.configured && lidarStatus.lidarArchive.ready &&
            lidarStatus.lidarArchive.opacity === 0.6 && lidarStatus.lidarArchive.error === null,
         'status() reports the projection, the basemap opacity and the archive');
