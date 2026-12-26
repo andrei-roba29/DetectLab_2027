@@ -269,7 +269,7 @@ const KEYS = ['wayback', 'hls', 'ge', 'google', 'bing', 'esri', 'googlesat', 'os
         'js/terrain-options.js': '18',
         'js/visualization-modes.js': '20261226-pwa-hillshade-disc',
         'js/terrain-sources-ui.js': '20261224-zoom-clamp',
-        'css/terrain-sheet.css': '14'
+        'css/terrain-sheet.css': '15'
     };
     Object.keys(TAGS).forEach((file) => {
         const url = file + '?v=' + TAGS[file];

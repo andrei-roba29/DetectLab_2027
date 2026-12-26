@@ -89,7 +89,14 @@
             button.className = 'dl-select-item';
             button.setAttribute('role', 'option');
             button.setAttribute('aria-selected', String(option.value === select.value));
-            button.textContent = option.textContent;
+            /* The label sits in its own start-aligned span (CSS ellipsizes
+             * it inside the control-width list); the full text stays
+             * available as the row's title. */
+            var label = root.document.createElement('span');
+            label.className = 'dl-select-item-name';
+            label.textContent = option.textContent;
+            button.appendChild(label);
+            button.title = option.textContent;
             button.disabled = !!option.disabled;
             button.addEventListener('click', function () {
                 select.value = option.value;

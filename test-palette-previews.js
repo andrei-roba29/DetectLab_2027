@@ -39,7 +39,7 @@ for (const rule of ['.vm-picker-list', '.vm-picker-up .vm-picker-list', '.vm-ram
     assert(css.includes(rule), `css: ${rule}`);
 
 /* Asset tags for the release. */
-for (const asset of ['js/terrain-options.js?v=18', 'css/terrain-sheet.css?v=14'])
+for (const asset of ['js/terrain-options.js?v=18', 'css/terrain-sheet.css?v=15'])
     assert(html.includes(asset), `index.html loads ${asset}`);
 
 console.log('PASS: every palette and matcap texture shows its preview beside its name (trigger + list rows)');

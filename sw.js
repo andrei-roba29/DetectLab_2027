@@ -1276,7 +1276,7 @@
 // v524: installed-app layers window: dropdowns no longer push it sideways.
 // v526: Animation window minimizes from the header corner '−' button
 // (js/map3d-terrain.js, css/map3d-terrain.css).
-const CACHE_NAME = 'detectlab-v529-3d-open-fix';
+const CACHE_NAME = 'detectlab-v530-dropdown-start-align';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1377,10 +1377,10 @@ const PRECACHE_URLS = [
   'js/terrain-gl.js?v=10',
   'js/terrain-options.js?v=18',
   // v520: every dropdown drawn by the frontend (js/dl-dropdown.js + .dl-select in styles.css).
-  'js/dl-dropdown.js?v=3',
+  'js/dl-dropdown.js?v=4',
   'js/lidar-hillshade.js?v=4',
   // v491: the LiDAR coverage outline, Default settings tick, Reset buttons (see the CACHE_NAME note).
-  'css/terrain-sheet.css?v=14',
+  'css/terrain-sheet.css?v=15',
   // v490: the composite fallback — LiDAR tiles as base relief (see the CACHE_NAME note).
   // v489: the LiDAR hillshade lit live without a readable archive (see the CACHE_NAME note).
   'js/terrain-tiles.js?v=13',
@@ -1442,7 +1442,7 @@ const PRECACHE_URLS = [
   'js/historical-imagery.js?v=20261223-hist-lowzoom-guard',
   'js/historical-imagery-ui.js?v=20261221-historical-images',
   'css/historical-imagery.css?v=20261221-historical-images',
-  'css/styles.css?v=20261226-dropdown-fit',
+  'css/styles.css?v=20261226-dropdown-start-align',
   'css/terrain-sheet.css?v=9',
   'js/visualization-modes.js?v=16',
   'js/map-app.js?v=20261221-historical-images',
@@ -1513,7 +1513,7 @@ const PRECACHE_URLS = [
   'js/apm-next/apm-pipeline.js?v=20261124-non-ro-no-uat',
   'js/archeo-potential.js?v=20261124-non-ro-no-uat',
   'js/apm-next/apm-i18n.js?v=20261123-dem-timeout',
-  'css/next-gen-apm.css?v=20261109-apm-run-overlay',
+  'css/next-gen-apm.css?v=20261226-dropdown-start-align',
   'js/apm-next/apm-raster.js?v=20261109-apm-run-overlay',
   'js/apm-next/apm-i18n.js?v=20261109-apm-ariadne-grid',
   'js/apm-next/apm-pipeline.js?v=20261109-apm-ariadne-grid',
