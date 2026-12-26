@@ -2644,7 +2644,17 @@
                 if (!lidar.register(maplibre || root.maplibregl)) {
                     throw new Error('The pmtiles library (js/vendor/pmtiles.js) is not loaded.');
                 }
-                return Promise.all([lidar.header(), lidar.attribution()]);
+                /* Bounded: a header request that never answers must not
+                 * hold the 3D view hostage (the endless “Se descarcă
+                 * MapLibre GL și modelul de elevație” veil). On timeout the
+                 * error branch below opens the view flat and says why. */
+                var headerDone = Promise.all([lidar.header(), lidar.attribution()]);
+                var timedOut = new Promise(function (resolve, reject) {
+                    root.setTimeout(function () {
+                        reject(new Error('Timed out reading the LiDAR archive header after 10000ms'));
+                    }, 10000);
+                });
+                return Promise.race([headerDone, timedOut]);
             }).then(function () {
                 state.lidar.ready = true;
                 state.dem = lidar.terrainSource();
@@ -2689,6 +2699,92 @@
             pushError('terrain provider ' + ts.provider + ' is unreachable — using ' + name);
             return state.dem;
         });
+    }
+
+    /**
+     * Apply the resolved DEM to the already-open map — terrain-viewer's
+     * applyTerrain pattern: the map is created and shown without waiting
+     * for the elevation model, and the terrain is set when its source
+     * shows up. The style may have been built with the registry DEM (or
+     * none, while the LiDAR header was still in flight); when
+     * resolveTerrain() settles, this switches the terrain source (and
+     * the LiDAR hillshade layer) to the resolved one without rebuilding
+     * the map. Idempotent: a no-op when the wanted source is already
+     * the terrain's.
+     */
+    function applyResolvedTerrain() {
+        if (!map || !state.open) return;
+        try {
+            var lidar = root.DetectLabLidar;
+            var perf = REGISTRY.config().perf || {};
+            var mobileCap = isFinite(perf.mobileMaxTerrainZoom) ? perf.mobileMaxTerrainZoom : null;
+            var lidarReady = !!(lidar && typeof lidar.sourceSpec === 'function' &&
+                state.lidar && state.lidar.ready);
+            var wantedId = null, spec = null, ts = terrainSource();
+            if (lidarReady) {
+                var raw = lidar.sourceSpec();
+                spec = Object.assign({}, raw, {
+                    maxzoom: isMobile() && mobileCap != null ? Math.min(raw.maxzoom, mobileCap) : raw.maxzoom
+                });
+                wantedId = LIDAR_TERRAIN_SOURCE;
+            } else if (ts && ts.tiles && ts.tiles.length && !ts.missingKey) {
+                spec = {
+                    type: 'raster-dem', tiles: ts.tiles, tileSize: ts.tileSize || 256,
+                    encoding: ts.encoding || 'terrarium',
+                    minzoom: isMobile() ? 0 : ts.minzoom,
+                    maxzoom: isMobile() && mobileCap != null ? Math.min(ts.maxzoom, mobileCap) : ts.maxzoom,
+                    attribution: ts.attribution || ''
+                };
+                wantedId = ts.id;
+            }
+            var current = (typeof map.getTerrain === 'function') ? map.getTerrain() : null;
+            if (!wantedId) {
+                if (current && typeof map.setTerrain === 'function') map.setTerrain(null);
+                if (map.getLayer && map.getLayer(LIDAR_SHADE_LAYER)) map.removeLayer(LIDAR_SHADE_LAYER);
+                refreshBarCopy();
+                return;
+            }
+            var existing = null;
+            try { existing = map.getSource(wantedId); } catch (e) { existing = null; }
+            var tilesChanged = !existing ||
+                JSON.stringify(existing.tiles || []) !== JSON.stringify(spec.tiles || []);
+            if (!current || current.source !== wantedId || tilesChanged ||
+                current.exaggeration !== state.exaggeration) {
+                if (existing && tilesChanged) {
+                    try { map.removeSource(wantedId); } catch (e) { /* replaced below */ }
+                    existing = null;
+                }
+                if (!existing) map.addSource(wantedId, spec);
+                if (typeof map.setTerrain === 'function') {
+                    map.setTerrain({ source: wantedId, exaggeration: state.exaggeration });
+                }
+                /* The source the terrain just left, if nothing uses it. */
+                var oldId = current && current.source;
+                if (oldId && oldId !== wantedId && typeof map.removeSource === 'function') {
+                    try {
+                        var stillUsed = (map.getStyle().layers || []).some(function (l) { return l.source === oldId; });
+                        if (!stillUsed) map.removeSource(oldId);
+                    } catch (e) { /* keep it */ }
+                }
+            }
+            if (lidarReady) {
+                if (!map.getLayer(LIDAR_SHADE_LAYER)) {
+                    map.addLayer({
+                        id: LIDAR_SHADE_LAYER, type: 'hillshade', source: wantedId,
+                        layout: { visibility: state.lidarOn && state.lidarAlpha > 0 ? 'visible' : 'none' },
+                        paint: lidarHillshadePaint(state.lidarAlpha)
+                    });
+                    state.lidarPaintKey = null;
+                    state.lidarShape = shadeShape(lidarHillshadePaint(state.lidarAlpha));
+                }
+            } else if (map.getLayer && map.getLayer(LIDAR_SHADE_LAYER)) {
+                map.removeLayer(LIDAR_SHADE_LAYER);
+            }
+            scheduleSync();
+            refreshBarCopy();
+        } catch (e) {
+            pushError('terrain: ' + String((e && e.message) || e));
+        }
     }
 
     /** Can the DEM host be reached at all? (404 is an answer: see resolveTerrain.) */
@@ -5509,7 +5605,16 @@
             return Promise.resolve(reportNoWebgl(probe));
         }
 
-        return Promise.all([loadMapLibre(), resolveTerrain()]).then(function (loaded) {
+        /* The map is created as soon as the SDK is in — it does NOT wait
+         * for the elevation model (terrain-viewer parity: its <Map> mounts
+         * at once and applyTerrain sets the terrain when the source shows
+         * up). resolveTerrain() runs alongside (its sync part settles the
+         * non-LiDAR descriptor the style is built with); when it settles,
+         * applyResolvedTerrain() switches the terrain source. A slow or
+         * hanging DEM header can therefore no longer pin the loading veil
+         * forever — the view opens, flat if need be, and gains its relief
+         * when the model answers. */
+        return Promise.all([loadMapLibre()]).then(function (loaded) {
             var maplibre = loaded[0];
             // Entitlement may change while the SDK or LiDAR gate is pending.
             if (!hasPremiumAccess()) {
@@ -5517,6 +5622,7 @@
                 return false;
             }
             if (!state.open || generation !== openGeneration) return false;
+            var terrainPromise = resolveTerrain();
             registerProtocols(maplibre);
             /* The `pmtiles` protocol, once for the whole page (Global Heritage
              * reuses this registration when it is already there). */
@@ -5676,7 +5782,12 @@
              * generation-free and stay correct); only its inert,
              * generation-bound firstSync triggers are replaced below. */
             if (!reuseMap) {
-            map.on('styledata', function () { if (!state.firstSyncDone) { state.firstSyncDone = true; firstSync(); } });
+            /* Generation-checked BEFORE marking done: a stale handler from
+             * an earlier open of a parked map must not consume this
+             * generation's first sync (it set firstSyncDone, called its own
+             * generation's firstSync which returned on the guard, and the
+             * loading veil then never lifted on reopen). */
+            map.on('styledata', function () { if (!state.firstSyncDone && generation === openGeneration) { state.firstSyncDone = true; firstSync(); } });
             /* The projection is part of the style: put it back after every
              * style reload, whatever reloaded it. */
             map.on('styledata', function () { applyProjection(); });
@@ -5711,9 +5822,22 @@
             } else {
                 /* This generation's firstSync triggers: setStyle's styledata
                  * fires the fresh one; the first open's copies close over
-                 * its generation and return early without doing harm. */
-                map.on('styledata', function () { if (!state.firstSyncDone) { state.firstSyncDone = true; firstSync(); } });
+                 * its generation and return early without doing harm — and,
+                 * with the generation check before the done-mark, without
+                 * consuming this generation's first sync either. */
+                map.on('styledata', function () { if (!state.firstSyncDone && generation === openGeneration) { state.firstSyncDone = true; firstSync(); } });
                 map.on('load', firstSync);
+                map.on('idle', function () { if (generation === openGeneration) hideVeil(); });
+            }
+            /* The DEM applies whenever it resolves (see above) — guarded
+             * to this open generation and this map, like firstSync. */
+            if (terrainPromise && typeof terrainPromise.then === 'function') {
+                terrainPromise.then(function () {
+                    if (state.open && generation === openGeneration &&
+                        typeof applyResolvedTerrain === 'function') {
+                        applyResolvedTerrain();
+                    }
+                }, function () { /* resolveTerrain reports its own errors */ });
             }
             settleOpeningView(map, generation);
             /* Safety: whatever happens to the DEM, the layers appear. */
