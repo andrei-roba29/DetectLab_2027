@@ -77,8 +77,9 @@ async function testCountryRace() {
     assert.strictEqual(constructions, 1, 'only the current country creates a map');
     assert.strictEqual(failures, 0);
     assert.strictEqual(lidarRegistrations, 1, 'the LiDAR archive registers its protocol once per open');
-    /* A style reload (Liberty, a restored basemap…) must not lose the globe:
-     * openNow() re-applies the projection on every styledata. */
+    /* A style reload (Liberty, a restored basemap…) must not lose the
+     * projection: openNow() re-applies it (fixed Mercator — no globe in
+     * 3D) on every styledata. */
     styledata.forEach(handler => handler({}));
     assert.ok(projections >= 1, 'the projection is restored after a style reload');
     assert.strictEqual(syncs, 1, 'the first styledata also runs the first deck sync');
@@ -111,8 +112,8 @@ function testOpeningSettle() {
     frames[0]();
     assert.strictEqual(calls.length, 6, 'replacement map is not touched');
     assert(source.includes('settleOpeningView(map, generation);'));
-    assert(fs.readFileSync('index.html', 'utf8').includes('js/map3d-terrain.js?v=20261226-anim-minus-button'));
-    assert(fs.readFileSync('sw.js', 'utf8').includes('js/map3d-terrain.js?v=20261226-anim-minus-button'));
+    assert(fs.readFileSync('index.html', 'utf8').includes('js/map3d-terrain.js?v=20261226-no-globe-3d'));
+    assert(fs.readFileSync('sw.js', 'utf8').includes('js/map3d-terrain.js?v=20261226-no-globe-3d'));
 }
 (async () => {
     await testLoader(0);

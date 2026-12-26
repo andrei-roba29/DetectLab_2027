@@ -17,7 +17,7 @@ const read = (file) => fs.readFileSync(path.join(__dirname, file), 'utf8');
 
 const html = read('index.html');
 const sw = read('sw.js');
-for (const asset of ['js/lidar-hillshade.js?v=4', 'js/terrain-gl.js?v=10', 'js/terrain-tiles.js?v=13', 'js/visualization-modes.js?v=20261225-lidar-combo', 'js/map3d-terrain.js?v=20261226-anim-minus-button']) {
+for (const asset of ['js/lidar-hillshade.js?v=4', 'js/terrain-gl.js?v=10', 'js/terrain-tiles.js?v=13', 'js/visualization-modes.js?v=20261225-lidar-combo', 'js/map3d-terrain.js?v=20261226-no-globe-3d']) {
     assert(html.includes(asset) && sw.includes(asset), asset + ' is tagged in index.html and precached');
 }
 assert(/CACHE_NAME = 'detectlab-v(4[8-9]\d|[5-9]\d\d)-/.test(sw), 'the service worker cache is v482 or newer');

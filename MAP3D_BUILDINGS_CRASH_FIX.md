@@ -94,3 +94,51 @@ flat 2D fills are DetectLab's own (terrain-viewer has no 2D map).
   `test-lidar-3d-focus.js`, `test-terrain-gl.js`, `test-layers-off-at-entry.js`,
   `test-pwa-shell-refresh.js`, `test-drawing-window-pin.js` — all pass.
   (`test-search-exit-3d.js` fails identically on the base commit — pre-existing.)
+
+## Follow-up (v527): no globe in 3D, one persistent map — full upstream 3D parity
+
+Reported again: the app still crashed in 3D with Clădiri (Overture), Clădiri
+VIDA and Drumuri + etichete OSM (Liberty) on. The remaining divergences from
+terrain-viewer's 3D mode (`components/TerrainViewer.tsx`, jo-chemla/terrain-viewer)
+were:
+
+1. **Globe projection.** DetectLab's 3D opened with MapLibre's `globe`
+   projection (`state.globe = true`); upstream's `3d` view mode is flat
+   Mercator (`projection={state.viewMode === "globe" ? "globe" : "mercator"}` —
+   globe is a separate mode there, never the terrain mode). The globe
+   transform is what the landmarks three.js layers (RoofsLayer/TreesLayer,
+   fed by MapLibre's Mercator tile matrices) and the terrain
+   render-to-texture churn on. DetectLab's 3D now fixes `mercator` in the
+   style and re-asserts it after style reloads; `setGlobe()`/`getGlobe()`
+   stay on the public API but always answer `false`. (The 2D country-picker
+   globe is a different widget — Leaflet/ArcGIS — and is untouched.)
+2. **Map destruction.** Only three.js-used maps were parked; every other
+   close still ran `map.remove()` and the next open built a fresh map (new
+   GL context, new terrain RTT, fresh protocol state), with VIDA/Liberty
+   sessions on exactly that path. Upstream keeps one map per view for the
+   session and only mounts/unmounts layers. `close()` now always detaches
+   the vector layers upstream-order, parks the map (it hides with the
+   surface) and never destroys it; `openNow()` reuses it with a fresh
+   style. Only `fail3D()` destroys a parked map, so a retry gets a fresh
+   canvas. Two guards come with it: the camera is handed back to the 2D
+   map only when a live view closes (`wasOpen`), so the pre-open reset of
+   the parked map cannot snap the user's current 2D pan to the last 3D
+   camera; likewise `detectlab:3d-closed` is announced only on a live
+   close.
+3. **Liberty install churn.** `sync3D` runs on every `styledata` and used
+   to queue a fresh `loadLiberty().then(buildRoads3D)` callback each time,
+   re-running sprite acquire + glyph routing + ~110 layer specs on the
+   map's busiest moments. The fetched style is now cached
+   (`libertyStyle3D`) and `buildRoads3D` runs only while the map's
+   `dl3d-osm` source is missing (first install or a fresh style).
+4. **`rollEnabled: false`** at construction, as upstream: no Ctrl+drag
+   horizon roll on a pitched terrain camera.
+
+Verification: `test-map3d-terrain.js` (projection fixed Mercator, roll off,
+status reports `globe.on === false`), `test-vector-basemap.js` (close never
+calls `map.remove()`, always parks, camera hand-back gated on a live close,
+Liberty install cached/guarded), `test-map3d-startup.js`,
+`test-map3d-mobile.js`, `test-lidar-3d-focus.js`, `test-lidar-combo-pwa.js`,
+`test-basemap-restore-and-picker.js`, `test-drawing-window-pin.js` — all pass.
+Tags: `map3d-terrain.js`/`vector-basemap.js` → `20261226-no-globe-3d`; cache
+`detectlab-v527-no-globe-3d`.

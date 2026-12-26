@@ -189,11 +189,15 @@
         probe: null,                     /* memoised webglProbe() result         */
         dem: null,                       /* the DEM provider this session uses   */
         deckMoves: 0,                    /* moveLayer calls of the last sync     */
-        /* ── globe + LiDAR layer ────────────────────────────────────────────
-         * The Earth is drawn as a sphere (MapLibre's `globe` projection) and
-         * the LiDAR archive's hillshade is laid over the basemap. Both are
-         * this view's own state: the 2D map is never told about either. */
-        globe: true,                     /* false = flat Mercator                */
+        /* ── LiDAR layer ────────────────────────────────────────────────────
+         * The LiDAR archive's hillshade is laid over the basemap; it is this
+         * view's own state and the 2D map is never told about it.
+         * The projection is fixed Mercator, exactly like terrain-viewer's
+         * 3D mode (`projection={viewMode === "globe" ? "globe" : "mercator"}`,
+         * globe being a separate view mode there): the globe projection is
+         * what the crashed sessions had in common — its transform breaks
+         * the landmarks three.js layers and churns the terrain render-to-
+         * texture — so this view no longer offers it at all. */
         lidarOn: true,                   /* the LiDAR hillshade layer            */
         lidarAlpha: LIDAR_DEFAULT_ALPHA, /* its opacity (alpha of the colours)   */
         basemapAlpha: 1,                 /* the basemap's opacity, 3D only       */
@@ -2179,8 +2183,9 @@
             /* The Animation window (terrain-viewer's Animation menu): an
              * icon-only video-camera button that slides the camera
              * animation panel up from the bottom-left corner of the 3D
-             * view. The globe ⇄ flat projection stays reachable through
-             * setGlobe(); it just no longer spends a bar slot. */
+             * view. (No globe toggle: the projection is fixed Mercator,
+             * as in terrain-viewer's 3D mode; setGlobe() stays on the
+             * public API but always answers false.) */
             '<button type="button" class="m3d-animation" aria-haspopup="dialog" aria-expanded="false" aria-controls="map3d-animation-window" title="' + t('animation') + '" aria-label="' + t('animation') + '">' + CAMERA_ICON + '</button>',
             '</div>',
             /* Two opacity controls of this view alone: the LiDAR archive's
@@ -2752,9 +2757,9 @@
         var style = {
             version: 8,
             sources: {},
-            /* The Earth as a sphere (MapLibre ≥ 5.5). applyProjection() puts
-             * it back after every style reload and follows the toggle. */
-            projection: { type: state.globe ? 'globe' : 'mercator' },
+            /* Fixed Mercator, as in terrain-viewer's 3D mode: no globe
+             * projection in this view (see the state note above). */
+            projection: { type: 'mercator' },
             layers: [
                 { id: 'm3d-background', type: 'background', paint: { 'background-color': '#0a1526' } },
                 /* Solid white under the basemap layers: at 0 % basemap opacity
@@ -2807,10 +2812,12 @@
         return style;
     }
 
-    /** The projection the view wants, re-asserted after every style change. */
+    /** The projection the view wants (always Mercator — no globe in 3D),
+     * re-asserted after every style change, so a style reload that carried
+     * a globe projection back in is put right at once. */
     function applyProjection() {
         if (!map || typeof map.setProjection !== 'function') return false;
-        var wanted = state.globe ? 'globe' : 'mercator';
+        var wanted = 'mercator';
         var current = typeof map.getProjection === 'function' ? map.getProjection() : null;
         if (current && current.type === wanted) return true;
         try {
@@ -2983,11 +2990,13 @@
         return state.lidarAlpha;
     }
 
-    function setGlobe(on) {
-        state.globe = !!on;
+    /* Kept on the public API for compatibility, but the globe is gone:
+     * whatever is asked for, the view stays on the flat Mercator
+     * projection (terrain-viewer's 3D mode). */
+    function setGlobe() {
         applyProjection();
         refreshBarCopy();
-        return state.globe;
+        return false;
     }
 
     function ensureBaseFallback() {
@@ -5373,6 +5382,12 @@
              * pitchWithRotate letting the drag rotate the view while pitched. */
             dragRotate: true,
             pitchWithRotate: true,
+            /* Upstream parity (TerrainViewer.tsx): horizon roll stays off —
+             * MapLibre rolls the horizon on Ctrl+right-drag, and a rolled
+             * pitched/terrain camera is one more broken state to recover
+             * from (the compass/reset buttons level it, rollEnabled
+             * prevents it). */
+            rollEnabled: false,
             touchPitch: true,
             touchZoomRotate: true,
             dragPan: true,
@@ -5512,12 +5527,13 @@
             var cam = focusCamera(cameraFrom2D());
             var profile = deviceProfile();
 
-            /* A parked map (close() kept it because the landmarks three.js
-             * renderer drew on its canvas — destroying that canvas stalls
-             * the page) is reused with a FRESH style on the same canvas:
-             * setStyle re-runs the deck sync and the vector resync, and the
-             * handlers the first open registered stay on it. Everything
-             * additive below (controls, watchers, handlers) is fresh-only. */
+            /* The parked map — close() now always keeps it, terrain-viewer
+             * style (one map for the session; destroying canvases is the
+             * teardown that stalls with the vector layers on) — is reused
+             * with a FRESH style on the same canvas: setStyle re-runs the
+             * deck sync and the vector resync, and the handlers the first
+             * open registered stay on it. Everything additive below
+             * (controls, watchers, handlers) is fresh-only. */
             var reuseMap = !!(map && state.parked);
             if (reuseMap) {
                 state.parked = false;
@@ -5812,6 +5828,7 @@
         hideDesktopHint();
         ++openGeneration;
         if (!state.open && !map && !state.failed) return false;
+        var wasOpen = state.open;   /* a live view closing vs. a pre-open reset */
         state.open = false;
         state.firstSyncDone = false;
         state.failed = false;
@@ -5831,29 +5848,35 @@
         /* The vector layers come off first, upstream-style (their cleanup):
          * detaching unhooks the styledata resync and removes the landmarks
          * custom layers — the last one disposes the three.js renderer —
-         * while the map is still healthy. A map that renderer drew on is
-         * then PARKED below instead of destroyed: MapLibre's teardown
-         * (loseContext + canvas removal) stalls the page on such a context,
-         * which is the reported crash with Buildings (Overture) on.
-         * Upstream keeps its one map alive and only unmounts layers. */
-        var vbPark = false;
+         * while the map is still healthy.
+         * Then the map is PARKED, always — never removed. This is
+         * terrain-viewer's lifecycle verbatim: one map per view for the
+         * whole session, layers mount/unmount, the map itself is never
+         * destroyed. The destroy/recreate cycle this view used to run on
+         * every close (canvas teardown, a fresh GL context, fresh PMTiles
+         * protocol state, fresh terrain render-to-texture) is what the
+         * freezing sessions had in common once the landmarks renderer —
+         * or VIDA / Liberty roads+labels — had drawn on the canvas;
+         * parking only the three.js maps (the previous fix) still left
+         * every other close on the destroy path. The parked map hides
+         * with the surface (display:none without body.is-3d) and is
+         * reused with a fresh style on the next open; only fail3D()
+         * destroys one, so a retry gets a fresh canvas. */
         try {
             var vb = root.DetectLabVectorBasemap;
             if (vb && typeof vb.detach3D === 'function' && map) {
-                vbPark = typeof vb.usedThreeOn === 'function' && vb.usedThreeOn(map);
                 vb.detach3D(map);
             }
-        } catch (e) { /* the map is going away anyway */ }
+        } catch (e) { /* the map is parked anyway */ }
         clearLighting();
         if (map) {
-            cameraTo2D();
-            if (vbPark) {
-                state.parked = true;
-            } else {
-                try { map.remove(); } catch (e) { /* ignore */ }
-                map = null;
-                state.parked = false;
-            }
+            /* The camera goes back to the 2D map only when a live view
+             * actually closes. openNow() calls close() again before
+             * reusing the parked map: handing the parked camera back
+             * then would snap the user's current 2D pan back to wherever
+             * the last 3D session left off. */
+            if (wasOpen) cameraTo2D();
+            state.parked = true;
         }
         resetLiberty3D();
         state.loadedSources = {};
@@ -5880,8 +5903,10 @@
          * released its WebGL memory is what crashed the installed PWA on the
          * way back to the map, so the effect is reset rather than hidden:
          * js/lidar-photo-filter.js and js/rvt-panel.js listen for this and put
-         * the area, its adjustments and their panels back to normal. */
-        announce3dClosed();
+         * the area, its adjustments and their panels back to normal. Only a
+         * live close announces: the pre-open reset of an already-parked map
+         * must not fire it again. */
+        if (wasOpen) announce3dClosed();
         return true;
     }
 
@@ -6271,11 +6296,11 @@
                 misses: state.renderCache.misses
             },
             terrain: terrainSource(),
-            /* The projection (globe ⇄ flat) and the LiDAR archive's own layer:
-             * what was read from the header, what is drawn, what failed. */
+            /* The projection is fixed Mercator (no globe in 3D — see the
+             * state note); reported for diagnostics. */
             globe: {
-                on: state.globe,
-                projection: map && typeof map.getProjection === 'function' ? ((map.getProjection() || {}).type || null) : null
+                on: false,
+                projection: map && typeof map.getProjection === 'function' ? ((map.getProjection() || {}).type || null) : 'mercator'
             },
             basemapAlpha: state.basemapAlpha,
             lidarArchive: (function () {
@@ -6455,7 +6480,7 @@
         /* The globe ⇄ flat toggle, the LiDAR hillshade's opacity and the
          * basemap's own opacity. All three are this view's alone. */
         setGlobe: setGlobe,
-        getGlobe: function () { return state.globe; },
+        getGlobe: function () { return false; },
         setLidarOpacity: setLidarOpacity,
         getLidarOpacity: function () { return state.lidarAlpha; },
         setBasemapOpacity: setBasemapOpacity,
