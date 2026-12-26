@@ -81,7 +81,7 @@ const skin = read('css/map3d-terrain.css');
 
 const TAG = '20261215-live-lighting';           /* MapLibre itself (6.22.0)             */
 const TAG_3D = '20261223-hist-zoom-clamp';       /* mirror (canvas tiles)          */
-const TAG_VIEWER = '20261226-3d-open-fix'; /* viewer (js)           */
+const TAG_VIEWER = '20261226-hillshade-late-header'; /* viewer (js)           */
 const TAG_CSS = '20261226-anim-minus-button';  /* viewer skin (css)              */
 const TAG_FOCUS = '20261226-pwa-hillshade-disc'; /* LiDAR focus (3D, one disc)   */
 const TAG_REGISTRY = '20261223-hist-lowzoom-guard'; /* shared registry (re-tagged by v488: historical-world PMTiles catalogue) */
@@ -604,6 +604,15 @@ const TAG_REGISTRY = '20261223-hist-lowzoom-guard'; /* shared registry (re-tagge
            viewer.includes('function applyResolvedTerrain()') &&
            viewer.includes('Timed out reading the LiDAR archive header'),
         'the map opens without waiting for the DEM; the terrain applies on resolve, header time-bounded');
+    /* A header that lands after the 10 s timeout still upgrades the open
+     * view (terrain + LiDAR hillshade) instead of leaving it flat for the
+     * whole session; the late handlers are session/generation-guarded so a
+     * landing after close/reopen cannot touch the new session. */
+    assert(viewer.includes('headerDone.then(function () {') &&
+           viewer.includes("state.lidar !== session || !state.open || generation !== openGeneration || session.ready") &&
+           viewer.includes('session.ready = true;') &&
+           viewer.includes('applyResolvedTerrain();'),
+        'a late LiDAR header still applies the terrain and hillshade to the open view');
     /* A parked map's stale firstSync handler must not consume the new
      * generation's first sync (the reopen veil that never lifted). */
     assert(viewer.includes('!state.firstSyncDone && generation === openGeneration'),
