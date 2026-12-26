@@ -28,7 +28,7 @@ assert.equal(clearance(0, 34), 60, 'safe area is not added a second time');
 assert.equal(clearance(0, 64), 80, 'larger OS insets are respected');
 assert(rule('body.is-pwa #map3d-focus .m3d-focus-card').includes('calc(100% - 16px - var(--m3d-focus-bottom-clearance))'));
 assert(rule('body.is-pwa.is-3d #map3d-bar').includes('142px'));
-assert(html.includes('css/map3d-terrain.css?v=20261224-lidar-combo-disc'));
+assert(html.includes('css/map3d-terrain.css?v=20261226-anim-minus-button'));
 assert(sw.includes('css/map3d-terrain.css?v=20261218-terrain-viewer-only'));
 console.log('PWA 3D clearance checks passed');
 assert(rule('body.is-pwa.is-3d #map3d-bar.collapsed .m3d-actions').includes('display: flex'));

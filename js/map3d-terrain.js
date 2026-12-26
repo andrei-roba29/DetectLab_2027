@@ -87,10 +87,8 @@
     var animFold = null;
     var animUI = null;
     var animLoading = null;
-    /* Feather-style glyphs drawn inline: a video camera for the bar button,
-     * a chevron for the window header's slide-up control. */
+    /* Feather-style glyph drawn inline: a video camera for the bar button. */
     var CAMERA_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>';
-    var CHEVRON_UP = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><polyline points="18 15 12 9 6 15"/></svg>';
     var toggleGroup = null;
     var toggleBtn = null;
     var refreshBtn = null;
@@ -2279,8 +2277,9 @@
      * js/tools-animation-ui.js, mounted in the Tools sheet as a fold) also
      * lives here, in a sliding window over the 3D view: the same dark-glass
      * card as the LiDAR focus dialog, anchored bottom-left, with a
-     * minimize button in its bottom bar that slides the body away. The
-     * bar's camera button toggles the whole window. One engine serves both
+     * compact '−' minimize button in the header's top-right corner that
+     * folds the body away. The bar's camera button toggles the whole
+     * window. One engine serves both
      * mounts (see
      * js/tools-animation-ui.js), so the poses set in the sheet and here are
      * the same poses. The tools' files are fetched on first open only,
@@ -2299,17 +2298,16 @@
         animWindow.innerHTML =
             '<div class="m3d-anim-head">' +
             '<h2 id="map3d-animation-title" class="m3d-anim-title">' + t('animation') + '</h2>' +
+            /* The minimize control is the compact '−' button at the header's
+             * top-right corner (it reads '+' while collapsed): it folds the
+             * body away, leaving just the title bar. */
+            '<button type="button" class="m3d-anim-min" aria-expanded="true" aria-controls="map3d-animation-body">−</button>' +
             '</div>' +
             '<div id="map3d-animation-body" class="m3d-anim-body">' +
             /* initToolsAnimation fills this <details> with its own summary +
              * .tl-body; the summary stays hidden (the window header already
              * carries the title) and the details stays open. */
             '<details class="m3d-anim-fold" id="map3d-animation-fold" open></details>' +
-            '</div>' +
-            '<div class="m3d-anim-foot">' +
-            '<button type="button" class="m3d-anim-min" aria-expanded="true" aria-controls="map3d-animation-body">' +
-            CHEVRON_UP + '<span class="m3d-anim-min-label"></span>' +
-            '</button>' +
             '</div>';
         document.body.appendChild(animWindow);
         animFold = animWindow.querySelector('#map3d-animation-fold');
@@ -2326,11 +2324,13 @@
         if (title) title.textContent = t('animation');
         var min = animWindow.querySelector('.m3d-anim-min');
         if (min) {
-            var label = t(animWindow.classList.contains('is-collapsed') ? 'animationExpand' : 'animationCollapse');
+            var collapsed = animWindow.classList.contains('is-collapsed');
+            var label = t(collapsed ? 'animationExpand' : 'animationCollapse');
             min.title = label;
             min.setAttribute('aria-label', label);
-            var minLabel = min.querySelector('.m3d-anim-min-label');
-            if (minLabel) minLabel.textContent = label;
+            /* The corner glyph is the state: '−' while the body shows,
+             * '+' while the window is folded to its title bar. */
+            min.textContent = collapsed ? '+' : '−';
         }
         if (animUI && typeof animUI.translate === 'function') animUI.translate();
     }
