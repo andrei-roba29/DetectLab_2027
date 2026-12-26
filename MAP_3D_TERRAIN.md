@@ -536,6 +536,18 @@ now asks the gate first and only opens when it is answered with a prepared disc:
    double that at 1–2 km, and sharper” report. At a fixed 1 km the opening view is always
    prepared at the layer's native detail. `window.DETECTLAB_LIDAR_3D.maxRadiusKm > 1`
    still raises the cap (and brings the slider back) for anyone who wants it.
+   **Installed-app (PWA) constraint (v528).** In the installed PWA, opening 3D
+   over any LiDAR hillshade always goes through this dialog forced onto the
+   chosen 1 km disc — there is no whole-layers scope to pick and no
+   hillshade-alone exception (v519 forced the disc only while lighting /
+   relief / analysis effects were on; hillshade alone opening whole kept
+   crashing the installed app, so the constraint now covers every entry).
+   Only the tiles inside the disc are fetched and prepared; all settings,
+   effects included, apply live over it, and in 2D the layer stays whole.
+   The lock is enforced centrally in `showDialog()` (`forceDisc` whenever
+   `standalonePWA()`), so the entry gate, the 3D bar's change button and the
+   dock's expand all obey it, with the radius pinned to 1 km. Browser tabs
+   keep the whole-layers / disc choice.
 2. **Every LiDAR layer switched on is offered, and the ticked ones are the decision.**
    The dialog lists every LiDAR layer the 2D map is showing, each with its own tick box —
    for a whole-layer entry as much as for a disc, where the box means “prepare this layer

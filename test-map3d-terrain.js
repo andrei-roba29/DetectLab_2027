@@ -83,7 +83,7 @@ const TAG = '20261215-live-lighting';           /* MapLibre itself (6.22.0)     
 const TAG_3D = '20261223-hist-zoom-clamp';       /* mirror (canvas tiles)          */
 const TAG_VIEWER = '20261226-no-globe-3d'; /* viewer (js)           */
 const TAG_CSS = '20261226-anim-minus-button';  /* viewer skin (css)              */
-const TAG_FOCUS = '20261225-lidar-combo-shade'; /* LiDAR focus (3D, one disc)   */
+const TAG_FOCUS = '20261226-pwa-hillshade-disc'; /* LiDAR focus (3D, one disc)   */
 const TAG_REGISTRY = '20261223-hist-lowzoom-guard'; /* shared registry (re-tagged by v488: historical-world PMTiles catalogue) */
 
 // ══════════════════════════════════════════════════════════════

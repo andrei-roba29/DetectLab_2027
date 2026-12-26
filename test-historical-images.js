@@ -99,7 +99,7 @@ const ASSETS = [
     'css/historical-imagery.css?v=20261221-historical-images',
     'css/styles.css?v=20261226-dropdown-fit',
     'css/terrain-sheet.css?v=14',
-    'js/visualization-modes.js?v=20261225-lidar-combo',
+    'js/visualization-modes.js?v=20261226-pwa-hillshade-disc',
     'js/map-app.js?v=20261224-drawing-window-pin',
     'js/vertical-opacity-control.js?v=20261223-hist-world-maps'
 ];
