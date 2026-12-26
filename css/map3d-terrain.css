@@ -674,9 +674,10 @@ body:not(.is-pwa).is-3d #map3d-bar.collapsed .m3d-actions { display: flex; }
 /* ── the Animation window (js/map3d-terrain.js) ──────────────────────────
  * terrain-viewer's Animation menu over the 3D view. The same card as the
  * focus dialog above — dark glass, gold edge, Outfit — anchored to the
- * free bottom-left strip while 3D is on. The minimize button in the
- * window's bottom bar slides the body away (its chevron turns to point
- * back up); the bar's camera button toggles the whole window. The fold's
+ * free bottom-left strip while 3D is on. The compact '−' minimize
+ * button in the header's top-right corner folds the body away, leaving
+ * just the title bar; the bar's camera button toggles the whole window.
+ * The fold's
  * own summary stays hidden: the header carries the title. Its controls
  * are styled by css/tools.css, whose .tl-* rules are scoped to this
  * window as well as to the sheet — re-skinned to this card's dark glass
@@ -727,45 +728,30 @@ body:not(.is-pwa).is-3d #map3d-bar.collapsed .m3d-actions { display: flex; }
     color: rgba(200, 169, 110, 0.98);
 }
 
-/* The minimize control lives in the window's bottom bar, styled like the
- * 3D bar's own buttons (.m3d-actions button). The chevron points down
- * while the body is shown ("minimize") and back up while collapsed
- * ("restore") — CHEVRON_UP points up unrotated, hence the 180° rest. */
-.m3d-anim-foot {
-    margin-top: 8px;
-    padding-top: 8px;
-    border-top: 1px solid rgba(184, 216, 240, 0.16);
-}
-
+/* The minimize control is the compact '−' button in the header's
+ * top-right corner: it folds the body away, leaving just the title bar
+ * (the glyph reads '+' while collapsed, to restore). */
 .m3d-anim-min {
+    flex: 0 0 auto;
+    margin-left: auto;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    width: 100%;
-    min-height: 36px;
-    padding: 5px 10px;
+    width: 28px;
+    height: 28px;
+    padding: 0;
     border-radius: 8px;
     border: 1px solid rgba(184, 216, 240, 0.24);
     background: rgba(22, 36, 62, 0.55);
     color: inherit;
     font: inherit;
-    font-size: 0.74rem;
+    font-size: 1rem;
     font-weight: 600;
-    letter-spacing: 0.02em;
+    line-height: 1;
     cursor: pointer;
 }
 
 .m3d-anim-min:hover { background: rgba(22, 36, 62, 0.9); }
-
-.m3d-anim-min svg {
-    display: block;
-    flex: 0 0 auto;
-    transition: transform 0.18s ease-out;
-    transform: rotate(180deg);
-}
-
-#map3d-animation-window.is-collapsed .m3d-anim-min svg { transform: none; }
 
 .m3d-anim-body {
     overflow-y: auto;

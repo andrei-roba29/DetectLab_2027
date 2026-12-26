@@ -57,7 +57,7 @@ assert(modes.includes('lidarCombo: lidarComboState'), 'modes: lidarCombo exposed
 for (const asset of [
     'js/lidar-3d-focus.js?v=20261225-lidar-combo-shade',
     'js/visualization-modes.js?v=20261225-lidar-combo',
-    'css/map3d-terrain.css?v=20261224-lidar-combo-disc'
+    'css/map3d-terrain.css?v=20261226-anim-minus-button'
 ])
     assert(html.includes(asset), `index.html loads ${asset}`);
 
