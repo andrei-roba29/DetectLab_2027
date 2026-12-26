@@ -356,6 +356,12 @@ body.apm-picking .leaflet-apmHotspots-pane * { pointer-events: none !important; 
     .apm-run-card { background: rgba(20, 23, 38, 0.95); }
 }
 .apm-run-card.is-live { text-align: left; padding-top: 12px; }
+/* Dropdowns inside the centred card stay anchored at the row start. */
+.apm-run-card .dl-select,
+.apm-run-card .dl-select-trigger,
+.apm-run-card .dl-select-list,
+.apm-run-card .dl-select-item,
+.apm-run-card .dl-select-group { text-align: left; }
 /* Window title bar: the title on the left, the way out on the right. */
 .apm-run-head {
     display: flex;
