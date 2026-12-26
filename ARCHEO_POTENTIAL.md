@@ -56,9 +56,18 @@ the heatmap and the legend all read from.
 2. Build a search circle from the **radius slider** (`#archeoPotDistance`,
    1–10 km; `currentRadiusM()`). Headless callers that pass no radius still get
    `SEARCH_RADIUS_M` (10 km).
-3. Load every known archaeological site intersecting the circle from DetectLab's
-   own API data already present in `window._localLayerData`
-   (layers `0` = RAN sites, `5` = tumuli, `6` = site-boundary polygons).
+3. Load every known archaeological site intersecting the circle from the
+   region's inventory source: Romania — `window._localLayerData` (layers
+   `0` = RAN sites, `5` = tumuli, `6` = site-boundary polygons); Denmark —
+   Fund og Fortidsminder (WFS); everywhere else — the national/regional
+   inventories archive (`sources-all.pmtiles`, js/archeo-dk-source.js).
+   Sites are collected for the circle **plus a triangulation apron**
+   (`radius + CONFIG.SCORING.DENSITY_RADIUS_M`, loaded the same way):
+   the Delaunay triangles, nearby counts and density around edge cells
+   need known sites *outside* the circle, and in sparse inventory
+   coverage the circle alone holds 0–2 sites — no triangles covering the
+   centre, every cell scoring ~0. Candidate cells still tile only the
+   search circle itself.
 4. Project the working area to local meters (center-latitude Web Mercator) and
    run a **Delaunay triangulation** (Bowyer–Watson) over the site coordinates.
    Triangles are bucketed in a uniform index (`TRI_INDEX_CELL_M`) so any point

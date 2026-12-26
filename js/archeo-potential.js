@@ -430,6 +430,23 @@
         };
     }
 
+    // Triangulation apron: triangles, nearby counts and density around
+    // cells at the circle's edge need KNOWN SITES OUTSIDE the search
+    // circle. Collecting only inside it starves the triangulation — in
+    // sparse inventory coverage (most of the WORLD) a 1-10 km circle
+    // holds 0-2 sites, no triangle covers the centre and every cell
+    // scores ~0, so the layer looked empty even where the national
+    // inventory around it is rich. The apron widens the collected site
+    // set (and the external load radius) by the widest scoring
+    // neighbourhood; candidate cells still tile only the search circle.
+    function triangulationApronM() {
+        var sc = CONFIG.SCORING || {};
+        return Math.max(sc.DENSITY_RADIUS_M || 0, sc.NEARBY_RADIUS_M || 0, 0);
+    }
+    function triangulationRadiusM(radiusM) {
+        return radiusM + triangulationApronM();
+    }
+
     // Wait until the app's layer data has been fetched (it loads on page
     // load asynchronously). Resolves with the raw layer data object.
     function waitForSiteData() {
@@ -468,7 +485,7 @@
             // ce s-a descărcat, nu mai pleacă un al doilea val de request-uri.
             if (!opts.forceReload && _externalSiteData && _externalMeta && _externalMeta.bbox &&
                 typeof api.bboxFor === 'function') {
-                var need = api.bboxFor(centerLat, centerLng, radiusM);
+                var need = api.bboxFor(centerLat, centerLng, triangulationRadiusM(radiusM));
                 var have = _externalMeta.bbox;
                 if (need[0] >= have[0] - 1e-9 && need[2] <= have[2] + 1e-9 &&
                     need[1] >= have[1] - 1e-9 && need[3] <= have[3] + 1e-9) {
@@ -476,7 +493,7 @@
                     return Promise.resolve(region);
                 }
             }
-            return api[loaderName](centerLat, centerLng, radiusM, {
+            return api[loaderName](centerLat, centerLng, triangulationRadiusM(radiusM), {
                 force: !!opts.forceReload,
                 isCancelled: opts.isCancelled
             }).then(function (res) {
@@ -1836,7 +1853,7 @@
             }
             var radii = regionRadii(region);
 
-            var ctx = collectSitesInRadius(centerLat, centerLng, radius, lat0);
+            var ctx = collectSitesInRadius(centerLat, centerLng, triangulationRadiusM(radius), lat0);
             ctx.center = projectToLocalMeters(centerLat, centerLng, lat0);
             ctx.centerLat = centerLat;
             ctx.centerLng = centerLng;
@@ -4269,7 +4286,7 @@
             }
             var radii = regionRadii(region);
 
-            var ctx = collectSitesInRadius(centerLat, centerLng, radius, lat0);
+            var ctx = collectSitesInRadius(centerLat, centerLng, triangulationRadiusM(radius), lat0);
             ctx.center = projectToLocalMeters(centerLat, centerLng, lat0);
             ctx.centerLat = centerLat;
             ctx.centerLng = centerLng;

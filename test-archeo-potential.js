@@ -1192,6 +1192,47 @@ console.log('\n[End-to-end pipeline]');
     sandbox.window.toggleArcheoPotentialLayer(true);
     check('layer on restores the results', sandbox.window._archeoPotentialState().resultsVisible === true);
 
+    /* ── 6. WORLD: inventarele naționale/regionale hrănesc triangularea ──
+       Toate siturile inventarului stau ÎN AFARA cercului de căutare (3 km),
+       la 3,4 km de centru — în șorțul de triangulare (rază + 3 km), nu în
+       cerc. Fără șorț, colectarea era goală: niciun triunghi, scoruri 0. */
+    {
+        const C = { lat: 48.85, lng: 2.35 }; // Paris — regiunea WORLD
+        const ringFeats = [];
+        for (let i = 0; i < 12; i++) {
+            const a = (i / 12) * Math.PI * 2;
+            const dKm = 3.4;
+            const lat = C.lat + (dKm / 111.32) * Math.sin(a);
+            const lng = C.lng + (dKm / (111.32 * Math.cos(C.lat * Math.PI / 180))) * Math.cos(a);
+            ringFeats.push({ id: 'inv-' + i, geometry: { type: 'Point', coordinates: [lng, lat] },
+                             properties: { name: 'Inventory ' + i, __inv: true } });
+        }
+        let requestedRadius = null;
+        const wideBox = [C.lng - 0.2, C.lat - 0.2, C.lng + 0.2, C.lat + 0.2];
+        sandbox.window.DetectLabArcheoRegions = {
+            REGIONS: { WORLD: { id: 'WORLD', bounds: null, siteRadiusM: 600, siteBufferM: 100, uat: false } },
+            regionFor: () => ({ id: 'WORLD', bounds: null, siteRadiusM: 600, siteBufferM: 100, uat: false }),
+            bboxFor: (lat, lng, rM) => { const d = rM / 111320, dc = d / Math.max(0.05, Math.cos(lat * Math.PI / 180)); return [lng - dc, lat - d, lng + dc, lat + d]; },
+            loadInventorySites: (lat, lng, radiusM) => {
+                requestedRadius = radiusM;
+                return Promise.resolve({
+                    data: { 0: { type: 'FeatureCollection', features: ringFeats }, 6: { type: 'FeatureCollection', features: [] } },
+                    meta: { region: 'WORLD', failed: 0, sources: [{ id: 'inventories', count: ringFeats.length }],
+                            points: ringFeats.length, polygons: 0, bbox: wideBox }
+                });
+            }
+        };
+        const f2 = await D.computePotentialField(C.lat, C.lng, 3000, { mode: 'bubbles' });
+        check('WORLD run reads the national/regional inventories region', f2.status === 'ok' && f2.region === 'WORLD', f2.status + '/' + f2.region);
+        check('inventory loader asked for circle + triangulation apron', requestedRadius === 6000, requestedRadius);
+        check('inventory sites outside the circle feed the triangulation', f2.ctx.sites.length === 12, f2.ctx.sites.length);
+        const maxScore = Math.max(0, ...(f2.results || []).map((r) => r.score || 0), ...(f2.bubbles || []).map((b) => b.score || 0));
+        check('cells inside the circle score from the apron triangles', f2.stats.scored > 0 && maxScore >= 0.25,
+            'scored=' + f2.stats.scored + ' max=' + maxScore.toFixed(3));
+        delete sandbox.window.DetectLabArcheoRegions;
+        if (typeof sandbox.window._archeoPotentialResetCache === 'function') sandbox.window._archeoPotentialResetCache();
+    }
+
     console.log(failures === 0 ? '\nALL TESTS PASSED' : '\n' + failures + ' TEST(S) FAILED');
     process.exit(failures === 0 ? 0 : 1);
 })();

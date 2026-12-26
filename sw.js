@@ -1276,7 +1276,7 @@
 // v524: installed-app layers window: dropdowns no longer push it sideways.
 // v526: Animation window minimizes from the header corner '−' button
 // (js/map3d-terrain.js, css/map3d-terrain.css).
-const CACHE_NAME = 'detectlab-v532-wikidata-settlement-classes';
+const CACHE_NAME = 'detectlab-v533-potential-inventory-triangulation';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1636,8 +1636,8 @@ const PRECACHE_URLS = [
   'js/apm-next/apm-ui.js?v=20261224-wikidata-train',
   'js/apm-next/apm-i18n.js?v=20261224-wikidata-train',
   'js/apm-next/apm-pipeline.js?v=20261224-wikidata-train',
-  'js/archeo-dk-source.js?v=20261224-world-heritage-resilience',
-  'js/archeo-potential.js?v=20261224-world-heritage-resilience',
+  'js/archeo-dk-source.js?v=20261226-potential-inventory-triangulation',
+  'js/archeo-potential.js?v=20261226-potential-inventory-triangulation',
   'js/archeo-report.js?v=20261224-world-report',
   'js/archeo-report-pdf.js?v=20261224-world-report',
   'js/translations.js?v=20261224-world-report',
