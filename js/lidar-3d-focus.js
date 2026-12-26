@@ -203,10 +203,12 @@
             pickNone: 'Bifează cel puțin un strat LiDAR.',
             noLayersPicked: 'Niciun strat LiDAR bifat.',
             cap: RADIUS_CHOICE ? 'maximum ' + MAX_RADIUS_KM + ' km' : '',
-            /* Installed app only: the whole-layer scope is not offered while
-             * lighting/relief/analysis effects are on (v519). */
-            comboNote: 'Cu efecte (lumină, relief sau analiză) active, în 3D se pregătește doar discul de {km} km — ' +
-                'pentru funcționarea optimă a aplicației instalate. În 2D, efectele rămân active pe toată suprafața.',
+            /* Installed app (PWA) only: hillshade in 3D always prepares just
+             * the chosen 1 km disc (v528; v519 forced it only with effects
+             * on) — the whole national pyramid is what crashed the app. */
+            comboNote: 'În aplicația instalată (PWA), hillshade-ul LiDAR se vizualizează în 3D doar pe discul de {km} km ' +
+                'ales de tine — doar zona aceasta este descărcată și pregătită pentru 3D, pentru a evita blocarea aplicației. ' +
+                'Toate setările, inclusiv efectele, se aplică live pe disc; în 2D, stratul rămâne întreg.',
             warnTitle: 'Zonă de vizualizat în 3D',
             warnText: 'Ai activat efecte (lumină / relief / analiză) peste stratul LiDAR întreg, în 3D. ' +
                 'Pentru funcționarea optimă, alege o zonă de {km} km pe care să o vizualizezi în 3D cu toate setările aplicate live.',
@@ -267,8 +269,9 @@
             pickNone: 'Tick at least one LiDAR layer.',
             noLayersPicked: 'No LiDAR layer ticked.',
             cap: RADIUS_CHOICE ? 'maximum ' + MAX_RADIUS_KM + ' km' : '',
-            comboNote: 'With effects (lighting, relief or analysis) on, 3D prepares only the {km} km disc — ' +
-                'required for smooth running of the installed app. In 2D the effects stay active over the whole surface.',
+            comboNote: 'In the installed app (PWA), LiDAR hillshade is viewed in 3D only over the {km} km disc you pick — ' +
+                'only that area is downloaded and prepared for 3D, to keep the app from crashing. ' +
+                'All settings, effects included, apply live over the disc; in 2D the layer stays whole.',
             warnTitle: 'Area to view in 3D',
             warnText: 'You turned on effects (lighting / relief / analysis) over the whole LiDAR layer in 3D. ' +
                 'For optimal performance, choose a {km} km area to view in 3D with all settings applied live.',
@@ -906,7 +909,9 @@
         deferred: null,
         mode: 'gate',
         scope: DEFAULT_SCOPE,   /* 'full' (whole layers) or 'disc' (1 km)      */
-        forceDisc: false,       /* installed app + effects on: disc only (v519) */
+        forceDisc: false,       /* disc only, no whole layers: forced in the
+                                   installed app (PWA) always (v528), and by
+                                   the live combo warning (v519) */
         layers: [],             /* every LiDAR layer on the 2D map, topmost last */
         picks: {},              /* key → the entry the user ticked             */
         chosen: null,           /* the first ticked entry (kept for the dock
@@ -1075,7 +1080,7 @@
 
     /* ── the scope: how much of the LiDAR goes into 3D ──────────────────── */
     function setScope(scope) {
-        /* A forced disc (installed app with effects on) has no whole layers. */
+        /* A forced disc (the installed app's 1 km constraint) has no whole layers. */
         if (dialog.forceDisc && normalScope(scope) !== SCOPE_DISC) return;
         var next = normalScope(scope) || DEFAULT_SCOPE;
         if (dialog.scope === next) { paintDialog(); return; }
@@ -1270,12 +1275,17 @@
         }
         dialog.chosen = pickedEntries()[0] || defaultLayer(dialog.layers);
         dialog.scope = normalScope(options.scope) || (previous && normalScope(previous.scope)) || lastScope;
-        dialog.forceDisc = !!options.forceDisc;
+        /* The installed app (PWA) constraint (v528): hillshade in 3D is
+         * fetched over the chosen 1 km disc only. Enforced here, centrally,
+         * so EVERY way into this dialog obeys it — the entry gate, the 3D
+         * bar's change button and the dock's expand — not just the gate. */
+        dialog.forceDisc = !!options.forceDisc || standalonePWA();
         if (dialog.forceDisc) dialog.scope = SCOPE_DISC;
         lastScope = dialog.scope;
         var previousRadius = previous ? (previous.mask ? previous.mask.radiusKm : previous.radiusKm) : null;
         dialog.radiusKm = Math.max(MIN_RADIUS_KM, Math.min(MAX_RADIUS_KM,
             Number(options.radiusKm) || Number(previousRadius) || DEFAULT_RADIUS_KM));
+        if (standalonePWA()) dialog.radiusKm = 1;
         var center = null;
         try {
             var map = leafletMap();
@@ -1910,19 +1920,6 @@
         return !!(root.navigator && root.navigator.standalone === true);
     }
 
-    /* What the visualization modes have on (js/visualization-modes.js):
-     * { hillshade, effects: ['relief'|'analysis'|'lighting', …] } or null
-     * when the modes are not built yet. */
-    function vizComboState() {
-        var viz = root.DetectLabVisualization;
-        if (!viz || typeof viz.lidarCombo !== 'function') return null;
-        try {
-            return viz.lidarCombo();
-        } catch (e) {
-            return null;
-        }
-    }
-
     /* The Hillshade row's own LiDAR overlay (js/visualization-modes.js):
      * { key, label, layer } or null. */
     function vizShadeState() {
@@ -2023,23 +2020,21 @@
             try { clearDisc(); } catch (e3) {}
             return Promise.resolve(true);
         }
-        /* Installed app (PWA) only: with lighting / relief / analysis effects
-         * on, 3D prepares the 1 km disc only (no whole layers to choose);
-         * LiDAR hillshade alone opens entirely, with no dialog at all. The
-         * photo filter keeps its own flow below. */
+        /* Installed app (PWA) only (v528): LiDAR hillshade in 3D ALWAYS
+         * prepares just the 1 km disc the user picks — no whole layers, no
+         * hillshade-alone exception. Fetching/preparing the whole national
+         * pyramid is what crashed the installed app; in 2D nothing changes
+         * (the layer stays whole there, effects included). v519 forced the
+         * disc only with lighting/relief/analysis effects on; the crash
+         * reports against hillshade alone in the PWA extend the constraint
+         * to every entry. showDialog() re-enforces the same lock centrally
+         * (bar button, dock) in standalone. The photo filter keeps its own
+         * flow below (already a 1 km disc). */
         if (standalonePWA() && !usePhoto) {
-            var combo = vizComboState();
-            if (combo && Array.isArray(combo.effects) && combo.effects.length) {
-                return showDialog({ mode: 'gate', scope: 'disc', radiusKm: 1, forceDisc: true }).then(function (result) {
-                    if (!result || result.cancelled) return false;
-                    return true; /* applyFocus() already ran in confirmDialog */
-                });
-            }
-            if (combo) {
-                try { if (api && api.getLidarFocus && api.getLidarFocus()) api.clearLidarFocus(); } catch (e2) {}
-                try { clearDisc(); } catch (e3) {}
-                return Promise.resolve(true);
-            }
+            return showDialog({ mode: 'gate', scope: 'disc', radiusKm: 1, forceDisc: true }).then(function (result) {
+                if (!result || result.cancelled) return false;
+                return true; /* applyFocus() already ran in confirmDialog */
+            });
         }
         /* The photo filter is image-only, not elevation. For the same chosen
          * area its processed pixels are draped over the 3D terrain. */

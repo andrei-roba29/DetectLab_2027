@@ -179,9 +179,13 @@ window.initVisualizationModes = function (host) {
         const key = options.settings.shade.lidar;
         return H && typeof key === 'string' && H.layer(key) ? key : '';
     };
-    /* Installed-app (PWA) rule for LiDAR in 3D (js/lidar-3d-focus.js): with
-       lighting, relief or analysis effects on, the 3D view prepares a 1 km
-       disc instead of drawing the whole national pyramid. This module only
+    /* Installed-app (PWA) rule for LiDAR hillshade in 3D
+       (js/lidar-3d-focus.js): since v528 EVERY 3D entry over LiDAR
+       hillshade prepares just the chosen 1 km disc — with or without
+       effects (v519 forced it only with lighting/relief/analysis on, and
+       hillshade alone opened whole, which kept crashing the installed
+       app). The live check below remains as a safety net for effects
+       switched on over a whole layer already in 3D. This module only
        reports the combination and turns the effect rows off on request. */
     /* The Hillshade row's own LiDAR overlay, when it is the row's source:
        the 3D focus (js/lidar-3d-focus.js) treats it as a LiDAR layer in the

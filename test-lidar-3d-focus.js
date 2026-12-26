@@ -50,7 +50,7 @@ const viewerSource = read('js/map3d-terrain.js');
 const focusSource = read('js/lidar-3d-focus.js');
 
 /* Every build that changes the LiDAR 3D focus path bumps its own tag. */
-const TAG = '20261225-lidar-combo-shade';
+const TAG = '20261226-pwa-hillshade-disc';
 const TAG_MIRROR = '20261223-hist-zoom-clamp';
 const TAG_VIEWER = '20261226-no-globe-3d';
 const TAG_CSS = '20261226-anim-minus-button';

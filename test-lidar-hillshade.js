@@ -257,7 +257,7 @@ async function main() {
     for (const asset of [
         'js/lidar-hillshade.js?v=4',
         'js/map-app.js?v=20261224-drawing-window-pin',
-        'js/visualization-modes.js?v=20261225-lidar-combo',
+        'js/visualization-modes.js?v=20261226-pwa-hillshade-disc',
         'js/terrain-options.js?v=18',
         'js/terrain-tiles.js?v=13',
         'js/terrain-gl.js?v=10'
