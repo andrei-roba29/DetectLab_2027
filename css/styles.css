@@ -10086,3 +10086,11 @@ a.dl-gmaps-directions-btn {
     text-transform: uppercase;
     opacity: 0.6;
 }
+
+/* An open list paints above the rows that follow it. A select's own class
+ * can make its wrapper a stacking context (.apm-select has opacity: 0.9),
+ * which would otherwise trap the list underneath them. */
+.dl-select:has(> .dl-select-list:not([hidden])) {
+    z-index: 61;
+    opacity: 1;
+}

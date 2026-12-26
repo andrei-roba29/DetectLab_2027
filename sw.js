@@ -1274,7 +1274,7 @@
 // the UNESCO World Heritage + Components point layers in Heritage
 // (js/heritage-global.js, external GeoJSON/PMTiles, terrain-viewer entries).
 // v524: installed-app layers window: dropdowns no longer push it sideways.
-const CACHE_NAME = 'detectlab-v524-pwa-panel';
+const CACHE_NAME = 'detectlab-v525-dropdown-fit';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1375,7 +1375,7 @@ const PRECACHE_URLS = [
   'js/terrain-gl.js?v=10',
   'js/terrain-options.js?v=18',
   // v520: every dropdown drawn by the frontend (js/dl-dropdown.js + .dl-select in styles.css).
-  'js/dl-dropdown.js?v=2',
+  'js/dl-dropdown.js?v=3',
   'js/lidar-hillshade.js?v=4',
   // v491: the LiDAR coverage outline, Default settings tick, Reset buttons (see the CACHE_NAME note).
   'css/terrain-sheet.css?v=14',
@@ -1440,7 +1440,7 @@ const PRECACHE_URLS = [
   'js/historical-imagery.js?v=20261223-hist-lowzoom-guard',
   'js/historical-imagery-ui.js?v=20261221-historical-images',
   'css/historical-imagery.css?v=20261221-historical-images',
-  'css/styles.css?v=20261224-frontend-dropdowns',
+  'css/styles.css?v=20261226-dropdown-fit',
   'css/terrain-sheet.css?v=9',
   'js/visualization-modes.js?v=16',
   'js/map-app.js?v=20261221-historical-images',
