@@ -129,10 +129,67 @@
             list.hidden = false;
             trigger.setAttribute('aria-expanded', 'true');
             root.document.addEventListener('pointerdown', outside, true);
-            var rect = wrap.getBoundingClientRect();
-            wrap.classList.toggle('dl-select-up', rect.bottom + Math.min(list.scrollHeight, 264) > root.innerHeight - 8);
+            fitVertically();
+            fitHorizontally();
+            // Scroll the list only. scrollIntoView() also scrolls every
+            // ancestor, which pushed the whole layers window sideways.
             var current = list.querySelector('[aria-selected="true"]');
-            if (current) current.scrollIntoView({ block: 'nearest' });
+            if (current) {
+                var bottom = current.offsetTop + current.offsetHeight;
+                if (current.offsetTop < list.scrollTop) list.scrollTop = current.offsetTop;
+                else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
+            }
+        }
+        /* The screen, narrowed by every ancestor that clips on this axis. */
+        function visibleBox(axis) {
+            var x = axis === 'x';
+            var view = root.document.documentElement;
+            var min = 4;
+            var max = ((x ? view.clientWidth : root.innerHeight) || root.innerWidth) - 4;
+            for (var node = wrap.parentElement; node && node !== root.document.body; node = node.parentElement) {
+                var style = root.getComputedStyle(node);
+                if ((x ? style.overflowX : style.overflowY) === 'visible') continue;
+                var box = node.getBoundingClientRect();
+                min = Math.max(min, (x ? box.left : box.top) + 4);
+                max = Math.min(max, (x ? box.right : box.bottom) - 4);
+            }
+            return { min: min, max: max };
+        }
+        /* Open towards the side with room and never past the panel's edge:
+         * a list that opened upwards out of a scrolling panel could not be
+         * reached at all. */
+        function fitVertically() {
+            list.style.maxHeight = '';
+            wrap.classList.remove('dl-select-up');
+            var rect = wrap.getBoundingClientRect();
+            var box = visibleBox('y');
+            var wanted = Math.min(list.scrollHeight + 2, 264);
+            var below = box.max - rect.bottom - 4;
+            var above = rect.top - box.min - 4;
+            var up = below < wanted && above > below;
+            wrap.classList.toggle('dl-select-up', up);
+            var room = up ? above : below;
+            if (room > 0 && room < wanted) list.style.maxHeight = Math.max(room, 40) + 'px';
+        }
+        /* Keep the list inside the screen and inside whatever panel clips it:
+         * a select near the right edge would otherwise open half outside. */
+        function fitHorizontally() {
+            list.style.left = '';
+            list.style.maxWidth = '';
+            list.style.minWidth = '';
+            var box = visibleBox('x');
+            var min = box.min;
+            var max = box.max;
+            if (max <= min) return;
+            if (list.getBoundingClientRect().width > max - min) {
+                list.style.minWidth = '0';
+                list.style.maxWidth = (max - min) + 'px';
+            }
+            var rect = list.getBoundingClientRect();
+            var shift = 0;
+            if (rect.right > max) shift = max - rect.right;
+            if (rect.left + shift < min) shift = min - rect.left;
+            if (shift) list.style.left = shift + 'px';
         }
         trigger.addEventListener('click', function () {
             if (list.hidden) open();
