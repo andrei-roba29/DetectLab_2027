@@ -674,10 +674,10 @@ const TAG_REGISTRY = '20261223-hist-lowzoom-guard'; /* shared registry (re-tagge
     const animBodyRule = (skin.match(/\.m3d-anim-body \{[^}]*\}/) || [''])[0];
     assert(animBodyRule.includes('overflow-x: hidden') && animBodyRule.includes('overflow-y: auto'),
         'the Animation window body scrolls vertically only');
-    assert(skin.includes('#map3d-animation-window .tl-body .tl-btn') &&
-           skin.includes('#map3d-animation-window .tl-body .tl-btn[aria-pressed="true"]') &&
-           skin.includes('#map3d-animation-window .tl-body .tl-switch input:checked + i') &&
-           skin.includes('#map3d-animation-window .tl-body .tl-input'),
+    assert(skin.includes('#map3d-animation-window.m3d-anim-window .tl-body .tl-btn') &&
+           skin.includes('#map3d-animation-window.m3d-anim-window .tl-body .tl-btn[aria-pressed="true"]') &&
+           skin.includes('#map3d-animation-window.m3d-anim-window .tl-body .tl-switch input:checked + i') &&
+           skin.includes('#map3d-animation-window.m3d-anim-window .tl-body .tl-input'),
         "the fold's controls are re-skinned to the window's dark glass");
     assert(skin.includes('.m3d-anim-min') && skin.includes('is-collapsed .m3d-anim-min svg'),
         'the minimize button carries the collapsed-state chevron rotation');
