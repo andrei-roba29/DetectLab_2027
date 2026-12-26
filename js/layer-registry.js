@@ -2704,6 +2704,279 @@
             notes: 'One PMTiles v3 archive (JPEG raster, EPSG:3857, z0–z14) on Supabase Storage; read with HTTP range requests — never through the tile proxy. The zoom window and the extent are re-read from the archive header at runtime.'
         },
         {
+            /* bukowina1856 — Charta Principatelor (1864) (PMTiles raster archive, Bukowina1856 / USV
+             * digitisation, public Supabase bucket „Harti"). The archive's
+             * own header carries the zoom window and the extent; the numbers
+             * here are what the layer starts with (js/historical-pmtiles.js
+             * re-reads them at runtime). `countries` is the curated ISO-A2
+             * list of the modern countries the sheet really covers —
+             * recomputed from the picker atlas (data/countries-50m.json) by
+             * test-bukowina1856-premium.js; mirrored by COVERAGE in
+             * js/historical-pmtiles.js and LAYER_COUNTRIES in js/map-app.js.
+             * The `pmtiles` protocol is registered once, globally, by the
+             * existing MapLibre plumbing — the 3D view reads the same
+             * archive through directTemplate(). Tiles are Web Mercator
+             * (EPSG:3857) exactly as MapLibre expects: no reprojection, and
+             * no ETRS89 conversion for web display (WGS84/ETRS89 differ by
+             * <1 m; ETRS belongs only to a future export module). */
+            id: 'premium.charta-principatelor-1864', group: 'hist-premium', z: 841, kind: 'pmtiles',
+            title: {
+                "en": "Charta Principatelor (1864)",
+                "ro": "Charta Principatelor (1864)",
+                "de": "Charta Principatelor (1864)",
+                "fr": "Charta Principatelor (1864)",
+                "it": "Charta Principatelor (1864)",
+                "es": "Charta Principatelor (1864)",
+                "pl": "Karta Księstw (1864)",
+                "uk": "Карта князівств (1864)",
+                "hu": "A Fejedelemségek térképe (1864)",
+                "cs": "Mapa knížectví (1864)",
+                "sk": "Mapa kniežatstiev (1864)",
+                "nl": "Charta Principatelor (1864)",
+                "bg": "Карта на княжествата (1864)",
+                "el": "Χάρτα των Ηγεμονιών (1864)",
+                "pt": "Charta Principatelor (1864)",
+                "da": "Charta Principatelor (1864)",
+                "sv": "Charta Principatelor (1864)",
+                "no": "Charta Principatelor (1864)",
+                "fi": "Charta Principatelor (1864)",
+                "et": "Charta Principatelor (1864)",
+                "lv": "Charta Principatelor (1864)",
+                "lt": "Charta Principatelor (1864)",
+                "hr": "Charta Principatelor (1864)",
+                "sr": "Карта кнежевина (1864)",
+                "sl": "Charta Principatelor (1864)",
+                "ru": "Карта княжеств (1864)",
+                "sq": "Charta Principatelor (1864)"
+            },
+            url: 'https://dacboefvooxgsngxkavx.supabase.co/storage/v1/object/public/Harti/bukowina1856/Charta_Principatelor.pmtiles',
+            tileSize: 256, minZoom: 0, maxZoom: 20, minNativeZoom: 1, maxNativeZoom: 11, opacity: 0.80,
+            bounds: [[42.9138677, 21.4526541], [48.9559323, 30.9714402]],
+            countries: ['BG', 'HU', 'MD', 'RO', 'RS', 'SK', 'UA'],
+            attribution: 'Charta Principateloru Unite ale României (1864) — digitizare: USV · Sursă: bukowina1856.eu',
+            cors: 'unknown', proxy: 'never',
+            ui: { toggle: 'charta1864MapToggle', slider: 'charta1864MapOpacitySlider', pct: 'charta1864MapPct', status: 'charta1864MapStatus', fn: 'toggleCharta1864Map', opacityFn: 'setCharta1864MapOpacity', var2d: '_charta1864MapLayer', parent: 'histPremiumToggle' },
+            notes: 'One PMTiles v3 archive (JPEG raster, EPSG:3857, z1–z11) on Supabase Storage; read with HTTP range requests — never through the tile proxy. Country list verified against the picker atlas: SK covers 0.8% of the bounds (marginal, kept per the publisher list).'
+        },
+        {
+            /* bukowina1856 — Siebenbürgen (1859) (PMTiles raster archive, Bukowina1856 / USV
+             * digitisation, public Supabase bucket „Harti"). The archive's
+             * own header carries the zoom window and the extent; the numbers
+             * here are what the layer starts with (js/historical-pmtiles.js
+             * re-reads them at runtime). `countries` is the curated ISO-A2
+             * list of the modern countries the sheet really covers —
+             * recomputed from the picker atlas (data/countries-50m.json) by
+             * test-bukowina1856-premium.js; mirrored by COVERAGE in
+             * js/historical-pmtiles.js and LAYER_COUNTRIES in js/map-app.js.
+             * The `pmtiles` protocol is registered once, globally, by the
+             * existing MapLibre plumbing — the 3D view reads the same
+             * archive through directTemplate(). Tiles are Web Mercator
+             * (EPSG:3857) exactly as MapLibre expects: no reprojection, and
+             * no ETRS89 conversion for web display (WGS84/ETRS89 differ by
+             * <1 m; ETRS belongs only to a future export module). */
+            id: 'premium.siebenburgen-1859', group: 'hist-premium', z: 842, kind: 'pmtiles',
+            title: {
+                "en": "Siebenbürgen (1859)",
+                "ro": "Siebenbürgen (1859)",
+                "de": "Siebenbürgen (1859)",
+                "fr": "Siebenbürgen (1859)",
+                "it": "Siebenbürgen (1859)",
+                "es": "Siebenbürgen (1859)",
+                "pl": "Siedmiogród (1859)",
+                "uk": "Siebenbürgen (1859)",
+                "hu": "Erdély (1859)",
+                "cs": "Siebenbürgen (1859)",
+                "sk": "Siebenbürgen (1859)",
+                "nl": "Siebenbürgen (1859)",
+                "bg": "Siebenbürgen (1859)",
+                "el": "Siebenbürgen (1859)",
+                "pt": "Siebenbürgen (1859)",
+                "da": "Siebenbürgen (1859)",
+                "sv": "Siebenbürgen (1859)",
+                "no": "Siebenbürgen (1859)",
+                "fi": "Siebenbürgen (1859)",
+                "et": "Siebenbürgen (1859)",
+                "lv": "Siebenbürgen (1859)",
+                "lt": "Siebenbürgen (1859)",
+                "hr": "Siebenbürgen (1859)",
+                "sr": "Siebenbürgen (1859)",
+                "sl": "Siebenbürgen (1859)",
+                "ru": "Siebenbürgen (1859)",
+                "sq": "Siebenbürgen (1859)"
+            },
+            url: 'https://dacboefvooxgsngxkavx.supabase.co/storage/v1/object/public/Harti/bukowina1856/Siebenburgen_1859.pmtiles',
+            tileSize: 256, minZoom: 0, maxZoom: 20, minNativeZoom: 1, maxNativeZoom: 14, opacity: 0.80,
+            bounds: [[45.2059494, 22.2319317], [47.729995, 26.7036896]],
+            countries: ['RO'],
+            attribution: 'Administrativ Karte des Grossfürstenthums Siebenbürgen (1859, 1:144 000) — digitizare: USV · Sursă: bukowina1856.eu',
+            cors: 'unknown', proxy: 'never',
+            ui: { toggle: 'siebenburgen1859MapToggle', slider: 'siebenburgen1859MapOpacitySlider', pct: 'siebenburgen1859MapPct', status: 'siebenburgen1859MapStatus', fn: 'toggleSiebenburgen1859Map', opacityFn: 'setSiebenburgen1859MapOpacity', var2d: '_siebenburgen1859MapLayer', parent: 'histPremiumToggle' },
+            notes: 'One PMTiles v3 archive (JPEG raster, EPSG:3857, z1–z14) on Supabase Storage. The UA/HU slivers of the bounds are <0.05% (verified against the picker atlas) and are ignored in v1: Romania only.'
+        },
+        {
+            /* bukowina1856 — Kummerer (1855) (PMTiles raster archive, Bukowina1856 / USV
+             * digitisation, public Supabase bucket „Harti"). The archive's
+             * own header carries the zoom window and the extent; the numbers
+             * here are what the layer starts with (js/historical-pmtiles.js
+             * re-reads them at runtime). `countries` is the curated ISO-A2
+             * list of the modern countries the sheet really covers —
+             * recomputed from the picker atlas (data/countries-50m.json) by
+             * test-bukowina1856-premium.js; mirrored by COVERAGE in
+             * js/historical-pmtiles.js and LAYER_COUNTRIES in js/map-app.js.
+             * The `pmtiles` protocol is registered once, globally, by the
+             * existing MapLibre plumbing — the 3D view reads the same
+             * archive through directTemplate(). Tiles are Web Mercator
+             * (EPSG:3857) exactly as MapLibre expects: no reprojection, and
+             * no ETRS89 conversion for web display (WGS84/ETRS89 differ by
+             * <1 m; ETRS belongs only to a future export module). */
+            id: 'premium.kummerer-1855', group: 'hist-premium', z: 843, kind: 'pmtiles',
+            title: {
+                "en": "Kummerer (1855)",
+                "ro": "Kummerer (1855)",
+                "de": "Kummerer (1855)",
+                "fr": "Kummerer (1855)",
+                "it": "Kummerer (1855)",
+                "es": "Kummerer (1855)",
+                "pl": "Kummerer (1855)",
+                "uk": "Kummerer (1855)",
+                "hu": "Kummerer (1855)",
+                "cs": "Kummerer (1855)",
+                "sk": "Kummerer (1855)",
+                "nl": "Kummerer (1855)",
+                "bg": "Kummerer (1855)",
+                "el": "Kummerer (1855)",
+                "pt": "Kummerer (1855)",
+                "da": "Kummerer (1855)",
+                "sv": "Kummerer (1855)",
+                "no": "Kummerer (1855)",
+                "fi": "Kummerer (1855)",
+                "et": "Kummerer (1855)",
+                "lv": "Kummerer (1855)",
+                "lt": "Kummerer (1855)",
+                "hr": "Kummerer (1855)",
+                "sr": "Kummerer (1855)",
+                "sl": "Kummerer (1855)",
+                "ru": "Kummerer (1855)",
+                "sq": "Kummerer (1855)"
+            },
+            url: 'https://dacboefvooxgsngxkavx.supabase.co/storage/v1/object/public/Harti/bukowina1856/Kummerer_1855.pmtiles',
+            tileSize: 256, minZoom: 0, maxZoom: 20, minNativeZoom: 1, maxNativeZoom: 14, opacity: 0.80,
+            bounds: [[46.8116094, 18.3936692], [50.8712902, 26.6844006]],
+            countries: ['CZ', 'HU', 'PL', 'RO', 'SK', 'UA'],
+            attribution: 'Harta administrativă a Regatelor Galiției și Lodomeriei (Kummerer, 1855) — digitizare: USV · Sursă: bukowina1856.eu',
+            cors: 'unknown', proxy: 'never',
+            ui: { toggle: 'kummerer1855MapToggle', slider: 'kummerer1855MapOpacitySlider', pct: 'kummerer1855MapPct', status: 'kummerer1855MapStatus', fn: 'toggleKummerer1855Map', opacityFn: 'setKummerer1855MapOpacity', var2d: '_kummerer1855MapLayer', parent: 'histPremiumToggle' },
+            notes: 'One PMTiles v3 archive (JPEG raster, EPSG:3857, z1–z14) on Supabase Storage. CZ covers 0.4% of the bounds (marginal, kept per the publisher list); the MD sliver is 0.01% and ignored in v1 (verified against the picker atlas).'
+        },
+        {
+            /* bukowina1856 — Mieg (1778) (PMTiles raster archive, Bukowina1856 / USV
+             * digitisation, public Supabase bucket „Harti"). The archive's
+             * own header carries the zoom window and the extent; the numbers
+             * here are what the layer starts with (js/historical-pmtiles.js
+             * re-reads them at runtime). `countries` is the curated ISO-A2
+             * list of the modern countries the sheet really covers —
+             * recomputed from the picker atlas (data/countries-50m.json) by
+             * test-bukowina1856-premium.js; mirrored by COVERAGE in
+             * js/historical-pmtiles.js and LAYER_COUNTRIES in js/map-app.js.
+             * The `pmtiles` protocol is registered once, globally, by the
+             * existing MapLibre plumbing — the 3D view reads the same
+             * archive through directTemplate(). Tiles are Web Mercator
+             * (EPSG:3857) exactly as MapLibre expects: no reprojection, and
+             * no ETRS89 conversion for web display (WGS84/ETRS89 differ by
+             * <1 m; ETRS belongs only to a future export module). */
+            id: 'premium.mieg-1778', group: 'hist-premium', z: 844, kind: 'pmtiles',
+            title: {
+                "en": "Mieg (1778)",
+                "ro": "Mieg (1778)",
+                "de": "Mieg (1778)",
+                "fr": "Mieg (1778)",
+                "it": "Mieg (1778)",
+                "es": "Mieg (1778)",
+                "pl": "Mieg (1778)",
+                "uk": "Mieg (1778)",
+                "hu": "Mieg (1778)",
+                "cs": "Mieg (1778)",
+                "sk": "Mieg (1778)",
+                "nl": "Mieg (1778)",
+                "bg": "Mieg (1778)",
+                "el": "Mieg (1778)",
+                "pt": "Mieg (1778)",
+                "da": "Mieg (1778)",
+                "sv": "Mieg (1778)",
+                "no": "Mieg (1778)",
+                "fi": "Mieg (1778)",
+                "et": "Mieg (1778)",
+                "lv": "Mieg (1778)",
+                "lt": "Mieg (1778)",
+                "hr": "Mieg (1778)",
+                "sr": "Mieg (1778)",
+                "sl": "Mieg (1778)",
+                "ru": "Mieg (1778)",
+                "sq": "Mieg (1778)"
+            },
+            url: 'https://dacboefvooxgsngxkavx.supabase.co/storage/v1/object/public/Harti/bukowina1856/Mieg.pmtiles',
+            tileSize: 256, minZoom: 0, maxZoom: 20, minNativeZoom: 1, maxNativeZoom: 15, opacity: 0.80,
+            bounds: [[47.1331195, 24.3843057], [48.8003722, 26.7342476]],
+            countries: ['RO', 'UA'],
+            attribution: 'Harta Districtului Bucovina (Mieg, 1778, 1:28 800) — digitizare: USV · Sursă: bukowina1856.eu',
+            cors: 'unknown', proxy: 'never',
+            ui: { toggle: 'mieg1778MapToggle', slider: 'mieg1778MapOpacitySlider', pct: 'mieg1778MapPct', status: 'mieg1778MapStatus', fn: 'toggleMieg1778Map', opacityFn: 'setMieg1778MapOpacity', var2d: '_mieg1778MapLayer', parent: 'histPremiumToggle' },
+            notes: 'One PMTiles v3 archive (PNG raster with alpha, EPSG:3857, z1–z15) on Supabase Storage. MD covers only 0.13% of the bounds (verified against the picker atlas) and stays OUT in v1 until the sheet content at the eastern edge is confirmed visually; adding MD later is a one-word change in the three mirrored country lists.'
+        },
+        {
+            /* Legendarium (Volkssagen) — the bukowina1856 folklore points as
+             * ONE VECTOR PMTiles archive (MVT, source-layer `volkssagen`):
+             * 131 legends of Bukovina with Romanian/German titles, origin,
+             * place, description and photo links. Unlike the raster sheets
+             * above it is NOT read by js/historical-pmtiles.js (that reader
+             * is raster-only and says so) nor drawn as a MapLibre raster:
+             * js/historical-bukowina1856.js decodes the points with the
+             * shared js/pmtiles-decode.js reader into a Leaflet GeoJSON
+             * layer (popups carry the legend text), which the 3D mirror
+             * then drapes as plain vector geometry exactly like every other
+             * GeoJSON layer. Country list from the real points (RO+UA),
+             * not from the bounds alone. */
+            id: 'premium.legendarium-volkssagen', group: 'hist-premium', z: 845, kind: 'pmtiles-vector',
+            title: {
+                "en": "Legendarium (Volkssagen)",
+                "ro": "Legendarium (Volkssagen)",
+                "de": "Legendarium (Volkssagen)",
+                "fr": "Legendarium (Volkssagen)",
+                "it": "Legendarium (Volkssagen)",
+                "es": "Legendarium (Volkssagen)",
+                "pl": "Legendarium (Volkssagen)",
+                "uk": "Legendarium (Volkssagen)",
+                "hu": "Legendarium (Volkssagen)",
+                "cs": "Legendarium (Volkssagen)",
+                "sk": "Legendarium (Volkssagen)",
+                "nl": "Legendarium (Volkssagen)",
+                "bg": "Legendarium (Volkssagen)",
+                "el": "Legendarium (Volkssagen)",
+                "pt": "Legendarium (Volkssagen)",
+                "da": "Legendarium (Volkssagen)",
+                "sv": "Legendarium (Volkssagen)",
+                "no": "Legendarium (Volkssagen)",
+                "fi": "Legendarium (Volkssagen)",
+                "et": "Legendarium (Volkssagen)",
+                "lv": "Legendarium (Volkssagen)",
+                "lt": "Legendarium (Volkssagen)",
+                "hr": "Legendarium (Volkssagen)",
+                "sr": "Legendarium (Volkssagen)",
+                "sl": "Legendarium (Volkssagen)",
+                "ru": "Legendarium (Volkssagen)",
+                "sq": "Legendarium (Volkssagen)"
+            },
+            url: 'https://dacboefvooxgsngxkavx.supabase.co/storage/v1/object/public/Harti/bukowina1856/Legendarium.pmtiles',
+            sourceLayer: 'volkssagen',
+            tileSize: 256, minZoom: 0, maxZoom: 20, minNativeZoom: 1, maxNativeZoom: 15, opacity: 0.80,
+            bounds: [[47.3205995, 24.9245401], [48.6360950, 26.4428466]],
+            countries: ['RO', 'UA'],
+            attribution: 'Legendarium (Volkssagen) — USV · Sursă: bukowina1856.eu',
+            cors: 'unknown', proxy: 'never',
+            ui: { toggle: 'legendariumMapToggle', slider: 'legendariumMapOpacitySlider', pct: 'legendariumMapPct', status: 'legendariumMapStatus', fn: 'toggleLegendariumMap', opacityFn: 'setLegendariumMapOpacity', var2d: '_legendariumLayer', parent: 'histPremiumToggle' },
+            notes: 'PMTiles v3 VECTOR archive (MVT, source-layer volkssagen, EPSG:3857, z1–z15; properties OBJECTID, Titlu_RO, Titlu_DE, Origine, Localizare, DESCRIPTION, IMAGE_URL, IMAGE_LINK_URL, Sursa, GlobalID). Decoded by js/historical-bukowina1856.js; never through the tile proxy.'
+        },
+        {
             id: 'premium.moldova-1868', group: 'hist-premium', z: 643, kind: 'xyz',
             title: {
                 "en": "Moldova 1868",
@@ -4858,8 +5131,10 @@
         /* A PMTiles archive is one file, not a tile template: the `pmtiles`
          * protocol (js/vendor/pmtiles.js, registered on MapLibre by
          * js/lidar-source.js) turns pmtiles://<archive>/z/x/y into the range
-         * requests the archive needs. */
-        if (resolved.kind === 'pmtiles') {
+         * requests the archive needs. `pmtiles-vector` (Legendarium) gets the
+         * same template; its callers build a VECTOR source from it — the
+         * raster source builder above stays for kind 'pmtiles' only. */
+        if (resolved.kind === 'pmtiles' || resolved.kind === 'pmtiles-vector') {
             var pmtilesUrl = opts.url || resolved.url || '';
             return pmtilesUrl ? 'pmtiles://' + pmtilesUrl + '/{z}/{x}/{y}' : null;
         }

@@ -1853,6 +1853,13 @@
             try { built = reg.moduleTileUrlAt(def, 0, 0, 0, {}) || ''; } catch (e) { built = ''; }
             if (built) return { route: 'registry', format: 'raster', via: 'module' };
         }
+        /* A vector PMTiles archive (Legendarium points): its module decodes
+         * the features and draws them (js/historical-bukowina1856.js), like
+         * the Finland MVT sheets — exported from the live map, never through
+         * a tile template. Named here so the kind is a known, readable one. */
+        if (kind === 'pmtiles-vector') {
+            return { route: 'none', reason: 'module' };
+        }
         /* A PMTiles archive is one file, not a tile service: the pmtiles
          * library reads it with range requests (js/historical-pmtiles.js), so
          * there is no URL to fill in — the module reads the tile. */

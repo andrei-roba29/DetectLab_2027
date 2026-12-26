@@ -41,7 +41,7 @@ const CREDIT = '© Library of Congress, Geography and Map Division — Spezialka
 const TITLE_RO = 'Austro-Ungaria sec XIX';
 const COUNTRIES = ['AT', 'BA', 'HR', 'CZ', 'HU', 'IT', 'MD', 'ME', 'PL', 'RO', 'RS', 'SK', 'SI', 'UA'];
 const TAG = '20261223-hist-world-maps'; /* re-tagged by v488 (historical-world catalogue); translations.js kept its v486 tag */
-const TAG_TRANSLATIONS = '20261224-report-overlap';  // re-tagged by v507 (exclusion D strings)
+const TAG_TRANSLATIONS = '20261226-bukowina1856-premium';  // re-tagged by v534 (bukowina1856 premium)  // re-tagged by v507 (exclusion D strings)
 const UI_LANGS = ['en', 'ro', 'de', 'fr', 'it', 'es', 'pl', 'uk', 'hu', 'cs', 'sk', 'nl', 'bg', 'el', 'pt', 'da', 'sv', 'no', 'fi', 'et', 'lv', 'lt', 'hr', 'sr', 'sl'];
 const BOX = [10.33, 40.25, 28.02, 53.00];            /* west, south, east, north */
 
@@ -61,8 +61,8 @@ console.log('[Test] Austro-Ungaria sec XIX — PMTiles historical map...');
 /* ── 1. the row ─────────────────────────────────────────────────────────── */
 {
     const flat = html.replace(/\n\s*/g, ' ');
-    const row = /<div id="austrohu19Row" data-preview-layer="premium\.austro-hungary-19">([\s\S]*?)<\/div>\s*<!-- Moldova 1868 -->/.exec(html);
-    assert(row, 'the row #austrohu19Row exists, right before Moldova 1868');
+    const row = /<div id="austrohu19Row" data-preview-layer="premium\.austro-hungary-19">([\s\S]*?)<\/div>\s*<!-- Charta Principatelor 1864/.exec(html);
+    assert(row, 'the row #austrohu19Row exists, right before the bukowina1856 rows');
     const body = row[1];
     assert.match(body, /<span class="t" data-key="layer_austrohu19">Austro-Ungaria sec XIX<\/span>/,
         'the row shows the title the user asked for, under its own translation key');
@@ -113,12 +113,12 @@ console.log('[Test] Austro-Ungaria sec XIX — PMTiles historical map...');
     assert.ok(at('js/layer-registry.js') < at('js/vendor/pmtiles.js') && at('js/vendor/pmtiles.js') < at('js/historical-pmtiles.js') &&
         at('js/historical-pmtiles.js') < at('js/layer-panel-rows.js'),
         'the module loads after the registry and the pmtiles library, before the row chrome');
-    assert.ok(flat.includes('js/historical-pmtiles.js?v=20261223-hist-lowzoom-guard'), 'index.html loads the module, versioned');
+    assert.ok(flat.includes('js/historical-pmtiles.js?v=20261226-bukowina1856-premium'), 'index.html loads the module, versioned');
     ['js/historical-pmtiles.js', 'js/layer-registry.js', 'js/map-app.js', 'js/layer-panel-rows.js',
         'js/vertical-opacity-control.js', 'js/subscriptions.js'].forEach(file => {
-        const tag = file === 'js/historical-pmtiles.js' ? '20261223-hist-lowzoom-guard'
-            : (file === 'js/layer-registry.js') ? '20261223-hist-lowzoom-guard'
-                : (file === 'js/map-app.js') ? '20261224-drawing-window-pin' : TAG;
+        const tag = file === 'js/historical-pmtiles.js' ? '20261226-bukowina1856-premium'
+            : (file === 'js/layer-registry.js') ? '20261226-bukowina1856-premium'
+                : (file === 'js/map-app.js' || file === 'js/subscriptions.js' || file === 'js/vertical-opacity-control.js') ? '20261226-bukowina1856-premium' : TAG;
         assert.ok(flat.includes(file + '?v=' + tag), 'index.html re-tags ' + file);
         assert.ok(sw.includes("'" + file + '?v=' + tag + "'"), 'sw.js precaches the re-tagged ' + file);
     });
@@ -131,7 +131,7 @@ console.log('[Test] Austro-Ungaria sec XIX — PMTiles historical map...');
         'the map-side opacity mirror is wired to the row switch');
     assert.ok(flat.includes('js/translations.js?v=' + TAG_TRANSLATIONS) && sw.includes("'js/translations.js?v=" + TAG_TRANSLATIONS + "'"),
         'translations.js carries the current release tag (v507 report overlap)');
-    assert.ok(flat.includes('js/terrain-export.js?v=4') && sw.includes("'js/terrain-export.js?v=4'"),
+    assert.ok(flat.includes('js/terrain-export.js?v=5') && sw.includes("'js/terrain-export.js?v=5'"),
         'the export module is re-tagged and precached');
     const cache = Number((sw.match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1] || 0);
     assert.ok(cache >= 486, 'the service-worker shell is bumped (v' + cache + ')');
@@ -237,7 +237,7 @@ const translations = parseTranslations(translationsSource);
      * every other PMTiles definition (the 171-archive historical-world
      * catalogue, pinned in test-historical-world-maps.js). */
     assert.equal(module.ids()[0], ID);
-    assert.equal(module.ids().length, 173, 'the founding archive plus the 171 catalogue archives plus Bonneblad');
+    assert.equal(module.ids().length, 177, 'the founding archive plus the 171 catalogue archives plus Bonneblad plus the four bukowina1856 raster sheets');
     assert.ok(module.ids().includes('premium.hist-moscow_1852-depo-kart'));
     assert.deepEqual(module.countries('premium.hist-moscow_1852-depo-kart'), ['RU'],
         'a catalogue map answers with its registry country list');

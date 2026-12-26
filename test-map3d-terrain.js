@@ -84,7 +84,7 @@ const TAG_3D = '20261223-hist-zoom-clamp';       /* mirror (canvas tiles)       
 const TAG_VIEWER = '20261226-hillshade-late-header'; /* viewer (js)           */
 const TAG_CSS = '20261226-anim-minus-button';  /* viewer skin (css)              */
 const TAG_FOCUS = '20261226-pwa-hillshade-disc'; /* LiDAR focus (3D, one disc)   */
-const TAG_REGISTRY = '20261223-hist-lowzoom-guard'; /* shared registry (re-tagged by v488: historical-world PMTiles catalogue) */
+const TAG_REGISTRY = '20261226-bukowina1856-premium'; /* shared registry (re-tagged by v534: bukowina1856 premium sublayers) */
 
 // ══════════════════════════════════════════════════════════════
 // 1. Static wiring — the viewer must be reachable in the app

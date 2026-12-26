@@ -1276,7 +1276,18 @@
 // v524: installed-app layers window: dropdowns no longer push it sideways.
 // v526: Animation window minimizes from the header corner '−' button
 // (js/map3d-terrain.js, css/map3d-terrain.css).
-const CACHE_NAME = 'detectlab-v533-potential-inventory-triangulation';
+// v534: bukowina1856 premium historical sublayers — five PMTiles archives
+// (USV digitisation, public Supabase bucket „Harti", prefix bukowina1856/):
+// four raster sheets (Charta Principatelor 1864, Siebenbürgen 1859, Kummerer
+// 1855, Mieg 1778) read by js/historical-pmtiles.js and stacked above the
+// premium historical panes (z841-844), plus the Legendarium vector points
+// (MVT `volkssagen`) decoded by js/historical-bukowina1856.js into a Leaflet
+// GeoJSON layer (z845). Country-gated (curated ISO lists verified against
+// the picker atlas; Mieg's MD sliver stays out in v1 pending a visual check
+// of the eastern edge) with switch-off on country change. No reprojection:
+// tiles are EPSG:3857 as published. The `pmtiles` MapLibre protocol was
+// already registered globally — nothing new is registered.
+const CACHE_NAME = 'detectlab-v534-bukowina1856-premium';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1403,6 +1414,15 @@ const PRECACHE_URLS = [
   'js/layer-panel-rows.js?v=20261223-hist-world-maps',
   'js/vertical-opacity-control.js?v=20261223-hist-world-maps',
   'js/subscriptions.js?v=20261223-hist-world-maps',
+  // v534: bukowina1856 premium sublayers (see the CACHE_NAME note).
+  'js/layer-registry.js?v=20261226-bukowina1856-premium',
+  'js/historical-pmtiles.js?v=20261226-bukowina1856-premium',
+  'js/historical-bukowina1856.js?v=20261226-bukowina1856-premium',
+  'js/map-app.js?v=20261226-bukowina1856-premium',
+  'js/subscriptions.js?v=20261226-bukowina1856-premium',
+  'js/translations.js?v=20261226-bukowina1856-premium',
+  'js/vertical-opacity-control.js?v=20261226-bukowina1856-premium',
+  'js/terrain-export.js?v=5',
   'js/terrain-export.js?v=4',
   // v485: the LiDAR layers in the elevation select (see the CACHE_NAME note).
   'js/visualization-modes.js?v=20261222-lidar-source',

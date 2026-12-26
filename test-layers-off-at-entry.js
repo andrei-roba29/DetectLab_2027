@@ -247,7 +247,7 @@ function workerRace() {
         // and terrain-sources-ui.js by v485 (the layers in the elevation
         // select); the files are the same.
         const RETAGGED = {
-            'js/map-app.js': '?v=20261224-drawing-window-pin',
+            'js/map-app.js': '?v=20261226-bukowina1856-premium',
             'js/visualization-modes.js': '?v=20261226-pwa-hillshade-disc',
             'js/terrain-sources-ui.js': '?v=20261224-zoom-clamp',
             // apm-ui.js was re-tagged by v506 (Wikidata TRAIN source outside RO).

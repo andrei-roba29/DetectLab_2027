@@ -261,7 +261,7 @@ function rectTouchesFeature(box, feature) {
 /* ── 3. the reader's generic coverage ──────────────────────────────────── */
 {
     const pm = require('./js/historical-pmtiles.js');
-    assert.equal(pm.ids().length, 173, 'founding archive + catalogue + Bonneblad');
+    assert.equal(pm.ids().length, 177, 'founding archive + catalogue + Bonneblad + the four bukowina1856 raster sheets');
     assert.deepEqual(pm.countries('premium.hist-europe_moldova_topo-wwii-1km'),
         registry.get('premium.hist-europe_moldova_topo-wwii-1km').countries);
     assert.equal(pm.availableFor('premium.hist-america_usa_1875', ''), true, 'global view offers it');
@@ -479,8 +479,8 @@ function makeClassList() {
                 id + ': candidates read this archive');
         });
     /* …and no hand-written tagged row was added for them. */
-    assert.equal([...html.matchAll(/data-preview-layer="/g)].length, 30,
-        'index.html keeps its 30 hand-written preview rows; the 171 are runtime rows');
+    assert.equal([...html.matchAll(/data-preview-layer="/g)].length, 34,
+        'index.html keeps its 30 hand-written preview rows plus the four bukowina1856 raster rows; the 171 are runtime rows');
 
     const mountAt = html.indexOf('id="histWorldMapsSection"');
     const groupStart = html.indexOf('id="histPremiumSubLayers"');
@@ -496,9 +496,9 @@ function makeClassList() {
         'js/layer-panel-rows.js', 'js/vertical-opacity-control.js', 'js/subscriptions.js', 'css/styles.css']
         .forEach(file => {
             const tag = file === 'css/styles.css' ? '20261226-dropdown-start-align'
-                : (file === 'js/layer-registry.js') ? '20261223-hist-lowzoom-guard'
-                : (file === 'js/map-app.js') ? '20261224-drawing-window-pin'
-                : (file === 'js/historical-pmtiles.js') ? '20261223-hist-lowzoom-guard' : NEW_TAG;
+                : (file === 'js/layer-registry.js') ? '20261226-bukowina1856-premium'
+                : (file === 'js/map-app.js' || file === 'js/subscriptions.js' || file === 'js/vertical-opacity-control.js') ? '20261226-bukowina1856-premium'
+                : (file === 'js/historical-pmtiles.js') ? '20261226-bukowina1856-premium' : NEW_TAG;
             assert.ok(html.includes(file + '?v=' + tag), 'index.html tags ' + file);
             assert.ok(sw.includes("'" + file + '?v=' + tag + "'"), 'sw.js precaches ' + file);
         });

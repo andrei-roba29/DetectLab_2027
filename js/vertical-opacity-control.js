@@ -85,6 +85,14 @@
         /* Austro-Ungaria sec XIX (PMTiles): its switch is wired by
            js/historical-pmtiles.js, like any other row's onchange. */
         austrohu19MapOpacitySlider: 'austrohu19MapToggle',
+        /* bukowina1856 (PMTiles): the four raster sheets' switches are wired
+           by js/historical-pmtiles.js, the Legendarium vector switch by
+           js/historical-bukowina1856.js. */
+        charta1864MapOpacitySlider: 'charta1864MapToggle',
+        siebenburgen1859MapOpacitySlider: 'siebenburgen1859MapToggle',
+        kummerer1855MapOpacitySlider: 'kummerer1855MapToggle',
+        mieg1778MapOpacitySlider: 'mieg1778MapToggle',
+        legendariumMapOpacitySlider: 'legendariumMapToggle',
         moldova1868MapOpacitySlider: 'moldova1868MapToggle',
         moldovaWwiiMapOpacitySlider: 'moldovaWwiiMapToggle',
         polishTactical1933MapOpacitySlider: 'polishTactical1933MapToggle',
