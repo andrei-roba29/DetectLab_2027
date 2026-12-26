@@ -378,6 +378,20 @@ function newPotentialSandbox() {
             /v420: the archaeological potential layer/.test(sw));
     }
 
+    section('Inventory source — packed props');
+    {
+        const sb = newSourceSandbox();
+        const R = sb.DetectLabArcheoRegions;
+        check('packedProps unwraps a props JSON string',
+            R._test.packedProps({ props: JSON.stringify({ name: 'Site A', kind: 'archaeological' }) }).name === 'Site A');
+        const packed = R._test.inventoryProps({ props: JSON.stringify({ name: 'Site A', kind: 'archaeological', iso3: 'FRA', rid: 'inv-1' }) });
+        check('inventoryProps reads name/kind/iso3/rid from packed props',
+            packed.name === 'Site A' && packed.kind === 'archaeological' && packed.iso3 === 'FRA' && packed.rid === 'inv-1',
+            JSON.stringify(packed));
+        check('inventoryProps still reads flat properties',
+            R._test.inventoryProps({ name: 'Flat Site' }).name === 'Flat Site');
+    }
+
     console.log(failures === 0 ? '\nALL TESTS PASSED' : '\n' + failures + ' TEST(S) FAILED');
     process.exit(failures === 0 ? 0 : 1);
 })().catch(e => {

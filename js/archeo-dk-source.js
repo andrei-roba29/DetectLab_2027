@@ -386,8 +386,25 @@
     var INVENTORIES_URL = 'https://dacboefvooxgsngxkavx.supabase.co/storage/v1/object/public/Heritage/sources-all.pmtiles';
     var _invCache = {};
 
+    /* The inventories archive comes from the same export family as the
+     * Wikidata one: fields may arrive packed in a `props` JSON string
+     * (or object) instead of flat tile properties. Unwrap the same way
+     * js/heritage-popup.js does, or name/kind/source/iso3 read empty
+     * (geometry — and therefore triangulation — was unaffected). */
+    function packedProps(properties) {
+        var p = properties || {};
+        if (typeof p.props === 'string') {
+            try {
+                var parsed = JSON.parse(p.props);
+                if (parsed && typeof parsed === 'object') return Object.assign({}, p, parsed);
+            } catch (e) { /* not packed: flat fields stand */ }
+        }
+        if (p.props && typeof p.props === 'object') return Object.assign({}, p, p.props);
+        return p;
+    }
+
     function inventoryProps(properties) {
-        var src = properties || {};
+        var src = packedProps(properties);
         var out = { __inv: true };
         ['name', 'id', 'rid', 'kind', 'designation', 'source', 'iso3', 'url', 'wikidata', 'licence_class'].forEach(function (k) {
             if (src[k] !== undefined && src[k] !== null && String(src[k]).trim() !== '') {
@@ -519,6 +536,11 @@
         loadInventorySites: loadInventorySites,
         INVENTORIES_URL: INVENTORIES_URL,
         clearCache: clearCache,
+        _test: {
+            packedProps: packedProps,
+            inventoryProps: inventoryProps,
+            inventoryFeature: inventoryFeature
+        },
         MAX_FEATURES_PER_TYPE: MAX_FEATURES_PER_TYPE,
         MAX_TOTAL_FEATURES: MAX_TOTAL_FEATURES
     };
