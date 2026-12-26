@@ -34,7 +34,12 @@
  * the downloaded style at runtime), so filtering on an assumed name would
  * silently return zero records if the export ever renames it. Selection is
  * by point geometry + settlement class + QID instead; the observed layer
- * names are reported in the meta stats for diagnosis.
+ * names are reported in the meta stats for diagnosis. Properties may
+ * arrive packed in a `props` JSON string (the Heritage popup unwraps the
+ * same way); both shapes are read, and the drop reasons are counted in
+ * the meta stats. The settlement class list is QID-based (language-
+ * independent) and verified per country against the archive's own class
+ * census (wikidata-all-classes.json).
  */
 (function (root, factory) {
     var node = typeof module === 'object' && module.exports;
@@ -116,7 +121,75 @@
         Q188509: 'suburb',
         Q5890494: 'homestead',
         Q2023000: 'khutor',
-        Q744099: 'hillfort'
+        Q744099: 'hillfort',
+        /* Verified against the live wikidata-all-classes.json snapshot
+         * (the archive's own class census): populated-place classes that
+         * were missing, so whole countries answered with zero training
+         * settlements. Labels are the snapshot's; the criterion stays
+         * QID-based, which is language-independent — the local terms are
+         * noted where the class is a country's own word for a settlement
+         * (mahalle, buurtschap, freguesia, tätort-area, apylinkė, douar…). */
+        Q3257686: 'locality',
+        Q123705: 'neighborhood',
+        Q2983893: 'quarter',
+        Q17051044: 'mahalle',
+        Q5327369: 'chōchō',
+        Q1761572: 'barrio',
+        Q490329: 'dong of South Korea',
+        Q424857: 'ōaza',
+        Q51049922: 'village',
+        Q1549591: 'big city',
+        Q902814: 'border city',
+        Q74047: 'ghost town',
+        Q21507948: 'former village',
+        Q15661340: 'ancient city',
+        Q4632675: 'dwelling place',
+        Q11939023: 'populated place nucleus',
+        Q15284: 'municipality',
+        Q3910694: 'civil parish',
+        Q378636: 'village with a church',
+        Q22580836: 'village in Latvia',
+        Q16352482: 'dispersed settlement in Latvia',
+        Q16363214: 'small village in Latvia',
+        Q15630849: 'village of Bulgaria',
+        Q14839548: 'minor locality in Sweden',
+        Q12813115: 'urban area in Sweden',
+        Q11722303: 'rural municipality of Sweden and Finland',
+        Q1484611: 'buurtschap',
+        Q1852859: 'cadastral populated place in the Netherlands',
+        Q1131296: 'freguesia of Portugal',
+        Q56046844: 'former freguesia of Portugal',
+        Q12397176: 'civil parish of Galicia',
+        Q24036024: 'apylinkė',
+        Q6784672: 'municipality of Slovakia',
+        Q2590631: 'municipality of Hungary',
+        Q667509: 'municipality of Austria',
+        Q1952852: 'municipality of Mexico',
+        Q42744322: 'urban municipality in Germany',
+        Q814648: 'parish of Denmark',
+        Q751708: 'village in the United States',
+        Q28111: 'township in the United States',
+        Q5951278: 'urban area of the United States',
+        Q23012917: 'village of Burkina Faso',
+        Q16127605: 'populated place in Syria',
+        Q23925393: 'douar in Morocco',
+        Q21039427: 'boma',
+        Q3192808: 'commune of Madagascar',
+        Q2989398: 'commune of Algeria',
+        Q5154047: 'quarter/commune of Cambodia',
+        Q687188: 'ward of Vietnam',
+        Q12225020: 'uzlah',
+        Q103910453: 'village or neighbourhood',
+        Q104841013: 'hromada',
+        Q21869758: 'delegated commune',
+        Q1479822: 'urban unit',
+        Q1669338: 'Ortslage',
+        Q5756064: 'casería',
+        /* Archaeological settlement classes: deserted/prehistoric places
+         * are training positives for prediction, not noise. */
+        Q106505070: 'settlement of protohistoric times',
+        Q106492558: 'settlement of prehistoric times',
+        Q106491339: 'Neolithic settlement'
     };
 
     function insideRomania(lat, lon) {
@@ -131,14 +204,47 @@
         return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(a)));
     }
 
-    /** The feature's Wikidata class ids (the archive stores them comma-joined). */
+    /**
+     * The feature's real fields. The Heritage panel reads the same archive
+     * through js/heritage-popup.js's fields(): some exports pack every
+     * field into a `props` JSON string (or object) instead of flat tile
+     * properties. Reading the raw properties directly then finds no `cls`
+     * at all — zero settlements in every country, however good the class
+     * list is. Unwrap the same way, merged over the top-level properties.
+     */
+    function featureProps(properties) {
+        var p = properties || {};
+        if (typeof p.props === 'string') {
+            try {
+                var parsed = JSON.parse(p.props);
+                if (parsed && typeof parsed === 'object') return Object.assign({}, p, parsed);
+            } catch (e) { /* not packed after all: the flat fields stand */ }
+        }
+        if (p.props && typeof p.props === 'object') return Object.assign({}, p, p.props);
+        return p;
+    }
+
+    function qidOf(value) {
+        var m = String(value == null ? '' : value).trim().match(/(?:^|\/)(Q\d+)$/i);
+        return m ? m[1].toUpperCase() : null;
+    }
+
+    /**
+     * The feature's Wikidata class ids. The archive joins them with commas,
+     * but tolerate other separators, full Wikidata URLs, array values and
+     * the alternate property names other exports use (class/classes/types)
+     * — a token the parser rejects is a settlement silently dropped.
+     */
     function classIdsOf(properties) {
-        var raw = properties && properties.cls != null ? String(properties.cls) : '';
-        if (!raw) return [];
-        return raw.split(',').map(function (v) {
-            var m = String(v).trim().match(/^Q\d+$/);
-            return m ? m[0] : null;
-        }).filter(Boolean);
+        var p = featureProps(properties);
+        var raw = null;
+        var names = ['cls', 'class', 'classes', 'types'];
+        for (var i = 0; i < names.length; i++) {
+            if (p[names[i]] != null && String(p[names[i]]).trim() !== '') { raw = p[names[i]]; break; }
+        }
+        if (raw == null) return [];
+        var list = Array.isArray(raw) ? raw : String(raw).split(/[,;|]/);
+        return list.map(qidOf).filter(Boolean);
     }
 
     function settlementClassOf(properties) {
@@ -158,24 +264,25 @@
      */
     function wikidataRecord(feature) {
         if (!feature || feature.type !== 1) return null;
-        var properties = feature.properties || {};
+        var properties = featureProps(feature.properties);
         var cls = settlementClassOf(properties);
         if (!cls) return null;
         var parts = feature.coordinates && feature.coordinates[0];
         var point = parts && parts[0];
         if (!point || !Number.isFinite(point[0]) || !Number.isFinite(point[1])) return null;
-        var qid = null;
-        if (properties.qid != null) {
-            var qidMatch = String(properties.qid).match(/(?:^|\/)(Q\d+)$/i);
-            if (qidMatch) qid = qidMatch[1].toUpperCase();
-        }
+        var qid = qidOf(properties.qid) || qidOf(properties.wikidata) || qidOf(properties.id);
+        if (!qid && properties.id != null && String(properties.id).trim() !== '') qid = 'wd:' + properties.id;
         if (!qid) {
             qid = feature.id != null ? 'wd:' + feature.id : null;
         }
         if (!qid) return null;
+        var labelText = properties.label != null && String(properties.label)
+            ? String(properties.label)
+            : (properties.name != null && String(properties.name) ? String(properties.name)
+                : (properties.title != null && String(properties.title) ? String(properties.title) : ''));
         return {
             id: qid,
-            name: properties.label != null && String(properties.label) ? String(properties.label) : qid,
+            name: labelText || qid,
             ancientName: null,
             lat: point[1],
             lon: point[0],
@@ -223,7 +330,8 @@
                     };
                     return none;
                 }
-                var stats = { ok: false, records: 0, received: 0, repeated: 0, droppedOverBudget: 0, failedTiles: 0, error: null };
+                var stats = { ok: false, records: 0, received: 0, repeated: 0, droppedOverBudget: 0, failedTiles: 0, error: null,
+                    features: 0, droppedGeometry: 0, droppedClass: 0, droppedNoId: 0 };
                 var records = [];
                 try {
                     /* The pmtiles library is a page global; in Node tests it
@@ -248,11 +356,17 @@
                     stats.layers = Array.from(new Set((read.features || []).map(function (f) {
                         return f.layer || '';
                     }).filter(Boolean))).sort();
+                    stats.features = (read.features || []).length;
                     var maxM = radiusKm * 1000 * config.radiusSlack;
                     var seen = new Map();
                     (read.features || []).forEach(function (feature) {
+                        /* Why a feature was dropped is named in the meta, so
+                         * "zero settlements" is diagnosable from the run
+                         * itself (geometry / class list / missing id). */
+                        if (!feature || feature.type !== 1) { stats.droppedGeometry++; return; }
+                        if (!settlementClassOf(feature.properties)) { stats.droppedClass++; return; }
                         var record = wikidataRecord(feature);
-                        if (!record) return;
+                        if (!record) { stats.droppedNoId++; return; }
                         stats.received++;
                         if (seen.has(record.id)) { stats.repeated++; return; }
                         if (insideRomania(record.lat, record.lon)) return;
@@ -295,6 +409,8 @@
         CONFIG: CONFIG,
         SETTLEMENT_QIDS: SETTLEMENT_QIDS,
         createProvider: createProvider,
+        featureProps: featureProps,
+        qidOf: qidOf,
         classIdsOf: classIdsOf,
         settlementClassOf: settlementClassOf,
         isSettlement: isSettlement,
