@@ -786,132 +786,105 @@ body:not(.is-pwa).is-3d #map3d-bar.collapsed .m3d-actions { display: flex; }
 
 #map3d-animation-window .m3d-anim-fold > summary { display: none; }
 
-/* ── the fold's controls in this card's dark glass ──────────────────────
- * The shared .tl-* rules (css/tools.css) are tuned for the terrain sheet's
- * light theme — white buttons, black text — which reads foreign inside
- * this dark window. Re-skin them scoped to the window (the .tl-body
- * infix keeps these above the shared :is(...) rules' specificity) with
- * the same dark buttons as the rest of the 3D bar (.m3d-actions button:
- * dark glass, pale-blue edge) and the bar's gold active state. */
-#map3d-animation-window .tl-body .tl-btn {
-    background: rgba(22, 36, 62, 0.55);
-    border: 1px solid rgba(184, 216, 240, 0.24);
-    color: rgba(245, 240, 235, 0.94);
+/* ── the window in DetectLab's violet glass ──────────────────────────────
+ * The shared .tl-* rules (css/tools.css) are the terrain sheet's light
+ * theme. Their :is(#terrainSheet .ts-tools, …) scope weighs as much as
+ * "#id .class", and tools.css loads after this file, so a re-skin of equal
+ * weight loses. The extra .m3d-anim-window below is what makes it win.
+ * Buttons use the map controls' tokens (--ctl-*, css/styles.css). */
+#map3d-animation-window.m3d-anim-window {
+    background: linear-gradient(180deg, rgba(24, 17, 42, 0.96), rgba(12, 9, 24, 0.97));
+    border: 1px solid var(--ctl-border, rgba(198, 180, 255, 0.2));
+    border-radius: 18px;
+    padding: 14px 14px 12px;
+}
+#map3d-animation-window.m3d-anim-window .m3d-anim-title { color: #dcd2fb; letter-spacing: 0.1em; }
+#map3d-animation-window.m3d-anim-window .m3d-anim-foot { border-top-color: rgba(198, 180, 255, 0.14); }
+#map3d-animation-window.m3d-anim-window .m3d-anim-min {
+    min-height: 40px; border-radius: var(--ctl-radius, 12px);
+    background: var(--ctl-bg, rgba(24, 19, 40, 0.45)); border-color: var(--ctl-border, rgba(198, 180, 255, 0.2));
 }
 
-#map3d-animation-window .tl-body .tl-btn:hover,
-#map3d-animation-window .tl-body .tl-btn:active { background: rgba(22, 36, 62, 0.9); }
+/* every icon at text size: nothing else sizes them outside the sheet */
+#map3d-animation-window.m3d-anim-window .tl-body svg { width: 18px; height: 18px; flex: none; }
 
-#map3d-animation-window .tl-body .tl-btn.is-set {
-    background: rgba(200, 169, 110, 0.3);
-    border-color: rgba(200, 169, 110, 0.6);
+#map3d-animation-window.m3d-anim-window .tl-body .tl-group { color: #aaa3c6; font-size: 11px; letter-spacing: 0.1em; padding: 16px 0 8px; }
+#map3d-animation-window.m3d-anim-window .tl-body .tl-group-head > .tl-group { padding-bottom: 8px; }
+#map3d-animation-window.m3d-anim-window .tl-body .tl-group-head .tl-switch { align-self: flex-end; padding-bottom: 4px; }
+
+#map3d-animation-window.m3d-anim-window .tl-body .tl-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    min-height: 44px; padding: 4px 8px; line-height: 1.2; text-align: center;
+    background: var(--ctl-bg, rgba(24, 19, 40, 0.45));
+    border: 1px solid var(--ctl-border, rgba(198, 180, 255, 0.2));
+    border-radius: var(--ctl-radius, 12px);
+    color: #ece8fa;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
-
-#map3d-animation-window .tl-body .tl-btn.is-on,
-#map3d-animation-window .tl-body .tl-btn[aria-pressed="true"] {
-    background: rgba(200, 169, 110, 0.94);
-    border-color: rgba(200, 169, 110, 1);
-    color: #060e1e;
-    font-weight: 600;
+#map3d-animation-window.m3d-anim-window .tl-body .tl-btn:hover,
+#map3d-animation-window.m3d-anim-window .tl-body .tl-btn:active { background: var(--ctl-bg-hover, rgba(45, 33, 74, 0.6)); border-color: var(--ctl-border-hover, rgba(198, 180, 255, 0.38)); }
+#map3d-animation-window.m3d-anim-window .tl-body .tl-btn.is-set,
+#map3d-animation-window.m3d-anim-window .tl-body .tl-btn.is-on,
+#map3d-animation-window.m3d-anim-window .tl-body .tl-btn[aria-pressed="true"] {
+    background: var(--ctl-bg-engaged, rgba(126, 94, 214, 0.26));
+    border-color: var(--ctl-border-engaged, rgba(206, 190, 255, 0.55));
+    color: #f0ebff;
 }
-
-#map3d-animation-window .tl-body .tl-btn:disabled {
-    background: rgba(22, 36, 62, 0.25);
-    border-color: rgba(184, 216, 240, 0.12);
-    color: rgba(245, 240, 235, 0.38);
+/* the two actions that do something with the poses: the brand's violet */
+#map3d-animation-window.m3d-anim-window .tl-body .tl-btn[data-action="play"],
+#map3d-animation-window.m3d-anim-window .tl-body .tl-btn[data-action="export"] {
+    background: linear-gradient(135deg, #6b3fa0, #4b2880);
+    border-color: rgba(206, 190, 255, 0.45); color: #fff; font-weight: 600;
 }
-
-#map3d-animation-window .tl-body .tl-text { color: rgba(184, 216, 240, 0.92); }
-
-#map3d-animation-window .tl-body .tl-text:disabled { color: rgba(245, 240, 235, 0.38); }
-
-#map3d-animation-window .tl-body .tl-icon {
-    background: rgba(22, 36, 62, 0.55);
-    border: 1px solid rgba(184, 216, 240, 0.24);
-    color: rgba(245, 240, 235, 0.9);
+#map3d-animation-window.m3d-anim-window .tl-body .tl-btn[data-action="export"] { min-height: 48px; margin-top: 10px; }
+#map3d-animation-window.m3d-anim-window .tl-body .tl-btn:disabled {
+    background: rgba(255, 255, 255, 0.035); border-color: rgba(198, 180, 255, 0.12);
+    color: rgba(236, 232, 250, 0.38); box-shadow: none;
 }
+#map3d-animation-window.m3d-anim-window .tl-body .tl-row-3 { gap: 8px; }
 
-#map3d-animation-window .tl-body .tl-icon[aria-pressed="true"] {
-    background: rgba(200, 169, 110, 0.94);
-    border-color: rgba(200, 169, 110, 1);
-    color: #060e1e;
+#map3d-animation-window.m3d-anim-window .tl-body .tl-input,
+#map3d-animation-window.m3d-anim-window .tl-body .tl-select {
+    height: 40px; border-radius: 10px;
+    background: rgba(255, 255, 255, 0.06); border: 1px solid var(--ctl-border, rgba(198, 180, 255, 0.2));
+    color: #ece8fa;
 }
+#map3d-animation-window.m3d-anim-window .tl-body .tl-input:disabled,
+#map3d-animation-window.m3d-anim-window .tl-body .tl-select:disabled { background: rgba(255, 255, 255, 0.03); color: rgba(236, 232, 250, 0.38); }
+#map3d-animation-window.m3d-anim-window .tl-body .dl-select-list { --vm-surface: #1d1633; --vm-ink: #ece8fa; --vm-border: rgba(198, 180, 255, 0.28); }
+#map3d-animation-window.m3d-anim-window .tl-body .tl-field > .tl-label { color: #aaa3c6; }
+#map3d-animation-window.m3d-anim-window .tl-body .tl-unit { color: #aaa3c6; }
+/* resolution has the full width: three columns cut its two neighbours' text */
+#map3d-animation-window.m3d-anim-window .tl-body .tl-row-export { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 8px; }
+#map3d-animation-window.m3d-anim-window .tl-body .tl-row-export > :first-child { grid-column: 1 / -1; }
 
-#map3d-animation-window .tl-body .tl-input,
-#map3d-animation-window .tl-body .tl-select {
-    background: rgba(184, 216, 240, 0.08);
-    border: 1px solid rgba(184, 216, 240, 0.24);
-    color: rgba(245, 240, 235, 0.94);
+#map3d-animation-window.m3d-anim-window .tl-body .tl-switch { color: #ece8fa; }
+#map3d-animation-window.m3d-anim-window .tl-body .tl-switch i { background: rgba(198, 180, 255, 0.24); }
+#map3d-animation-window.m3d-anim-window .tl-body .tl-switch input:checked + i { background: #e0a06a; }
+#map3d-animation-window.m3d-anim-window .tl-body .tl-switch input:checked + i::after { background: #fff; }
+#map3d-animation-window.m3d-anim-window .tl-body .tl-switch input:focus-visible + i { outline: 2px solid #e0a06a; }
+#map3d-animation-window.m3d-anim-window .tl-body .tl-switch > span { overflow-wrap: anywhere; }
+#map3d-animation-window.m3d-anim-window .tl-body .tl-switch:has(input:checked) > span:first-child,
+#map3d-animation-window.m3d-anim-window .tl-body .tl-switch:has(input:not(:checked)) > span:last-child { color: #8d86a8; }
+#map3d-animation-window.m3d-anim-window .tl-body .tl-switch.tl-grow > span:last-child { color: #ece8fa; }
+
+#map3d-animation-window.m3d-anim-window .tl-body .tl-timeline > span { color: #aaa3c6; }
+#map3d-animation-window.m3d-anim-window .tl-body .tl-timeline > input { accent-color: #e0a06a; }
+#map3d-animation-window.m3d-anim-window .tl-body .tl-poses { color: #aaa3c6; }
+#map3d-animation-window.m3d-anim-window .tl-body .tl-hint { color: #aaa3c6; }
+#map3d-animation-window.m3d-anim-window .tl-body .tl-note { color: #ece8fa; background: rgba(255, 255, 255, 0.07); }
+#map3d-animation-window.m3d-anim-window .tl-body .tl-note.is-error { color: #ffb4a2; background: rgba(200, 60, 40, 0.18); }
+#map3d-animation-window.m3d-anim-window .tl-body .tl-need3d {
+    background: rgba(126, 94, 214, 0.14); border: 1px solid rgba(160, 130, 240, 0.35);
+    border-radius: var(--ctl-radius, 12px); padding: 10px;
 }
-
-#map3d-animation-window .tl-body .tl-input:disabled,
-#map3d-animation-window .tl-body .tl-select:disabled {
-    background: rgba(22, 36, 62, 0.25);
-    color: rgba(245, 240, 235, 0.38);
-}
-
-#map3d-animation-window .tl-body .tl-select option { color: #131313; background: white; }
-
-#map3d-animation-window .tl-body .tl-switch i { background: rgba(184, 216, 240, 0.28); }
-
-#map3d-animation-window .tl-body .tl-switch input:checked + i { background: rgba(200, 169, 110, 0.94); }
-
-#map3d-animation-window .tl-body .tl-switch input:checked + i::after { background: #060e1e; }
-
-#map3d-animation-window .tl-body .tl-switch input:focus-visible + i { outline: 2px solid rgba(200, 169, 110, 0.95); }
-
-#map3d-animation-window .tl-body .tl-switch:has(input:checked) > span:first-child { color: rgba(245, 240, 235, 0.45); }
-
-#map3d-animation-window .tl-body .tl-switch:has(input:not(:checked)) > span:last-child { color: rgba(245, 240, 235, 0.45); }
-
-#map3d-animation-window .tl-body .tl-switch:has(input:disabled) { color: rgba(245, 240, 235, 0.38); }
-
-#map3d-animation-window .tl-body .tl-seg { background: rgba(184, 216, 240, 0.1); }
-
-#map3d-animation-window .tl-body .tl-seg button { color: rgba(245, 240, 235, 0.75); }
-
-#map3d-animation-window .tl-body .tl-seg button[aria-pressed="true"] {
-    color: #060e1e;
-    background: rgba(200, 169, 110, 0.94);
-    box-shadow: none;
-}
-
-#map3d-animation-window .tl-body .tl-label { color: rgba(245, 240, 235, 0.85); }
-
-#map3d-animation-window .tl-body .tl-field > .tl-label { color: rgba(245, 240, 235, 0.65); }
-
-#map3d-animation-window .tl-body .tl-group { color: rgba(200, 169, 110, 0.92); }
-
-#map3d-animation-window .tl-body .tl-hint { color: rgba(245, 240, 235, 0.68); }
-
-#map3d-animation-window .tl-body .tl-note {
-    color: rgba(245, 240, 235, 0.88);
-    background: rgba(184, 216, 240, 0.08);
-}
-
-#map3d-animation-window .tl-body .tl-note.is-error { color: #ffb4a2; background: rgba(200, 60, 40, 0.18); }
-
-#map3d-animation-window .tl-body .tl-status { color: rgba(245, 240, 235, 0.68); }
-
-#map3d-animation-window .tl-body .tl-status[data-tone="error"] { color: #ffb4a2; }
-
-#map3d-animation-window .tl-body .tl-unit { color: rgba(245, 240, 235, 0.55); }
-
-#map3d-animation-window .tl-body .tl-need3d { background: rgba(184, 216, 240, 0.08); }
-
-#map3d-animation-window .tl-body .tl-poses { color: rgba(245, 240, 235, 0.62); }
-
-#map3d-animation-window .tl-body .tl-timeline > span { color: rgba(245, 240, 235, 0.62); }
-
-#map3d-animation-window .tl-body .tl-timeline > input { accent-color: rgba(200, 169, 110, 0.95); }
-
-#map3d-animation-window .tl-body .tl-bar { background: rgba(184, 216, 240, 0.18); }
-
-#map3d-animation-window .tl-body .tl-bar > i { background: rgba(200, 169, 110, 0.95); }
-
-#map3d-animation-window .tl-body .tl-video { border-top-color: rgba(184, 216, 240, 0.14); }
-
-#map3d-animation-window .tl-body .tl-video-meta { color: rgba(245, 240, 235, 0.55); }
+#map3d-animation-window.m3d-anim-window .tl-body .tl-need3d .tl-hint { color: #ece8fa; margin-top: 0; }
+#map3d-animation-window.m3d-anim-window .tl-body .tl-bar { background: rgba(198, 180, 255, 0.2); }
+#map3d-animation-window.m3d-anim-window .tl-body .tl-bar > i { background: #e0a06a; }
+#map3d-animation-window.m3d-anim-window .tl-body .tl-icon { background: var(--ctl-bg, rgba(24, 19, 40, 0.45)); border-color: var(--ctl-border, rgba(198, 180, 255, 0.2)); color: #bba9f2; border-radius: 9px; }
+#map3d-animation-window.m3d-anim-window .tl-body .tl-icon svg { width: 15px; height: 15px; }
+#map3d-animation-window.m3d-anim-window .tl-body .tl-video { border-top-color: rgba(198, 180, 255, 0.14); }
+#map3d-animation-window.m3d-anim-window .tl-body .tl-video-meta { color: #aaa3c6; }
 
 .m3d-focus-head {
     display: flex;

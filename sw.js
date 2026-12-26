@@ -1274,7 +1274,8 @@
 // the UNESCO World Heritage + Components point layers in Heritage
 // (js/heritage-global.js, external GeoJSON/PMTiles, terrain-viewer entries).
 // v524: installed-app layers window: dropdowns no longer push it sideways.
-const CACHE_NAME = 'detectlab-v525-dropdown-fit';
+// v526: the 3D Animation window in DetectLab's violet glass.
+const CACHE_NAME = 'detectlab-v526-animation-glass';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1450,7 +1451,7 @@ const PRECACHE_URLS = [
   // carries the signed URL and does not exist without the environment variable.
   'js/lidar-source.js?v=20261220-lidar-source',
   'js/map3d-terrain.js?v=20261224-drawing-window-pin',
-  'css/map3d-terrain.css?v=20261224-lidar-combo-disc',
+  'css/map3d-terrain.css?v=20261226-animation-glass',
   'js/layer-registry.js?v=20261225-animation-window',
   'js/heritage-global.js?v=20261225-animation-window',
   'js/map3d-live-lighting.js?v=4',

@@ -292,7 +292,7 @@ assert(shellVersion >= 196,
 const TAGS = {
     'js/layer-registry.js': '20261223-hist-lowzoom-guard',
     'js/map3d-terrain.js': '20261224-drawing-window-pin',
-    'css/map3d-terrain.css': '20261224-lidar-combo-disc',
+    'css/map3d-terrain.css': '20261226-animation-glass',
     // Re-tagged whenever the catalogue changes: take the live one.
     'js/danish-layers.config.js': (indexHtml.match(/src="js\/danish-layers\.config\.js\?v=([^"]+)"/) || [])[1],
     'js/danish-layers.js': '20261221-layers-off'
