@@ -214,7 +214,7 @@ test('PWA: _dlMap takes precedence over a stale local map and window.map', () =>
     // The UK-only maps are hidden (no GB/IE intersection); Valahia is the
     // southern half of the country and has no business in a northern viewport.
     assert.equal(highlighted(h, 'otherMapsRow'), true);
-    assert.deepEqual(premiumRows(h), ['austrohu19Row', 'bucovinaRow', 'chrzanowskiRow', 'galicia1855Row', 'kdrGbRow', 'mitteleuropaRow', 'reymannRow', 'wig100kRow', 'ww2Row']);
+    assert.deepEqual(premiumRows(h), ['austrohu19Row', 'bucovinaRow', 'charta1864Row', 'chrzanowskiRow', 'galicia1855Row', 'kdrGbRow', 'kummerer1855Row', 'legendariumRow', 'mieg1778Row', 'mitteleuropaRow', 'reymannRow', 'wig100kRow', 'ww2Row']);
     assert.equal(highlighted(h, 'walachiaRow'), false);
     assert.equal(active.reads, 1);
     assert.equal(local.reads + legacy.reads, 0);
@@ -381,7 +381,7 @@ test('all real historical, LIDAR and Roman rows resolve in the shared PWA panel'
             }
             return false;
         }));
-    assert.equal(leafRows.length, 73, '4 historical + 11 LIDAR + 30 Roman + 28 premium rows (incl. Austro-Ungaria sec XIX)');
+    assert.equal(leafRows.length, 78, '4 historical + 11 LIDAR + 30 Roman + 33 premium rows (incl. Austro-Ungaria sec XIX and the five bukowina1856 sublayers)');
     // The eastern Mediterranean political layers remain in the Roman panel.
     ['roman_shade_herod', 'roman_shade_hasmonean'].forEach(id => {
         assert(h.row(id), '#' + id + ' is present in the Roman sublayer UI');

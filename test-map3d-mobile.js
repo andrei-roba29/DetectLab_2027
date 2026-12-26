@@ -290,7 +290,7 @@ assert(shellVersion >= 196,
  * World hillshade DEM becoming the default, and the viewer by the MapLibre 6.22
  * upgrade with the live lighting layers. */
 const TAGS = {
-    'js/layer-registry.js': '20261223-hist-lowzoom-guard',
+    'js/layer-registry.js': '20261226-bukowina1856-premium',
     'js/map3d-terrain.js': '20261226-hillshade-late-header',
     'css/map3d-terrain.css': '20261226-anim-minus-button',
     // Re-tagged whenever the catalogue changes: take the live one.

@@ -13115,6 +13115,45 @@
                     pmtilesId: 'premium.austro-hungary-19'
                 },
 
+                // bukowina1856 (PMTiles, USV digitisation): four raster
+                // sheets read by js/historical-pmtiles.js (pmtilesId below)
+                // and the Legendarium vector points decoded by
+                // js/historical-bukowina1856.js. Rectangles are the archive
+                // extents ([[south, west], [north, east]]).
+                charta1864: {
+                    bounds: [[42.9138677, 21.4526541], [48.9559323, 30.9714402]],
+                    label: 'Charta Principatelor 1864',
+                    layerVar: '_charta1864MapLayer',
+                    pmtilesId: 'premium.charta-principatelor-1864'
+                },
+
+                siebenburgen1859: {
+                    bounds: [[45.2059494, 22.2319317], [47.7299950, 26.7036896]],
+                    label: 'Siebenbürgen 1859',
+                    layerVar: '_siebenburgen1859MapLayer',
+                    pmtilesId: 'premium.siebenburgen-1859'
+                },
+
+                kummerer1855: {
+                    bounds: [[46.8116094, 18.3936692], [50.8712902, 26.6844006]],
+                    label: 'Kummerer 1855',
+                    layerVar: '_kummerer1855MapLayer',
+                    pmtilesId: 'premium.kummerer-1855'
+                },
+
+                mieg1778: {
+                    bounds: [[47.1331195, 24.3843057], [48.8003722, 26.7342476]],
+                    label: 'Mieg 1778',
+                    layerVar: '_mieg1778MapLayer',
+                    pmtilesId: 'premium.mieg-1778'
+                },
+
+                legendarium: {
+                    bounds: [[47.3205995, 24.9245401], [48.6360950, 26.4428466]],
+                    label: 'Legendarium (Volkssagen)',
+                    layerVar: '_legendariumLayer'
+                },
+
                 moldova1868: {
                     bounds: [[44.9959, 26.2354], [48.3124, 29.8389]],
                     label: 'Moldova 1868',
@@ -13595,6 +13634,16 @@
                     // archive's bounding box, which also spans Germany,
                     // Bulgaria or Turkey.
                     premium_austrohu19: ['AT', 'BA', 'HR', 'CZ', 'HU', 'IT', 'MD', 'ME', 'PL', 'RO', 'RS', 'SK', 'SI', 'UA'],
+                    // bukowina1856 (PMTiles, USV): the curated lists of
+                    // js/historical-pmtiles.js (COVERAGE) / the Legendarium
+                    // definition — mirrored again in js/layer-registry.js
+                    // (`countries`); test-bukowina1856-premium.js checks the
+                    // three sources against each other and against the atlas.
+                    premium_charta1864: ['BG', 'HU', 'MD', 'RO', 'RS', 'SK', 'UA'],
+                    premium_siebenburgen1859: ['RO'],
+                    premium_kummerer1855: ['CZ', 'HU', 'PL', 'RO', 'SK', 'UA'],
+                    premium_mieg1778: ['RO', 'UA'],
+                    premium_legendarium: ['RO', 'UA'],
                     premium_moldova1868: ['RO', 'MD'],
                     premium_moldovawwii: ['RO', 'MD'],
                     premium_polishtactical1933: ['RO', 'MD', 'UA'],
@@ -13919,6 +13968,12 @@
                     { key: 'bucovina', toggle: 'bucovinaMapToggle', row: 'bucovinaRow' },
                     { key: 'austrohu', toggle: 'austrohuMapToggle', row: 'austrohuRow' },
                     { key: 'austrohu19', toggle: 'austrohu19MapToggle', row: 'austrohu19Row' },
+                    // bukowina1856 premium sublayers (PMTiles, USV)
+                    { key: 'charta1864', toggle: 'charta1864MapToggle', row: 'charta1864Row' },
+                    { key: 'siebenburgen1859', toggle: 'siebenburgen1859MapToggle', row: 'siebenburgen1859Row' },
+                    { key: 'kummerer1855', toggle: 'kummerer1855MapToggle', row: 'kummerer1855Row' },
+                    { key: 'mieg1778', toggle: 'mieg1778MapToggle', row: 'mieg1778Row' },
+                    { key: 'legendarium', toggle: 'legendariumMapToggle', row: 'legendariumRow' },
                     { key: 'moldova1868', toggle: 'moldova1868MapToggle', row: 'moldova1868Row' },
                     { key: 'moldovawwii', toggle: 'moldovaWwiiMapToggle', row: 'moldovaWwiiRow' },
                     { key: 'polishtactical1933', toggle: 'polishTactical1933MapToggle', row: 'polishTactical1933Row' },
@@ -14517,6 +14572,15 @@
                     var histWorldMaps = window.DetectLabHistWorldMaps;
                     if (histWorldMaps && typeof histWorldMaps.filterForCountry === 'function') {
                         try { histWorldMaps.filterForCountry(iso, countryExtent); } catch (e) {}
+                    }
+
+                    // The bukowina1856 premium sublayers (js/historical-
+                    // bukowina1856.js): a sublayer left ON must not survive a
+                    // country change it does not belong to — the module
+                    // switches those off (layer removed, switch unchecked).
+                    var bukowina1856 = window.DetectLabBukowina1856;
+                    if (bukowina1856 && typeof bukowina1856.filterForCountry === 'function') {
+                        try { bukowina1856.filterForCountry(iso); } catch (e) {}
                     }
 
                     // A group row disappears too when none of its sublayers
@@ -15800,6 +15864,11 @@
                 { id: 'bucovinaMapToggle', fnName: 'toggleBucovinaMap' },
                 { id: 'austrohuMapToggle', fnName: 'toggleAustrohuMap' },
                 { id: 'austrohu19MapToggle', fnName: 'toggleAustrohu19Map' },
+                { id: 'charta1864MapToggle', fnName: 'toggleCharta1864Map' },
+                { id: 'siebenburgen1859MapToggle', fnName: 'toggleSiebenburgen1859Map' },
+                { id: 'kummerer1855MapToggle', fnName: 'toggleKummerer1855Map' },
+                { id: 'mieg1778MapToggle', fnName: 'toggleMieg1778Map' },
+                { id: 'legendariumMapToggle', fnName: 'toggleLegendariumMap' },
                 { id: 'moldova1868MapToggle', fnName: 'toggleMoldova1868Map' },
                 { id: 'moldovaWwiiMapToggle', fnName: 'toggleMoldovaWwiiMap' },
                 { id: 'polishTactical1933MapToggle', fnName: 'togglePolishTactical1933Map' },

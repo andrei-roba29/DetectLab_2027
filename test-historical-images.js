@@ -100,8 +100,8 @@ const ASSETS = [
     'css/styles.css?v=20261226-dropdown-start-align',
     'css/terrain-sheet.css?v=15',
     'js/visualization-modes.js?v=20261226-pwa-hillshade-disc',
-    'js/map-app.js?v=20261224-drawing-window-pin',
-    'js/vertical-opacity-control.js?v=20261223-hist-world-maps'
+    'js/map-app.js?v=20261226-bukowina1856-premium',
+    'js/vertical-opacity-control.js?v=20261226-bukowina1856-premium'
 ];
 ASSETS.forEach((asset) => ok(html.includes(asset) && sw.includes("'" + asset + "'"),
     asset + ' is tagged in index.html and precached'));
@@ -115,7 +115,7 @@ ok(/const CACHE_NAME = 'detectlab-v(4[8-9]\d|[5-9]\d\d)-/.test(sw), 'the shell c
 ok(sw.includes("'js/visualization-modes.js?v=16'"),
     'the v482 tags stay precached for installed shells');
 [
-    'js/map-app.js?v=20261224-drawing-window-pin',
+    'js/map-app.js?v=20261226-bukowina1856-premium',
     'css/styles.css?v=20261213-albania-chevron',
     'js/visualization-modes.js?v=15',
     'css/terrain-sheet.css?v=8',

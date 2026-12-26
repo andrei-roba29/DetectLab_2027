@@ -3152,6 +3152,146 @@
                                 <div class="firingplans-bg-status" id="austrohu19MapStatus" role="status" aria-live="polite" hidden></div>
                             </div>
 
+                            <!-- Charta Principatelor 1864 (PMTiles, JPEG, Supabase Storage bukowina1856) -->
+                            <div id="charta1864Row" data-preview-layer="premium.charta-principatelor-1864">
+                                <div style="display:flex;align-items:center;justify-content:space-between;font-size:0.78rem;color:rgba(245,240,235,0.75);margin-bottom:5px;">
+                                    <span style="display:flex;align-items:center;gap:5px;">
+                                        <svg width="10" height="10" viewBox="0 0 10 10"><rect x="1" y="1" width="8" height="8" rx="1" fill="#ffc832" /></svg>
+                                        <span class="t" data-key="layer_charta1864">Charta Principatelor (1864)</span>
+                                    </span>
+                                    <label class="apm-toggle-switch" title="Charta Principatelor (1864)" style="transform:scale(0.85);transform-origin:right center;">
+                                        <input type="checkbox" id="charta1864MapToggle" onchange="toggleCharta1864Map(this.checked)">
+                                        <span class="apm-toggle-track"></span>
+                                    </label>
+                                </div>
+                                <div class="transp-layer-label" style="margin-bottom:5px;margin-top:2px">
+                                    <span style="display:flex;align-items:center;gap:6px;min-width:0">
+                                        <span style="font-size:0.72rem;opacity:0.6">Opacity</span>
+                                        <span style="font-size:0.55rem;background:rgba(255,200,50,0.15);color:#ffc832;border:1px solid rgba(255,200,50,0.4);border-radius:3px;padding:1px 4px;flex-shrink:0">PREMIUM</span>
+                                    </span>
+                                    <span class="pct-wrap" style="display:flex;align-items:center;gap:5px">
+                                        <button type="button" class="layer-info-btn" onclick="event.stopPropagation();showLayerInfo((window.DetectLabHistPmtiles&amp;&amp;window.DetectLabHistPmtiles.title('premium.charta-principatelor-1864'))||'Charta Principatelor (1864)','Charta Principateloru Unite ale României (1864) — digitizare: USV · Sursă: bukowina1856.eu')" title="Layer info"><svg width="11" height="11" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2" /><circle cx="12" cy="7.5" r="1.3" fill="currentColor" /><rect x="10.8" y="10.5" width="2.4" height="7" rx="1.2" fill="currentColor" /></svg></button>
+                                        <span class="pct" id="charta1864MapPct">80%</span>
+                                    </span>
+                                </div>
+                                <input type="range" class="transp-slider" id="charta1864MapOpacitySlider"
+                                       min="0" max="100" value="80"
+                                       oninput="setCharta1864MapOpacity(this.value)">
+                                <div class="firingplans-bg-status" id="charta1864MapStatus" role="status" aria-live="polite" hidden></div>
+                            </div>
+
+                            <!-- Siebenbürgen 1859 (PMTiles, JPEG, Supabase Storage bukowina1856) -->
+                            <div id="siebenburgen1859Row" data-preview-layer="premium.siebenburgen-1859">
+                                <div style="display:flex;align-items:center;justify-content:space-between;font-size:0.78rem;color:rgba(245,240,235,0.75);margin-bottom:5px;">
+                                    <span style="display:flex;align-items:center;gap:5px;">
+                                        <svg width="10" height="10" viewBox="0 0 10 10"><rect x="1" y="1" width="8" height="8" rx="1" fill="#ffc832" /></svg>
+                                        <span class="t" data-key="layer_siebenburgen1859">Siebenbürgen (1859)</span>
+                                    </span>
+                                    <label class="apm-toggle-switch" title="Siebenbürgen (1859)" style="transform:scale(0.85);transform-origin:right center;">
+                                        <input type="checkbox" id="siebenburgen1859MapToggle" onchange="toggleSiebenburgen1859Map(this.checked)">
+                                        <span class="apm-toggle-track"></span>
+                                    </label>
+                                </div>
+                                <div class="transp-layer-label" style="margin-bottom:5px;margin-top:2px">
+                                    <span style="display:flex;align-items:center;gap:6px;min-width:0">
+                                        <span style="font-size:0.72rem;opacity:0.6">Opacity</span>
+                                        <span style="font-size:0.55rem;background:rgba(255,200,50,0.15);color:#ffc832;border:1px solid rgba(255,200,50,0.4);border-radius:3px;padding:1px 4px;flex-shrink:0">PREMIUM</span>
+                                    </span>
+                                    <span class="pct-wrap" style="display:flex;align-items:center;gap:5px">
+                                        <button type="button" class="layer-info-btn" onclick="event.stopPropagation();showLayerInfo((window.DetectLabHistPmtiles&amp;&amp;window.DetectLabHistPmtiles.title('premium.siebenburgen-1859'))||'Siebenbürgen (1859)','Administrativ Karte des Grossfürstenthums Siebenbürgen (1859, 1:144 000) — digitizare: USV · Sursă: bukowina1856.eu')" title="Layer info"><svg width="11" height="11" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2" /><circle cx="12" cy="7.5" r="1.3" fill="currentColor" /><rect x="10.8" y="10.5" width="2.4" height="7" rx="1.2" fill="currentColor" /></svg></button>
+                                        <span class="pct" id="siebenburgen1859MapPct">80%</span>
+                                    </span>
+                                </div>
+                                <input type="range" class="transp-slider" id="siebenburgen1859MapOpacitySlider"
+                                       min="0" max="100" value="80"
+                                       oninput="setSiebenburgen1859MapOpacity(this.value)">
+                                <div class="firingplans-bg-status" id="siebenburgen1859MapStatus" role="status" aria-live="polite" hidden></div>
+                            </div>
+
+                            <!-- Kummerer 1855 (PMTiles, JPEG, Supabase Storage bukowina1856) -->
+                            <div id="kummerer1855Row" data-preview-layer="premium.kummerer-1855">
+                                <div style="display:flex;align-items:center;justify-content:space-between;font-size:0.78rem;color:rgba(245,240,235,0.75);margin-bottom:5px;">
+                                    <span style="display:flex;align-items:center;gap:5px;">
+                                        <svg width="10" height="10" viewBox="0 0 10 10"><rect x="1" y="1" width="8" height="8" rx="1" fill="#ffc832" /></svg>
+                                        <span class="t" data-key="layer_kummerer1855">Kummerer (1855)</span>
+                                    </span>
+                                    <label class="apm-toggle-switch" title="Kummerer (1855)" style="transform:scale(0.85);transform-origin:right center;">
+                                        <input type="checkbox" id="kummerer1855MapToggle" onchange="toggleKummerer1855Map(this.checked)">
+                                        <span class="apm-toggle-track"></span>
+                                    </label>
+                                </div>
+                                <div class="transp-layer-label" style="margin-bottom:5px;margin-top:2px">
+                                    <span style="display:flex;align-items:center;gap:6px;min-width:0">
+                                        <span style="font-size:0.72rem;opacity:0.6">Opacity</span>
+                                        <span style="font-size:0.55rem;background:rgba(255,200,50,0.15);color:#ffc832;border:1px solid rgba(255,200,50,0.4);border-radius:3px;padding:1px 4px;flex-shrink:0">PREMIUM</span>
+                                    </span>
+                                    <span class="pct-wrap" style="display:flex;align-items:center;gap:5px">
+                                        <button type="button" class="layer-info-btn" onclick="event.stopPropagation();showLayerInfo((window.DetectLabHistPmtiles&amp;&amp;window.DetectLabHistPmtiles.title('premium.kummerer-1855'))||'Kummerer (1855)','Harta administrativă a Regatelor Galiției și Lodomeriei (Kummerer, 1855) — digitizare: USV · Sursă: bukowina1856.eu')" title="Layer info"><svg width="11" height="11" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2" /><circle cx="12" cy="7.5" r="1.3" fill="currentColor" /><rect x="10.8" y="10.5" width="2.4" height="7" rx="1.2" fill="currentColor" /></svg></button>
+                                        <span class="pct" id="kummerer1855MapPct">80%</span>
+                                    </span>
+                                </div>
+                                <input type="range" class="transp-slider" id="kummerer1855MapOpacitySlider"
+                                       min="0" max="100" value="80"
+                                       oninput="setKummerer1855MapOpacity(this.value)">
+                                <div class="firingplans-bg-status" id="kummerer1855MapStatus" role="status" aria-live="polite" hidden></div>
+                            </div>
+
+                            <!-- Mieg 1778 (PMTiles, PNG cu alpha, Supabase Storage bukowina1856) -->
+                            <div id="mieg1778Row" data-preview-layer="premium.mieg-1778">
+                                <div style="display:flex;align-items:center;justify-content:space-between;font-size:0.78rem;color:rgba(245,240,235,0.75);margin-bottom:5px;">
+                                    <span style="display:flex;align-items:center;gap:5px;">
+                                        <svg width="10" height="10" viewBox="0 0 10 10"><rect x="1" y="1" width="8" height="8" rx="1" fill="#ffc832" /></svg>
+                                        <span class="t" data-key="layer_mieg1778">Mieg (1778)</span>
+                                    </span>
+                                    <label class="apm-toggle-switch" title="Mieg (1778)" style="transform:scale(0.85);transform-origin:right center;">
+                                        <input type="checkbox" id="mieg1778MapToggle" onchange="toggleMieg1778Map(this.checked)">
+                                        <span class="apm-toggle-track"></span>
+                                    </label>
+                                </div>
+                                <div class="transp-layer-label" style="margin-bottom:5px;margin-top:2px">
+                                    <span style="display:flex;align-items:center;gap:6px;min-width:0">
+                                        <span style="font-size:0.72rem;opacity:0.6">Opacity</span>
+                                        <span style="font-size:0.55rem;background:rgba(255,200,50,0.15);color:#ffc832;border:1px solid rgba(255,200,50,0.4);border-radius:3px;padding:1px 4px;flex-shrink:0">PREMIUM</span>
+                                    </span>
+                                    <span class="pct-wrap" style="display:flex;align-items:center;gap:5px">
+                                        <button type="button" class="layer-info-btn" onclick="event.stopPropagation();showLayerInfo((window.DetectLabHistPmtiles&amp;&amp;window.DetectLabHistPmtiles.title('premium.mieg-1778'))||'Mieg (1778)','Harta Districtului Bucovina (Mieg, 1778, 1:28 800) — digitizare: USV · Sursă: bukowina1856.eu')" title="Layer info"><svg width="11" height="11" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2" /><circle cx="12" cy="7.5" r="1.3" fill="currentColor" /><rect x="10.8" y="10.5" width="2.4" height="7" rx="1.2" fill="currentColor" /></svg></button>
+                                        <span class="pct" id="mieg1778MapPct">80%</span>
+                                    </span>
+                                </div>
+                                <input type="range" class="transp-slider" id="mieg1778MapOpacitySlider"
+                                       min="0" max="100" value="80"
+                                       oninput="setMieg1778MapOpacity(this.value)">
+                                <div class="firingplans-bg-status" id="mieg1778MapStatus" role="status" aria-live="polite" hidden></div>
+                            </div>
+
+                            <!-- Legendarium (Volkssagen) — puncte vectoriale (PMTiles MVT, Supabase Storage bukowina1856) -->
+                            <div id="legendariumRow">
+                                <div style="display:flex;align-items:center;justify-content:space-between;font-size:0.78rem;color:rgba(245,240,235,0.75);margin-bottom:5px;">
+                                    <span style="display:flex;align-items:center;gap:5px;">
+                                        <svg width="10" height="10" viewBox="0 0 10 10"><rect x="1" y="1" width="8" height="8" rx="1" fill="#ffc832" /></svg>
+                                        <span class="t" data-key="layer_legendarium">Legendarium (Volkssagen)</span>
+                                    </span>
+                                    <label class="apm-toggle-switch" title="Legendarium (Volkssagen)" style="transform:scale(0.85);transform-origin:right center;">
+                                        <input type="checkbox" id="legendariumMapToggle" onchange="toggleLegendariumMap(this.checked)">
+                                        <span class="apm-toggle-track"></span>
+                                    </label>
+                                </div>
+                                <div class="transp-layer-label" style="margin-bottom:5px;margin-top:2px">
+                                    <span style="display:flex;align-items:center;gap:6px;min-width:0">
+                                        <span style="font-size:0.72rem;opacity:0.6">Opacity</span>
+                                        <span style="font-size:0.55rem;background:rgba(255,200,50,0.15);color:#ffc832;border:1px solid rgba(255,200,50,0.4);border-radius:3px;padding:1px 4px;flex-shrink:0">PREMIUM</span>
+                                    </span>
+                                    <span class="pct-wrap" style="display:flex;align-items:center;gap:5px">
+                                        <button type="button" class="layer-info-btn" onclick="event.stopPropagation();showLayerInfo('Legendarium (Volkssagen)','Legendarium (Volkssagen) — USV · Sursă: bukowina1856.eu')" title="Layer info"><svg width="11" height="11" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2" /><circle cx="12" cy="7.5" r="1.3" fill="currentColor" /><rect x="10.8" y="10.5" width="2.4" height="7" rx="1.2" fill="currentColor" /></svg></button>
+                                        <span class="pct" id="legendariumMapPct">80%</span>
+                                    </span>
+                                </div>
+                                <input type="range" class="transp-slider" id="legendariumMapOpacitySlider"
+                                       min="0" max="100" value="80"
+                                       oninput="setLegendariumMapOpacity(this.value)">
+                                <div class="firingplans-bg-status" id="legendariumMapStatus" role="status" aria-live="polite" hidden></div>
+                            </div>
+
                             <!-- Moldova 1868 -->
                             <div id="moldova1868Row" data-preview-layer="premium.moldova-1868">
                                 <div style="display:flex;align-items:center;justify-content:space-between;font-size:0.78rem;color:rgba(245,240,235,0.75);margin-bottom:5px;">
@@ -5322,7 +5462,7 @@
     </footer>
 
     <script src="js/ios-input-focus.js?v=20261102-ios-viewport-settle"></script>
-    <script src="js/translations.js?v=20261224-report-overlap"></script>
+    <script src="js/translations.js?v=20261226-bukowina1856-premium"></script>
 
     <!-- Leaflet JS (from qgis2web folder) -->
     <script src="js/leaflet.js"></script>
@@ -5441,7 +5581,7 @@
          depend on. -->
     <script src="js/finland-tm35.js?v=20261019-finland-filter"></script>
     <script src="js/finland-layers.config.js?v=20261213-ro-country-titles"></script>
-    <script src="js/layer-registry.js?v=20261223-hist-lowzoom-guard"></script>
+    <script src="js/layer-registry.js?v=20261226-bukowina1856-premium"></script>
     <!-- Historical images (js/historical-imagery.js): the engine behind the
          "Historical images" switch of the Raster Basemap row and the year bar
          under the map. Its catalog is generated from Iconem's terrain-viewer
@@ -5462,7 +5602,7 @@
          its dates. Must load before map-app.js. -->
     <script src="js/basemap-ge-historical.js?v=20261219-default-basemaps"></script>
     <script src="js/basemap-sources.js?v=20261219-default-basemaps"></script>
-    <script src="js/map-app.js?v=20261224-drawing-window-pin"></script>
+    <script src="js/map-app.js?v=20261226-bukowina1856-premium"></script>
     <script src="js/tools-drawing-sync.js?v=20261224-drawing-window-pin"></script>
     <script src="js/map-drawing-window.js?v=20261224-drawing-window-pin"></script>
     <script src="js/romania-heritage.js?v=20261213-legacy-hover"></script>
@@ -5502,7 +5642,7 @@
          2D layer that reads the archive with HTTP range requests, the row's
          status line and its tile photo. Loads after the registry and the
          pmtiles library, and before the row chrome that asks it for photos. -->
-    <script src="js/historical-pmtiles.js?v=20261223-hist-lowzoom-guard"></script>
+    <script src="js/historical-pmtiles.js?v=20261226-bukowina1856-premium"></script>
     <!-- The historical-world PMTiles catalogue's panel rows (grouped by region,
          with search), built on the registry definitions and the reader above.
          Loads before the row chrome, which photographs its rows. -->
@@ -5557,7 +5697,7 @@
     <script src="js/terrain-sources-library.js?v=1"></script>
     <script src="js/terrain-sources.js?v=1"></script>
     <script src="js/visualization-modes.js?v=20261226-pwa-hillshade-disc"></script>
-    <script src="js/terrain-export.js?v=4"></script>
+    <script src="js/terrain-export.js?v=5"></script>
     <script src="js/terrain-export-ui.js?v=2"></script>
     <!-- Vector layers under the base map (js/vector-basemap.js): Overture
          buildings + Buildings (Overture) settings, VIDA buildings, OSM
@@ -5609,7 +5749,7 @@
          overlays. Builds its own rows into #hoardsSubLayers and attaches
          itself to the live map once it exists. See HOARDS_LAYERS.md. -->
     <script src="js/hoards-layers.js?v=20261106-hoards"></script>
-    <script src="js/vertical-opacity-control.js?v=20261223-hist-world-maps"></script>
+    <script src="js/vertical-opacity-control.js?v=20261226-bukowina1856-premium"></script>
     <!-- leaflet-heat rămâne în shell (pre-cache), dar nu mai e folosit de
          „Archeological Potential Sites": heatmap-ul de acolo e propriul raster de
          scoruri ancorat geografic, ca să nu alunece la zoom. -->
@@ -5643,6 +5783,8 @@
     <!-- Wikidata settlements: the TRAIN site source everywhere outside Romania
          (DK included). Needs the shared PMTiles/MVT decoder loaded before it. -->
     <script src="js/pmtiles-decode.js?v=20261224-world-heritage-resilience"></script>
+    <!-- Legendarium (vector PMTiles) + bukowina1856 country cleanup; folosește decoderul de mai sus. -->
+    <script src="js/historical-bukowina1856.js?v=20261226-bukowina1856-premium"></script>
     <script src="js/apm-next/apm-wikidata-sites.js?v=20261226-wikidata-settlement-classes"></script>
     <script src="js/apm-next/apm-i18n.js?v=20261224-wikidata-train"></script>
     <script src="js/apm-next/apm-train-cache.js?v=20261105-apm-mobile-train"></script>
@@ -7042,7 +7184,7 @@
     </div>
 
 <script src="js/account-legacy.js?v=20260814-promo"></script>
-<script src="js/subscriptions.js?v=20261223-hist-world-maps"></script>
+<script src="js/subscriptions.js?v=20261226-bukowina1856-premium"></script>
 
 
 

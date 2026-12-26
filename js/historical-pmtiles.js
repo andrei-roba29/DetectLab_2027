@@ -60,7 +60,20 @@
      * United States included, whose own boxes wrap the globe). The source of
      * the set (Library of Congress) names these countries. */
     var COVERAGE = {
-        'premium.austro-hungary-19': ['AT', 'BA', 'HR', 'CZ', 'HU', 'IT', 'MD', 'ME', 'PL', 'RO', 'RS', 'SK', 'SI', 'UA']
+        'premium.austro-hungary-19': ['AT', 'BA', 'HR', 'CZ', 'HU', 'IT', 'MD', 'ME', 'PL', 'RO', 'RS', 'SK', 'SI', 'UA'],
+        /* bukowina1856 (USV digitisation, Supabase bucket „Harti"): the four
+         * RASTER archives join the founding map here, so their rows get the
+         * same globals (install() below reads ui.fn), the same header-driven
+         * zoom window and the same status line. The lists are the curated
+         * country coverage of each sheet — verified against the picker atlas
+         * (data/countries-50m.json) by test-bukowina1856-premium.js, mirrored
+         * by `countries` in js/layer-registry.js and LAYER_COUNTRIES in
+         * js/map-app.js. The fifth bukowina1856 archive (Legendarium) is
+         * VECTOR and lives in js/historical-bukowina1856.js instead. */
+        'premium.charta-principatelor-1864': ['BG', 'HU', 'MD', 'RO', 'RS', 'SK', 'UA'],
+        'premium.siebenburgen-1859': ['RO'],
+        'premium.kummerer-1855': ['CZ', 'HU', 'PL', 'RO', 'SK', 'UA'],
+        'premium.mieg-1778': ['RO', 'UA']
     };
 
     var state = Object.create(null);

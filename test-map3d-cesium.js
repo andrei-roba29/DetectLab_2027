@@ -15,7 +15,7 @@ assert(!/<option value="(?:imagery|topographic|terrain)">/.test(viewer) && !view
 assert(viewer.includes("engine: 'maplibre'"), 'MapLibre 3D remains available');
 for (const [asset, tag] of Object.entries({
     'js/map3d-terrain.js': '20261226-hillshade-late-header',
-    'js/layer-registry.js': '20261223-hist-lowzoom-guard',
+    'js/layer-registry.js': '20261226-bukowina1856-premium',
     'css/map3d-terrain.css': '20261226-anim-minus-button'
 })) {
     const url = asset + '?v=' + tag;

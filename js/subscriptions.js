@@ -709,6 +709,14 @@
         // Austro-Ungaria sec XIX (PMTiles archive): the row's switch is wired by
         // js/historical-pmtiles.js, which loads before this guard.
         'toggleAustrohu19Map',
+        // bukowina1856 premium sublayers (PMTiles, USV): the four raster
+        // switches are wired by js/historical-pmtiles.js, the Legendarium
+        // vector switch by js/historical-bukowina1856.js.
+        'toggleCharta1864Map',
+        'toggleSiebenburgen1859Map',
+        'toggleKummerer1855Map',
+        'toggleMieg1778Map',
+        'toggleLegendariumMap',
         // UK Ordnance Survey / Bartholomew historical maps (MapTiler / NLS)
         'toggleUkOsLondon1893Map',   // Ordnance Survey 1893-1896 (London five-foot)
         'toggleUkOs1919Map',         // Ordnance Survey Historical Maps 1919-1947

@@ -34,7 +34,7 @@ assert(!source.includes('cenagis-catalog-title'), 'the catalog renderer builds n
 assert(indexHtml.includes('js/historical-eu-maps.js?v=20261101-ro-hist-sheets'), 'versioned catalog is loaded');
 const mapAppTag = (indexHtml.match(/js\/map-app\.js\?v=[^"']+/) || [])[0];
 assert(mapAppTag && swJs.includes("'" + mapAppTag + "'"), 'versioned fallback map app is precached');
-assert(indexHtml.includes('js/subscriptions.js?v=20261223-hist-world-maps'), 'premium guard is versioned');
+assert(indexHtml.includes('js/subscriptions.js?v=20261226-bukowina1856-premium'), 'premium guard is versioned');
 assert(subscriptions.includes('toggleCenagisLayer'), 'dynamic CENAGIS toggle is Premium-guarded');
 assert(subscriptions.includes("'toggleRomanDareCategories'"), 'DARE All/None is Premium-guarded');
 assert(subscriptions.includes("'toggleRomanSub'"), 'Roman sublayers are Premium-guarded');
