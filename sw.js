@@ -1276,7 +1276,7 @@
 // v524: installed-app layers window: dropdowns no longer push it sideways.
 // v526: Animation window minimizes from the header corner '−' button
 // (js/map3d-terrain.js, css/map3d-terrain.css).
-const CACHE_NAME = 'detectlab-v530-dropdown-start-align';
+const CACHE_NAME = 'detectlab-v531-hillshade-late-header';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1385,7 +1385,7 @@ const PRECACHE_URLS = [
   // v489: the LiDAR hillshade lit live without a readable archive (see the CACHE_NAME note).
   'js/terrain-tiles.js?v=13',
   'js/visualization-modes.js?v=20261226-pwa-hillshade-disc',
-  'js/map3d-terrain.js?v=20261226-3d-open-fix',
+  'js/map3d-terrain.js?v=20261226-hillshade-late-header',
   // v486: „Austro-Ungaria sec XIX” (PMTiles) — see the CACHE_NAME note.
   'js/historical-pmtiles.js?v=20261223-hist-lowzoom-guard',
   // v488: the historical-world catalogue's panel rows (see the CACHE_NAME note).
@@ -1451,7 +1451,7 @@ const PRECACHE_URLS = [
   // (see the CACHE_NAME note). js/lidar-source.generated.js is NOT here: it
   // carries the signed URL and does not exist without the environment variable.
   'js/lidar-source.js?v=20261220-lidar-source',
-  'js/map3d-terrain.js?v=20261226-3d-open-fix',
+  'js/map3d-terrain.js?v=20261226-hillshade-late-header',
   'css/map3d-terrain.css?v=20261226-anim-minus-button',
   'js/layer-registry.js?v=20261225-animation-window',
   'js/heritage-global.js?v=20261225-animation-window',

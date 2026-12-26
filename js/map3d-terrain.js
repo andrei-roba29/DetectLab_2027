@@ -2640,6 +2640,9 @@
              * the view is being built — the zoom range and the bounds come from
              * it, nothing is assumed. */
             state.lidar = { ready: false, error: null, missingTiles: 0 };
+            var session = state.lidar;
+            var generation = openGeneration;
+            var headerDone = null;
             return loadMapLibre().then(function (maplibre) {
                 if (!lidar.register(maplibre || root.maplibregl)) {
                     throw new Error('The pmtiles library (js/vendor/pmtiles.js) is not loaded.');
@@ -2648,7 +2651,7 @@
                  * hold the 3D view hostage (the endless “Se descarcă
                  * MapLibre GL și modelul de elevație” veil). On timeout the
                  * error branch below opens the view flat and says why. */
-                var headerDone = Promise.all([lidar.header(), lidar.attribution()]);
+                headerDone = Promise.all([lidar.header(), lidar.attribution()]);
                 var timedOut = new Promise(function (resolve, reject) {
                     root.setTimeout(function () {
                         reject(new Error('Timed out reading the LiDAR archive header after 10000ms'));
@@ -2666,6 +2669,31 @@
                 /* On screen as soon as it is known, while the map is still
                  * being built — the view opens flat, and says why. */
                 reportLidarError(message);
+                /* The timeout only stops gating the opening — it does not
+                 * abandon the header. Archive storage can answer slowly
+                 * (cold tier, far region): when the header does land, this
+                 * session still gains its LiDAR terrain and hillshade
+                 * instead of staying flat until the view is reopened.
+                 * Guarded by the session object and the open generation,
+                 * so a header landing after close/reopen cannot touch the
+                 * new session. */
+                if (headerDone) headerDone.then(function () {
+                    if (state.lidar !== session || !state.open || generation !== openGeneration || session.ready) return;
+                    session.ready = true;
+                    session.error = null;
+                    state.dem = lidar.terrainSource();
+                    if (state.lidarNotice === message) {
+                        state.lidarNotice = null;
+                        hideNotice();
+                    }
+                    applyResolvedTerrain();
+                }, function (lateError) {
+                    if (state.lidar !== session || !state.open || generation !== openGeneration || session.ready) return;
+                    var lateMessage = String((lateError && lateError.message) || lateError);
+                    session.error = lateMessage;
+                    state.dem = unavailableLidar(lateMessage);
+                    reportLidarError(lateMessage);
+                });
                 return state.dem;
             });
         }
