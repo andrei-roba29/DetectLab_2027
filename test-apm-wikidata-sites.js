@@ -189,6 +189,17 @@ section('apm-wikidata-sites: class filter');
     check('mountain Q8502 is not', !wiki.isSettlement({ cls: 'Q8502' }));
     check('missing cls is not', !wiki.isSettlement({}) && !wiki.isSettlement({ cls: '' }));
     check('malformed cls tokens are tolerated', wiki.isSettlement({ cls: 'foo, Q515 ,bar' }));
+    check('props-packed JSON string is unwrapped', wiki.isSettlement({ props: JSON.stringify({ cls: 'Q532' }) }));
+    check('props-packed object is unwrapped', wiki.isSettlement({ props: { cls: 'Q532' } }));
+    check('featureProps merges packed fields over flat ones',
+        wiki.featureProps({ a: 1, props: JSON.stringify({ cls: 'Q532' }) }).cls === 'Q532');
+    check('URL class token matches', wiki.isSettlement({ cls: 'https://www.wikidata.org/wiki/Q532' }));
+    check('array class list matches (buurtschap, NL)', wiki.isSettlement({ classes: ['Q1484611'] }));
+    check('alternate class property name matches (Bulgaria)', wiki.isSettlement({ class: 'Q15630849' }));
+    check('Latvia village class is a settlement', wiki.isSettlement({ cls: 'Q22580836' }));
+    check('Portugal freguesia is a settlement', wiki.isSettlement({ cls: 'Q1131296' }));
+    check('protohistoric settlement is a settlement', wiki.isSettlement({ cls: 'Q106505070' }));
+    check('Swedish urban area class is a settlement', wiki.isSettlement({ cls: 'Q12813115' }));
 }
 
 section('apm-wikidata-sites: provider');
@@ -222,6 +233,31 @@ section('apm-wikidata-sites: provider');
     check('missing pmtiles lib fails honestly in meta (no throw)',
         noLib.length === 0 && noLib._meta.sources.wikidata.ok === false &&
         /pmtiles/.test(noLib._meta.sources.wikidata.error), JSON.stringify(noLib._meta.sources));
+
+    /* Packed-properties export shape + per-country classes: the archive
+     * may deliver every field inside a `props` JSON string (the Heritage
+     * popup unwraps the same way); reading flat properties then found no
+     * class at all — zero settlements in every country. */
+    decode._clearCaches();
+    const AMS = { lat: 52.37, lon: 4.89 };
+    const packedFixture = [
+        Object.assign(near(AMS, 0.01, 0.02), { properties: { props: JSON.stringify({ qid: 'Q500', label: 'Packed Dorf', cls: 'Q532' }) } }),
+        Object.assign(near(AMS, -0.01, 0.01), { properties: { wikidata: 'https://www.wikidata.org/wiki/Q501', name: 'Buurtschap X', classes: 'Q1484611' } }),
+        Object.assign(near(AMS, 0.02, -0.01), { properties: { qid: 'Q502', label: 'Freguesia Y', class: 'Q1131296' } }),
+        Object.assign(near(AMS, 0.0, -0.03), { properties: { props: JSON.stringify({ qid: 'Q503', label: 'String Packed', cls: 'Q22580836' }) } }),
+        Object.assign(near(AMS, 0.03, 0.03), { properties: { qid: 'Q504', label: 'Berg', cls: 'Q8502' } })
+    ];
+    const packed = await provider.getSites({ lat: AMS.lat, lon: AMS.lon }, 10, { lib: fakeLib(packedFixture) });
+    check('props-packed + alternate-name settlements are returned',
+        packed.length === 4 && ['Q500', 'Q501', 'Q502', 'Q503'].every(function (id) {
+            return packed.some(function (r) { return r.id === id; });
+        }), packed.map((r) => r.id).join(','));
+    check('packed record keeps its label', packed.some(function (r) { return r.id === 'Q500' && r.name === 'Packed Dorf'; }));
+    check('drop reasons are counted in meta (mountain = class drop)',
+        packed._meta.sources.wikidata.features === 5 &&
+        packed._meta.sources.wikidata.droppedClass === 1 &&
+        packed._meta.sources.wikidata.received === 4,
+        JSON.stringify(packed._meta.sources));
 
     /* a disc crossing the border: Romanian-side settlements are excluded.
      * Points verified against apm-romania-sites' polygon: (48.0, 23.05) is
