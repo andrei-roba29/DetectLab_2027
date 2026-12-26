@@ -40,7 +40,7 @@ assert(sheetCss.includes('.vm-setting > .dl-select { flex: 0 1 60%'), 'terrain-s
 assert(sheetCss.includes('.vm-cycle-pick > .dl-select { flex: 1; min-width: 0; }'), 'terrain-sheet.css: cycle-pick width kept');
 
 /* Asset tags for the release. */
-for (const asset of ['js/dl-dropdown.js?v=1', 'css/styles.css?v=20261224-frontend-dropdowns', 'css/terrain-sheet.css?v=13'])
+for (const asset of ['js/dl-dropdown.js?v=2', 'css/styles.css?v=20261224-frontend-dropdowns', 'css/terrain-sheet.css?v=14'])
     assert(html.includes(asset), `index.html loads ${asset}`);
 
 console.log('PASS: all dropdowns are frontend-drawn (native select underneath, UI font everywhere)');

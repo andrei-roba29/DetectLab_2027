@@ -538,3 +538,8 @@ terrainSheet .vm-preview { height: 10px; border-radius: 4px; margin: 6px 0 8px; 
 #vizPanel select { min-width: 0; max-width: 100%; }
 #terrainSheet .ts-src-select { flex: 0 1 auto; min-width: 0; }
 #terrainSheet .ts-src-row { min-width: 0; }
+/* Vector layers: dropdowns and sliders sit under their full-width label. */
+#vizPanel .dl-vector-host .vb-field { row-gap: 4px; }
+#vizPanel .dl-vector-host .vb-field > .ts-src-name:first-child { flex: 0 0 100%; max-width: none; }
+#vizPanel .dl-vector-host .vb-field > .dl-select { flex: 1 1 0; min-width: 0; }
+#vizPanel .dl-vector-host .vb-field > input[type=range] + .ts-src-name { flex: none; }

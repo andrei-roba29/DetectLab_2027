@@ -131,8 +131,40 @@
             root.document.addEventListener('pointerdown', outside, true);
             var rect = wrap.getBoundingClientRect();
             wrap.classList.toggle('dl-select-up', rect.bottom + Math.min(list.scrollHeight, 264) > root.innerHeight - 8);
+            fitHorizontally();
+            // Scroll the list only. scrollIntoView() also scrolls every
+            // ancestor, which pushed the whole layers window sideways.
             var current = list.querySelector('[aria-selected="true"]');
-            if (current) current.scrollIntoView({ block: 'nearest' });
+            if (current) {
+                var bottom = current.offsetTop + current.offsetHeight;
+                if (current.offsetTop < list.scrollTop) list.scrollTop = current.offsetTop;
+                else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
+            }
+        }
+        /* Keep the list inside the screen and inside whatever panel clips it:
+         * a select near the right edge would otherwise open half outside. */
+        function fitHorizontally() {
+            list.style.left = '';
+            list.style.maxWidth = '';
+            list.style.minWidth = '';
+            var min = 4;
+            var max = (root.document.documentElement.clientWidth || root.innerWidth) - 4;
+            for (var node = wrap.parentElement; node && node !== root.document.body; node = node.parentElement) {
+                if (root.getComputedStyle(node).overflowX === 'visible') continue;
+                var box = node.getBoundingClientRect();
+                min = Math.max(min, box.left + 4);
+                max = Math.min(max, box.right - 4);
+            }
+            if (max <= min) return;
+            if (list.getBoundingClientRect().width > max - min) {
+                list.style.minWidth = '0';
+                list.style.maxWidth = (max - min) + 'px';
+            }
+            var rect = list.getBoundingClientRect();
+            var shift = 0;
+            if (rect.right > max) shift = max - rect.right;
+            if (rect.left + shift < min) shift = min - rect.left;
+            if (shift) list.style.left = shift + 'px';
         }
         trigger.addEventListener('click', function () {
             if (list.hidden) open();

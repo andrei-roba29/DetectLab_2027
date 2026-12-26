@@ -1273,7 +1273,8 @@
 // by js/landmarks-tiles.js), VIDA buildings and OSM roads + labels — and
 // the UNESCO World Heritage + Components point layers in Heritage
 // (js/heritage-global.js, external GeoJSON/PMTiles, terrain-viewer entries).
-const CACHE_NAME = 'detectlab-v523-lidar-combo-fix';
+// v524: installed-app layers window: dropdowns no longer push it sideways.
+const CACHE_NAME = 'detectlab-v524-pwa-panel';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1374,10 +1375,10 @@ const PRECACHE_URLS = [
   'js/terrain-gl.js?v=10',
   'js/terrain-options.js?v=18',
   // v520: every dropdown drawn by the frontend (js/dl-dropdown.js + .dl-select in styles.css).
-  'js/dl-dropdown.js?v=1',
+  'js/dl-dropdown.js?v=2',
   'js/lidar-hillshade.js?v=4',
   // v491: the LiDAR coverage outline, Default settings tick, Reset buttons (see the CACHE_NAME note).
-  'css/terrain-sheet.css?v=13',
+  'css/terrain-sheet.css?v=14',
   // v490: the composite fallback — LiDAR tiles as base relief (see the CACHE_NAME note).
   // v489: the LiDAR hillshade lit live without a readable archive (see the CACHE_NAME note).
   'js/terrain-tiles.js?v=13',
@@ -1406,7 +1407,7 @@ const PRECACHE_URLS = [
   'js/terrain-options.js?v=11',
   'js/terrain-gl.js?v=4',
   // v504: vector layers under the base map + UNESCO heritage (see CACHE_NAME).
-  'js/vector-basemap.js?v=20261224-vector-basemap',
+  'js/vector-basemap.js?v=20261226-pwa-panel',
   'js/landmarks-tiles.js?v=20261224-vector-basemap',
   'js/vendor/landmarks/mvt-codec.bundle.js?v=20261224-vector-basemap',
   'js/vendor/landmarks/maplibre-landmarks.bundle.js?v=20261224-vector-basemap',
