@@ -376,6 +376,36 @@ function assertNoInventedPercent(text, what) {
         'the status names the failed engine');
     console.log('  ✓ resilience: a rejecting engine never blocks the consensus of the others');
 
+    /* ── detector JSON can contain numeric strings / a bad vertex: the
+       3D bridge must normalise or fall back, never throw and hide the result. */
+    const stringRing = squareRing(45.0, 25.0, 30).map((pt, i) =>
+        i === 0 ? [String(pt[0]), String(pt[1])] : pt);
+    const envE = await loadCrossval({
+        DetectLabAdaf: { confirmed: [cand({ footprint: stringRing })] },
+        DetectLabTumulus: { confirmed: [] },
+        DetectLabProspector: { confirmed: [] },
+        DetectLabVilbig: { confirmed: [] }
+    });
+    assert.ok(await waitForStatus(envE, 'Cross-validation / Cross-validare:'),
+        'the numeric-string footprint scan settles');
+    const pointsE = envE.api.getResultPoints();
+    assert.equal(pointsE.length, 1, 'the single-model result survives');
+    let bridgeE;
+    assert.doesNotThrow(() => { bridgeE = envE.api.resultsFeatures3d(); },
+        'numeric strings must not reach toFixed() in the 3D stamp');
+    const resultE = bridgeE.geojson.features.find(f => f.properties.kind === 'lidar-result');
+    assert.ok(resultE && resultE.geometry.type === 'Polygon', 'the footprint reaches 3D');
+    const ringE = resultE.geometry.coordinates[0];
+    assert.ok(ringE.length >= 4 && ringE.every(pt => pt.length === 2 &&
+        typeof pt[0] === 'number' && typeof pt[1] === 'number' && isFinite(pt[0]) && isFinite(pt[1])),
+    'GeoJSON coordinates are finite numbers, not numeric strings');
+    assert.deepEqual(ringE[0], ringE[ringE.length - 1], 'the footprint ring is closed');
+    pointsE[0].footprint = [[45, 25], [null, 25], [45, 26], [46, 25]];
+    const fallbackE = envE.api.resultsFeatures3d();
+    const fallbackRing = fallbackE.geojson.features.find(f => f.properties.kind === 'lidar-result').geometry.coordinates[0];
+    assert.equal(fallbackRing.length, 33, 'an invalid footprint falls back to the 32-segment ground circle');
+    console.log('  ✓ 3D robustness: numeric strings normalised; malformed footprints fall back safely');
+
     /* ── no engine at all: honest refusal, no fake results ── */
     const envD = await loadCrossval({}, { omitEngines: true });
     assert.ok(await waitForStatus(envD, 'No detector model is available'),

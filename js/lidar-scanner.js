@@ -459,16 +459,48 @@
      * plus optional holes) traced from the relief itself. They cross into
      * 3D as GeoJSON rings ([lng, lat], closed); a result without a usable
      * footprint keeps the old ground-circle geometry. */
-    function hasFootprint(p) {
-        return !!(p && Array.isArray(p.footprint) && p.footprint.length >= 4);
+    /* Detector responses cross a JSON/API boundary.  They may contain
+     * numeric coordinates as strings; Leaflet accepts those in a
+     * polygon, but calling toFixed()/using them in GeoJSON does not.  Keep
+     * the bridge total: normalise valid numbers and reject malformed rings
+     * instead of allowing one bad vertex to take the whole 3D result away. */
+    function finiteNumber(value) {
+        if (typeof value !== 'number' && typeof value !== 'string') return null;
+        if (typeof value === 'string' && !value.trim()) return null;
+        var number = Number(value);
+        return isFinite(number) ? number : null;
     }
 
-    function footprintRing3d(ring) {
+    function resultCentre(p) {
+        if (!p) return null;
+        var lat = finiteNumber(p.lat);
+        var lng = finiteNumber(p.lng);
+        if (lng === null) lng = finiteNumber(p.lon);
+        if (lat === null || lng === null) return null;
+        return { lat: lat, lng: lng };
+    }
+
+    function normaliseFootprintRing(ring) {
+        if (!Array.isArray(ring)) return [];
         var out = [];
         for (var i = 0; i < ring.length; i++) {
             var pt = ring[i];
-            if (!pt || !isFinite(pt[0]) || !isFinite(pt[1])) continue;
-            out.push([pt[1], pt[0]]);
+            if (!Array.isArray(pt) || pt.length < 2) continue;
+            var lat = finiteNumber(pt[0]), lng = finiteNumber(pt[1]);
+            if (lat === null || lng === null) continue;
+            out.push([lat, lng]);
+        }
+        return out;
+    }
+
+    function hasFootprint(p) {
+        return !!(p && Array.isArray(p.footprint) && normaliseFootprintRing(p.footprint).length >= 4);
+    }
+
+    function footprintRing3d(ring) {
+        var points = normaliseFootprintRing(ring), out = [];
+        for (var i = 0; i < points.length; i++) {
+            out.push([points[i][1], points[i][0]]);
         }
         if (out.length >= 3) {
             var first = out[0], last = out[out.length - 1];
@@ -478,32 +510,39 @@
     }
 
     function resultGeometry3d(p) {
+        var centre = resultCentre(p);
+        if (!centre) return null;
         if (hasFootprint(p)) {
             var coords = [footprintRing3d(p.footprint)];
-            if (Array.isArray(p.footprintHoles)) {
+            if (coords[0].length >= 4 && Array.isArray(p.footprintHoles)) {
                 p.footprintHoles.forEach(function (hole) {
                     var r = footprintRing3d(hole);
                     if (r.length >= 4) coords.push(r);
                 });
             }
-            return { type: 'Polygon', coordinates: coords };
+            if (coords[0].length >= 4) return { type: 'Polygon', coordinates: coords };
         }
-        return { type: 'Polygon', coordinates: [groundRing3d(p.lat, p.lng, p.radiusM > 0 ? p.radiusM : RESULT_RADIUS_M)] };
+        return { type: 'Polygon', coordinates: [groundRing3d(centre.lat, centre.lng, p.radiusM > 0 ? p.radiusM : RESULT_RADIUS_M)] };
     }
 
     function feature3d(geometry, properties) {
         return { type: 'Feature', properties: properties, geometry: geometry };
     }
 
-    function resultPopupHtml(p) {
+    function resultPopupHtml(p, centreLat, centreLng) {
         // Traseu Google Maps: destinația e ÎNTOTDEAUNA centrul inelului de
         // rezultat (p.lat/p.lng), nu marginea lui — cererea „în cadrul
         // razelor mai mari, traseul va fi către centrul lor”.
-        var gmapsBtn = (window.DetectLabDirections && window.DetectLabDirections.buttonHtml)
-            ? window.DetectLabDirections.buttonHtml(p.lat, p.lng)
+        var centre = resultCentre(p);
+        var lat = finiteNumber(centreLat === undefined ? (centre && centre.lat) : centreLat);
+        var lng = finiteNumber(centreLng === undefined ? (centre && centre.lng) : centreLng);
+        var validCentre = lat !== null && lng !== null;
+        var gmapsBtn = validCentre && (window.DetectLabDirections && window.DetectLabDirections.buttonHtml)
+            ? window.DetectLabDirections.buttonHtml(lat, lng)
             : '';
-        return '<strong>' + esc(p.category) + '</strong>' + (p.name ? '<br>' + esc(p.name) : '') +
-            '<br><small>' + p.lat.toFixed(5) + ', ' + p.lng.toFixed(5) + '</small>' +
+        var coordinates = validCentre ? lat.toFixed(5) + ', ' + lng.toFixed(5) : 'Coordonate indisponibile';
+        return '<strong>' + esc(p && p.category) + '</strong>' + (p && p.name ? '<br>' + esc(p.name) : '') +
+            '<br><small>' + coordinates + '</small>' +
             (gmapsBtn ? '<div style="margin-top:4px">' + gmapsBtn + '</div>' : '');
     }
 
@@ -530,18 +569,21 @@
     function scannerResultsFeatures3d() {
         if (!resultPoints.length) return null;
         var stamp = 'lidar-scanner-results|' + resultPoints.map(function (p) {
-            var fp = '';
+            var centre = resultCentre(p), fp = '';
             if (hasFootprint(p)) {
-                var f0 = p.footprint[0];
-                fp = '|fp' + p.footprint.length + '@' + f0[0].toFixed(6) + ',' + f0[1].toFixed(6);
+                var ring = normaliseFootprintRing(p.footprint), f0 = ring[0];
+                fp = '|fp' + ring.length + '@' + f0[0].toFixed(6) + ',' + f0[1].toFixed(6);
             }
-            return p.lat.toFixed(6) + ',' + p.lng.toFixed(6) + ',' + (p.category || '') + ',' +
-                (p.radiusM > 0 ? p.radiusM : RESULT_RADIUS_M) + fp;
+            return (centre ? centre.lat.toFixed(6) : 'invalid') + ',' +
+                (centre ? centre.lng.toFixed(6) : 'invalid') + ',' + ((p && p.category) || '') + ',' +
+                (p && p.radiusM > 0 ? p.radiusM : RESULT_RADIUS_M) + fp;
         }).join(';');
         return cachedBridge(_results3dCache, stamp, function () {
             var features = [];
             resultPoints.forEach(function (p) {
-                var popup = resultPopupHtml(p);
+                var centre = resultCentre(p), geometry = resultGeometry3d(p);
+                if (!centre || !geometry) return;
+                var popup = resultPopupHtml(p, centre.lat, centre.lng);
                 /* Cross-validation singles (one model only) paint yellow in
                    3D too — the per-feature coalesce in the mirror reads
                    these properties; the green paints below stay the
@@ -550,22 +592,23 @@
                 var stroke3d = cvSingle ? '#ffd60a' : '#8cff66';
                 var fill3d = cvSingle ? '#ffe45e' : '#39ff14';
                 features.push(feature3d(
-                    resultGeometry3d(p),
+                    geometry,
                     {
                         kind: 'lidar-result', color: stroke3d, fillColor: fill3d,
                         fillOpacity: cvSingle ? 0.16 : 0.11, opacity: 0.98, weight: 2,
-                        lat: p.lat, lng: p.lng, popup: popup
+                        lat: centre.lat, lng: centre.lng, popup: popup
                     }
                 ));
                 features.push(feature3d(
-                    { type: 'Point', coordinates: [p.lng, p.lat] },
+                    { type: 'Point', coordinates: [centre.lng, centre.lat] },
                     {
                         kind: 'lidar-result-point', color: stroke3d, fillColor: fill3d,
                         fillOpacity: 0.95, opacity: 1, radius: 5,
-                        lat: p.lat, lng: p.lng, label: String(p.category || ''), popup: popup
+                        lat: centre.lat, lng: centre.lng, label: String(p.category || ''), popup: popup
                     }
                 ));
             });
+            if (!features.length) return null;
             return {
                 geojson: { type: 'FeatureCollection', features: features },
                 paints: {
@@ -586,7 +629,8 @@
 
     var _selection3dCache = { stamp: '', value: null };
     function scannerSelectionFeatures3d() {
-        if (!selected || !isFinite(selected.lat) || !isFinite(selected.lng)) return null;
+        var centre = resultCentre(selected);
+        if (!centre) return null;
         var radiusM = NaN;
         if (selectionCircle && typeof selectionCircle.getRadius === 'function') {
             try { radiusM = Number(selectionCircle.getRadius()); } catch (e) { radiusM = NaN; }
@@ -596,11 +640,11 @@
             radiusM = slider ? parseInt(slider.value, 10) * 1000 : NaN;
         }
         if (!(radiusM > 0)) return null;
-        var stamp = 'lidar-scanner-selection|' + selected.lat.toFixed(6) + '|' + selected.lng.toFixed(6) + '|' + radiusM;
+        var stamp = 'lidar-scanner-selection|' + centre.lat.toFixed(6) + '|' + centre.lng.toFixed(6) + '|' + radiusM;
         return cachedBridge(_selection3dCache, stamp, function () {
             var features = [
                 feature3d(
-                    { type: 'Polygon', coordinates: [groundRing3d(selected.lat, selected.lng, radiusM)] },
+                    { type: 'Polygon', coordinates: [groundRing3d(centre.lat, centre.lng, radiusM)] },
                     {
                         kind: 'radius', color: CIRCLE_STYLE_IDLE.color,
                         fillColor: CIRCLE_STYLE_IDLE.fillColor,
@@ -609,11 +653,11 @@
                     }
                 ),
                 feature3d(
-                    { type: 'Point', coordinates: [selected.lng, selected.lat] },
+                    { type: 'Point', coordinates: [centre.lng, centre.lat] },
                     {
                         kind: 'lidar-search-point', color: '#ffffff', fillColor: '#39ff14',
                         fillOpacity: 0.95, opacity: 1, radius: 6,
-                        label: selected.lat.toFixed(4) + ', ' + selected.lng.toFixed(4)
+                        label: centre.lat.toFixed(4) + ', ' + centre.lng.toFixed(4)
                     }
                 )
             ];
@@ -668,19 +712,20 @@
         var resultStroke = cvSingle ? '#ffd60a' : '#8cff66';
         var resultFill = cvSingle ? '#ffe45e' : '#39ff14';
         var resultFillOpacity = cvSingle ? .16 : .11;
-        var shape;
+        var shape, centre = resultCentre(p);
         if (hasFootprint(p) && typeof L.polygon === 'function') {
-            var rings = [p.footprint];
+            var rings = [normaliseFootprintRing(p.footprint)];
             if (Array.isArray(p.footprintHoles)) {
                 p.footprintHoles.forEach(function (hole) {
-                    if (Array.isArray(hole) && hole.length >= 4) rings.push(hole);
+                    var ring = normaliseFootprintRing(hole);
+                    if (ring.length >= 4) rings.push(ring);
                 });
             }
             var polyOptions = assignPane({color:resultStroke,weight:2,dashArray:'3 6',fillColor:resultFill,fillOpacity:resultFillOpacity,opacity:.98,interactive:true}, PANE_CIRCLES);
             shape = L.polygon(rings, polyOptions);
         } else {
             var resultOptions = assignPane({radius:(p.radiusM > 0 ? p.radiusM : RESULT_RADIUS_M),color:resultStroke,weight:2,dashArray:'3 6',fillColor:resultFill,fillOpacity:resultFillOpacity,opacity:.98,interactive:true}, PANE_CIRCLES);
-            shape = L.circle([p.lat,p.lng],resultOptions);
+            shape = L.circle(centre ? [centre.lat,centre.lng] : [p.lat,p.lng],resultOptions);
         }
         /* The ring reaches 3D only through the results group's ground
            bridge (scannerResultsFeatures3d): mirrored on its own, an
