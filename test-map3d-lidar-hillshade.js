@@ -250,6 +250,11 @@ async function main() {
     const opened = await api.open();
     assert.strictEqual(opened, true, 'the 3D view opens on the LiDAR archive');
     const map = api.getMap();
+    /* Since v529 the map opens without waiting for the DEM and the LiDAR
+     * terrain (source + hillshade layer) applies when resolveTerrain
+     * settles, a few microtasks after open() resolves — flush them. */
+    for (let spins = 0; spins < 100 && !(map && map.getLayer(SHADE)); spins += 1)
+        await new Promise((resolve) => setImmediate(resolve));
     assert(map && map.getLayer(SHADE), 'the LiDAR relief is a hillshade layer of the map');
     assert.strictEqual(map.getLayer(SHADE).source, 'm3d-lidar-dem', 'over the DEM the terrain is draped on');
     assert.deepStrictEqual(plain(map.getLayer(SHADE).paint), plain(api._lidarPaint(0.6)),

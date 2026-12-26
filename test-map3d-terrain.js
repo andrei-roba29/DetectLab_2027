@@ -81,7 +81,7 @@ const skin = read('css/map3d-terrain.css');
 
 const TAG = '20261215-live-lighting';           /* MapLibre itself (6.22.0)             */
 const TAG_3D = '20261223-hist-zoom-clamp';       /* mirror (canvas tiles)          */
-const TAG_VIEWER = '20261226-no-globe-3d'; /* viewer (js)           */
+const TAG_VIEWER = '20261226-3d-open-fix'; /* viewer (js)           */
 const TAG_CSS = '20261226-anim-minus-button';  /* viewer skin (css)              */
 const TAG_FOCUS = '20261226-pwa-hillshade-disc'; /* LiDAR focus (3D, one disc)   */
 const TAG_REGISTRY = '20261223-hist-lowzoom-guard'; /* shared registry (re-tagged by v488: historical-world PMTiles catalogue) */
@@ -595,6 +595,19 @@ const TAG_REGISTRY = '20261223-hist-lowzoom-guard'; /* shared registry (re-tagge
         'the style holds the background, the white underbase and the basemap veil only');
     assert(style.projection && style.projection.type === 'mercator' && !viewer.includes("type: 'globe'"),
         'the 3D projection is fixed Mercator (no globe in 3D, as in terrain-viewer’s 3D mode)');
+    /* The open is not gated on the DEM (terrain-viewer parity): the map is
+     * created when the SDK arrives, resolveTerrain runs alongside and
+     * applyResolvedTerrain switches the terrain source when it settles;
+     * the LiDAR header read is time-bounded so it can never pin the veil. */
+    assert(viewer.includes('Promise.all([loadMapLibre()])') &&
+           !viewer.includes('Promise.all([loadMapLibre(), resolveTerrain()])') &&
+           viewer.includes('function applyResolvedTerrain()') &&
+           viewer.includes('Timed out reading the LiDAR archive header'),
+        'the map opens without waiting for the DEM; the terrain applies on resolve, header time-bounded');
+    /* A parked map's stale firstSync handler must not consume the new
+     * generation's first sync (the reopen veil that never lifted). */
+    assert(viewer.includes('!state.firstSyncDone && generation === openGeneration'),
+        'firstSyncDone is marked only by the current generation’s handler');
     const veil = style.layers[2];
     assert(veil.type === 'background' && veil.paint['background-color'] === '#ffffff' &&
            veil.paint['background-opacity'] === 0,

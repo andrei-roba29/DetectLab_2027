@@ -142,3 +142,37 @@ Liberty install cached/guarded), `test-map3d-startup.js`,
 `test-basemap-restore-and-picker.js`, `test-drawing-window-pin.js` — all pass.
 Tags: `map3d-terrain.js`/`vector-basemap.js` → `20261226-no-globe-3d`; cache
 `detectlab-v527-no-globe-3d`.
+
+## Follow-up (v529): the loading veil that never lifted
+
+Reported: 3D stuck forever at “Se descarcă MapLibre GL și modelul de
+elevație.” Two causes, both in the open path:
+
+1. **Parked-map first-sync consumption.** Since v527 every close parks the
+   map, so every reopen reuses it. The first open's `styledata` handler set
+   `state.firstSyncDone = true` *before* calling its own generation's
+   `firstSync()`, which then returned on the generation guard — leaving
+   `firstSyncDone` true, so the current generation's handler, the `idle`
+   veil-hide and even the 2.5 s safety timer all stood down. The veil could
+   never lift on a reopened (parked) map. The done-mark is now behind the
+   generation check in both handler sets, and the reuse branch registers
+   its own generation-bound `idle` veil-hide.
+2. **The DEM gated the map.** `openNow()` awaited
+   `Promise.all([loadMapLibre(), resolveTerrain()])`, and the LiDAR branch
+   of `resolveTerrain()` reads the archive header with no timeout — a slow
+   or silent storage backend pinned the veil indefinitely. Upstream never
+   waits: its `<Map>` mounts at once and `applyTerrain` sets the terrain
+   when the `terrainSource` source appears. DetectLab now does the same:
+   the map is built as soon as the SDK arrives (with the synchronous DEM
+   descriptor, or none while the header is in flight), `resolveTerrain()`
+   runs alongside, and the new `applyResolvedTerrain()` switches the
+   terrain source — LiDAR PMTiles + hillshade layer included — when it
+   settles, generation-guarded. The header read is additionally bounded
+   (10 s race → flat open with the reason reported).
+
+Verification: `test-map3d-terrain.js` (no DEM gate in `Promise.all`,
+`applyResolvedTerrain` present, header timeout, generation-checked
+done-mark), `test-map3d-startup.js`, `test-map3d-mobile.js`,
+`test-lidar-3d-focus.js`, `test-vector-basemap.js` — all pass. Tags:
+`map3d-terrain.js` → `20261226-3d-open-fix`; cache
+`detectlab-v529-3d-open-fix`.
