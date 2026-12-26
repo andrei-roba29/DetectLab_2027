@@ -1068,7 +1068,7 @@
         });
         select.value = value;
         select.addEventListener('change', function () { onChange(select.value); });
-        var row = el('div', { class: 'ts-src-row' }, [
+        var row = el('div', { class: 'ts-src-row vb-field' }, [
             el('span', { class: 'ts-src-name', text: t(labelPair) }),
             select,
         ]);
@@ -1096,7 +1096,7 @@
             out.textContent = format(v);
             onInput(v);
         });
-        var row = el('div', { class: 'ts-src-row' }, [labelNode, range, out]);
+        var row = el('div', { class: 'ts-src-row vb-field' }, [labelNode, range, out]);
         return row;
     }
     var heightTimer = null;
@@ -1145,7 +1145,7 @@
         overtureSettings.appendChild(trees.row);
         var keyInput = el('input', {
             type: 'password', class: 'ts-src-select',
-            placeholder: t(['Protomaps API key (optional)', 'Cheie API Protomaps (opțional)']),
+            placeholder: t(['Paste key here', 'Lipiți cheia aici']),
             'aria-label': t(['Protomaps API key (optional)', 'Cheie API Protomaps (opțional)']),
         });
         keyInput.value = state.protomapsKey;
@@ -1155,7 +1155,7 @@
             treeSourceKey3D = '';
             applyAll();
         });
-        treesSettings.appendChild(el('div', { class: 'ts-src-row' }, [
+        treesSettings.appendChild(el('div', { class: 'ts-src-row vb-field' }, [
             el('span', { class: 'ts-src-name', text: t(['Protomaps API key (optional)', 'Cheie API Protomaps (opțional)']) }),
         ]));
         treesSettings.appendChild(el('div', { class: 'ts-src-row' }, [keyInput]));
