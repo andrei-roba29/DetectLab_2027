@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 from pathlib import Path, PurePosixPath
 import tarfile
+import urllib.error
 import urllib.request
 from typing import Any
 
@@ -46,9 +48,27 @@ def sha256(path: Path) -> str:
 
 
 def request_bytes(url: str) -> bytes:
-    request = urllib.request.Request(url, headers={"User-Agent": "DetectLab-acquisition-restore/1.0"})
-    with urllib.request.urlopen(request, timeout=180) as response:
-        return response.read()
+    headers = {
+        "User-Agent": "DetectLab-acquisition-restore/1.0",
+        "Accept": "application/vnd.github+json",
+    }
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    request = urllib.request.Request(url, headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=180) as response:
+            return response.read()
+    except urllib.error.HTTPError as error:
+        if error.code in (403, 429) and "api.github.com" in url:
+            reset = error.headers.get("X-RateLimit-Reset")
+            raise RuntimeError(
+                "GitHub API rate limit exhausted (60 requests/hour without a token); "
+                "wait for reset"
+                + (f" epoch {reset}" if reset else "")
+                + " or set GITHUB_TOKEN to a read-only personal access token."
+            ) from error
+        raise
 
 
 def write_verified(path: Path, content: bytes, expected_hash: str | None) -> None:

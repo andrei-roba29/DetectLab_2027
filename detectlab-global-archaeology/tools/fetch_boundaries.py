@@ -14,7 +14,9 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
 from pathlib import Path
+import urllib.error
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,16 +30,33 @@ FILES = (
 LICENSE = "LICENSE.md"
 
 
+def _headers() -> dict[str, str]:
+    headers = {
+        "User-Agent": "DetectLab-boundary-fetch/1.0",
+        "Accept": "application/vnd.github+json",
+    }
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    return headers
+
+
 def _request(url: str) -> bytes:
-    request = urllib.request.Request(
-        url,
-        headers={
-            "User-Agent": "DetectLab-boundary-fetch/1.0",
-            "Accept": "application/vnd.github+json",
-        },
-    )
-    with urllib.request.urlopen(request, timeout=240) as response:
-        return response.read()
+    request = urllib.request.Request(url, headers=_headers())
+    try:
+        with urllib.request.urlopen(request, timeout=240) as response:
+            return response.read()
+    except urllib.error.HTTPError as error:
+        if error.code in (403, 429):
+            reset = error.headers.get("X-RateLimit-Reset")
+            hint = (
+                "GitHub API rate limit exhausted (60 requests/hour without a token). "
+                "Wait for the reset epoch"
+                + (f" {reset}" if reset else "")
+                + " or set GITHUB_TOKEN to a read-only personal access token, then re-run."
+            )
+            raise RuntimeError(hint) from error
+        raise
 
 
 def _fetch_blob(path: str) -> bytes:
