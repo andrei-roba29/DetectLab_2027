@@ -96,7 +96,7 @@ console.log('[Test] pin button opens the Drawing window; drawings sync per userâ
            swJs.includes("'js/map-drawing-window.js?v=" + TAG + "'") &&
            swJs.includes("'js/tools-drawing-sync.js?v=" + TAG + "'"),
         'the service worker precaches the new files');
-    assert(/const CACHE_NAME = 'detectlab-v538-apm-widen';/.test(swJs), 'cache bumped to v538');
+    assert(/const CACHE_NAME = 'detectlab-v540-apm-widen-inventories';/.test(swJs), 'cache bumped to v538');
     console.log('  âœ“ styling: dark glass scoped to the window; shell + precache wired');
 }
 

@@ -6,10 +6,10 @@
  * regiunile, dar sursa siturilor diferă:
  *
  *   RO     window._localLayerData[0|5|6]  — straturile RAN încărcate de hartă
- *   DK     WFS-ul public Fund og Fortidsminder (Slots- og Kulturstyrelsen, CC0)
+ *   DK     WFS-ul Fund og Fortidsminder (CC0), doar cu REGION.OVERRIDE='DK'
  *   WORLD  arhiva PMTiles a inventarelor naționale și regionale
  *          (sources-all.pmtiles, același registru agregat pe care panoul
- *          Heritage îl randează) — peste tot în afara RO și DK
+ *          Heritage îl randează) — peste tot în afara României
  *
  * Modulul de față NU calculează nimic: aduce siturile Danemarcei din WFS și
  * le livrează în exact aceeași formă pe care `buildGlobalSiteIndex()` din
@@ -107,14 +107,24 @@
         return lat >= s[0] && lat <= n[0] && lng >= s[1] && lng <= n[1];
     }
 
+    /* The RO rectangle reaches into Moldova, Bulgaria, Serbia, Hungary and
+     * Ukraine, where RAN has no records. Use the national outline
+     * from js/romania-outline.js); the rectangle stands in if it is not loaded. */
+    function insideRomania(lat, lng) {
+        var ro = typeof module === 'object' && module.exports
+            ? require('./romania-outline.js')
+            : (typeof self !== 'undefined' ? self : globalThis).DetectLabRomaniaOutline;
+        if (ro) return ro.contains(lat, lng);
+        return inBounds(lat, lng, REGIONS.RO.bounds);
+    }
+
     // Regiunea unui punct; `null` doar pentru coordonate invalide — orice
-    // punct valid din afara RO/DK cade în regiunea WORLD.
+    // punct din afara României cade în regiunea WORLD (inventarele). Regiunea
+    // DK nu mai e aleasă automat; rămâne pentru REGION.OVERRIDE din consolă.
     function regionFor(lat, lng) {
         lat = Number(lat); lng = Number(lng);
         if (!isFinite(lat) || !isFinite(lng)) return null;
-        if (inBounds(lat, lng, REGIONS.DK.bounds)) return REGIONS.DK;
-        if (inBounds(lat, lng, REGIONS.RO.bounds)) return REGIONS.RO;
-        return REGIONS.WORLD;
+        return insideRomania(lat, lng) ? REGIONS.RO : REGIONS.WORLD;
     }
 
     function regionById(id) {

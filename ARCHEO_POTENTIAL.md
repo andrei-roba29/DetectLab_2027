@@ -58,8 +58,8 @@ the heatmap and the legend all read from.
    `SEARCH_RADIUS_M` (10 km).
 3. Load every known archaeological site intersecting the circle from the
    region's inventory source: Romania — `window._localLayerData` (layers
-   `0` = RAN sites, `5` = tumuli, `6` = site-boundary polygons); Denmark —
-   Fund og Fortidsminder (WFS); everywhere else — the national/regional
+   `0` = RAN sites, `5` = tumuli, `6` = site-boundary polygons); everywhere
+   else, Denmark included — the national/regional
    inventories archive (`sources-all.pmtiles`, js/archeo-dk-source.js).
    Sites are collected for the circle **plus a triangulation apron**
    (`radius + CONFIG.SCORING.DENSITY_RADIUS_M`, loaded the same way):
