@@ -1,0 +1,22 @@
+{
+  "generated_at": "2026-12-27T13:22:15.745929+00:00",
+  "manifest_entries": 46,
+  "missing_local_files": [
+    "data/raw/pleiades_json_samples/579885.json",
+    "data/raw/pleiades_json_samples/999180093.json",
+    "data/raw/pleiades_json_samples/999273476.json",
+    "pleiades_gis_main/github_tree_main.json"
+  ],
+  "missing_optional_files": [
+    "data/raw/pleiades_json_samples/579885.json",
+    "data/raw/pleiades_json_samples/999180093.json",
+    "data/raw/pleiades_json_samples/999273476.json",
+    "pleiades_gis_main/github_tree_main.json"
+  ],
+  "missing_required_files": [],
+  "network_access_used": false,
+  "note": "Hashes and sizes were checked against local files. Null retrieval timestamps denote extracted/audit files without a separately recorded download time. Optional missing audit files do not affect ETL eligibility.",
+  "raw_inputs_modified": false,
+  "registered_inputs_checked": 26,
+  "verified_local_files": 42
+}
