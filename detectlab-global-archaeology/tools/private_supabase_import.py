@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -766,19 +767,20 @@ def prepare(root: Path, output: Path, max_rows: int, max_bytes: int, counts_only
 
 
 def _chunks(
-    manifest: dict[str, Any], output: Path, only: Optional[list[str]]
+    manifest: dict[str, Any],
+    output: Path,
+    only: Optional[list[str]],
+    resume: bool = False,
 ) -> list[tuple[str, list[Path]]]:
     """Group the package into independently committed chunks, in table order."""
-    chunks: list[tuple[str, list[Path]]] = [
-        (
-            "schema",
-            [
-                output / "pre_schema_preflight.sql",
-                output / "schema.sql",
-                output / "preflight.sql",
-            ],
-        )
-    ]
+    schema_files = [output / "schema.sql"]
+    if not resume:
+        schema_files = [
+            output / "pre_schema_preflight.sql",
+            output / "schema.sql",
+            output / "preflight.sql",
+        ]
+    chunks: list[tuple[str, list[Path]]] = [("schema", schema_files)]
     order: list[str] = []
     by_table: dict[str, list[Path]] = {}
     for item in manifest["batches"]:
@@ -797,18 +799,37 @@ def _chunks(
     return chunks
 
 
+def _psql_script(files: list[Path]) -> str:
+    """One BEGIN/COMMIT script that includes each file with \\i.
+
+    Passing every batch as its own ``-f`` argument overflows the Windows
+    command line (32,767 characters) once a phase has a few hundred batches, so
+    the file list goes into a client script instead.
+    """
+    lines = ["BEGIN;"]
+    for path in files:
+        included = str(path).replace("\\", "/")
+        lines.append(f"\\i '{included}'")
+    lines.append("COMMIT;")
+    return "\n".join(lines) + "\n"
+
+
 def _run_psql(db_url: str, files: list[Path]) -> tuple[int, str]:
     """Run one BEGIN/COMMIT transaction over the given SQL files."""
     with tempfile.TemporaryDirectory() as directory:
-        begin = Path(directory) / "begin.sql"
-        begin.write_text("BEGIN;\n", encoding="utf-8")
-        commit = Path(directory) / "commit.sql"
-        commit.write_text("COMMIT;\n", encoding="utf-8")
-        command = ["psql", db_url, "-X", "-v", "ON_ERROR_STOP=1", "-q", "-f", str(begin)]
-        for path in files:
-            command.extend(["-f", str(path)])
-        command.extend(["-f", str(commit)])
-        process = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        script = Path(directory) / "run.sql"
+        script.write_text(_psql_script(files), encoding="utf-8")
+        command = [
+            "psql", db_url, "-X", "-v", "ON_ERROR_STOP=1", "-q", "-f", str(script)
+        ]
+        environment = dict(os.environ)
+        environment["PGCLIENTENCODING"] = "UTF8"
+        process = subprocess.run(
+            command,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            env=environment,
+        )
     message = process.stdout.decode("utf-8", errors="replace").replace(db_url, "[redacted]")
     return process.returncode, message
 
@@ -819,6 +840,7 @@ def apply_import(
     db_url: str,
     phased: bool = False,
     only: Optional[list[str]] = None,
+    resume: bool = False,
 ) -> int:
     if not shutil.which("psql"):
         raise RuntimeError(
@@ -835,7 +857,7 @@ def apply_import(
     (output / "pre_schema_preflight.sql").write_text(
         pre_schema_preflight_sql(), encoding="utf-8"
     )
-    chunks = _chunks(manifest, output, only)
+    chunks = _chunks(manifest, output, only, resume)
     if not chunks:
         print(f"No batches matched --only {only}", file=sys.stderr)
         return 2
@@ -904,6 +926,11 @@ def main(argv: Optional[list[str]] = None) -> int:
         "--only",
         help="comma-separated table names to load, e.g. source_settlements,settlement_geometries",
     )
+    apply_parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="skip the nonempty-core-table guard when resuming a partially committed phased load",
+    )
     args = parser.parse_args(argv)
     root = args.root.resolve()
     if args.command == "prepare":
@@ -912,7 +939,9 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(json.dumps(result, indent=2, sort_keys=True))
         return 0
     only = [name.strip() for name in (args.only or "").split(",") if name.strip()] or None
-    return apply_import(root, args.output.resolve(), args.db_url, args.phased, only)
+    return apply_import(
+        root, args.output.resolve(), args.db_url, args.phased, only, args.resume
+    )
 
 
 if __name__ == "__main__":

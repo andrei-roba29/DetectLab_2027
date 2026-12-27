@@ -137,6 +137,22 @@ class PhasedApplyTests(unittest.TestCase):
             ["pre_schema_preflight.sql", "schema.sql", "preflight.sql"],
         )
 
+    def test_resume_skips_the_nonempty_guards(self):
+        chunks = private._chunks(self.MANIFEST, Path("/tmp/x"), None, resume=True)
+        self.assertEqual([p.name for p in chunks[0][1]], ["schema.sql"])
+
+    def test_psql_script_avoids_command_line_limits(self):
+        files = [Path("D:\\data\\batch_%04d.sql" % i) for i in range(1, 401)]
+        script = private._psql_script(files)
+        lines = script.splitlines()
+        self.assertEqual(lines[0], "BEGIN;")
+        self.assertEqual(lines[-1], "COMMIT;")
+        self.assertEqual(len(lines), 402)
+        self.assertEqual(lines[1], "\\i 'D:/data/batch_0001.sql'")
+        # The rendered script is a file, so length is irrelevant, but the old
+        # per-file "-f" argv would have been ~30k characters here.
+        self.assertGreater(len(script), 10000)
+
     def test_only_filter_skips_attribution_and_validation(self):
         chunks = private._chunks(
             self.MANIFEST, Path("/tmp/x"), ["source_settlements"]
