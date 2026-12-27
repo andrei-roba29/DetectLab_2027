@@ -1,0 +1,3 @@
+# The normalization ETL and its unittest suite use the Python standard library.
+# Optional local CRS tooling; PostGIS itself is provided by the database server.
+pyproj>=3.6

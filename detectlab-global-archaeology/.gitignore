@@ -1,0 +1,18 @@
+# Local source acquisitions and generated datasets are not Git artifacts.
+# Keep the small acquisition manifest as the provenance index.
+data/raw/*
+!data/raw/download_manifest.json
+data/processed/
+
+# Review exports are generated locally; only their static README is tracked.
+exports/*
+!exports/README.md
+
+# Optional local SQL batch output.
+sql/batches/
+
+# Python and test caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/

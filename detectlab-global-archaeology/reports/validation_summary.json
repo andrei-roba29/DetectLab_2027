@@ -1,0 +1,308 @@
+{
+  "canonical": {
+    "merged_groups": 0,
+    "production": 27206,
+    "staged": 2634,
+    "total": 29840
+  },
+  "checks": [
+    {
+      "details": {
+        "cyprus_settlements": {
+          "accepted_rows": 7240,
+          "candidate_entities": 1262,
+          "production_entities": 1262,
+          "rejected_rows": 1526,
+          "rows": 8766,
+          "staged_entities": 0
+        },
+        "devill_metadata": {
+          "accepted_rows": 2603,
+          "candidate_entities": 2603,
+          "production_entities": 820,
+          "rejected_rows": 1208,
+          "rows": 3811,
+          "staged_entities": 1783
+        },
+        "ghost_towns_wikidata": {
+          "accepted_rows": 7623,
+          "candidate_entities": 7623,
+          "production_entities": 7623,
+          "rejected_rows": 0,
+          "rows": 7623,
+          "staged_entities": 0
+        },
+        "pleiades_gis": {
+          "accepted_rows": 13328,
+          "candidate_entities": 13328,
+          "production_entities": 12477,
+          "rejected_rows": 29136,
+          "rows": 42464,
+          "staged_entities": 851
+        },
+        "south_levant_habitation": {
+          "accepted_rows": 13315,
+          "candidate_entities": 5024,
+          "production_entities": 5024,
+          "rejected_rows": 958,
+          "rows": 14273,
+          "staged_entities": 0
+        }
+      },
+      "name": "source_row_reconciliation",
+      "passed": true
+    },
+    {
+      "details": null,
+      "name": "candidate_entity_reconciliation",
+      "passed": true
+    },
+    {
+      "details": {
+        "production_source_rows": 41475
+      },
+      "name": "public_source_lineage_matches_production",
+      "passed": true
+    },
+    {
+      "details": {
+        "production_entities": 27206
+      },
+      "name": "production_entities_have_geometry",
+      "passed": true
+    },
+    {
+      "details": null,
+      "name": "production_related_record_lineage",
+      "passed": true
+    },
+    {
+      "details": {
+        "provenance_rows": 31713,
+        "related_rows": 113383
+      },
+      "name": "related_record_provenance",
+      "passed": true
+    },
+    {
+      "details": {
+        "rows": 76937
+      },
+      "name": "unique_source_record_ids",
+      "passed": true
+    },
+    {
+      "details": {
+        "held_source_ids": [
+          "ancient_nerds",
+          "ariadne",
+          "atlas_anatolia",
+          "darmc",
+          "devill_linked_objects",
+          "geonames",
+          "ghost_towns_hull",
+          "ghost_towns_wikipedia",
+          "greek_archaeological_cadastre",
+          "jasosr_tokyo",
+          "limeslimits",
+          "luwian_site_atlas",
+          "nz_archsite",
+          "open_arch_csean",
+          "openstreetmap_cyprus_pilot",
+          "pleiades_full_json",
+          "poland_dane",
+          "romanian_ran",
+          "sahris",
+          "whg"
+        ]
+      },
+      "name": "restricted_and_mixed_fields_excluded",
+      "passed": true
+    },
+    {
+      "details": {
+        "error": null,
+        "geometry_rows": 40691
+      },
+      "name": "normalized_geometry_reparse",
+      "passed": true
+    },
+    {
+      "details": null,
+      "name": "attestation_bounds_not_mislabelled_as_phases",
+      "passed": true
+    },
+    {
+      "details": null,
+      "name": "production_rows_unpublished_pending_review",
+      "passed": true
+    },
+    {
+      "details": {
+        "candidates": 2471
+      },
+      "name": "deduplication_is_review_only",
+      "passed": true
+    }
+  ],
+  "chronology": {
+    "change_or_abandonment_rows": 691,
+    "existence_window_rows": 516,
+    "geometry_attestation_bound_rows": 12699,
+    "name_attestation_bound_rows": 17523,
+    "occupation_phase_rows": 20555,
+    "unverified_year_convention_rows": 175
+  },
+  "code_sha256": "d8020baccbe13bbdc6fe2ac40b4305043f8e7590e056b48585552b9f79a39be9",
+  "completed_at": "2026-12-27T13:20:49.005775+00:00",
+  "deduplication": {
+    "auto_merged": 0,
+    "by_method": {
+      "close_proximity_with_name_similarity": 631,
+      "exact_name_within_25km": 1721,
+      "fuzzy_name_within_2km": 119
+    },
+    "candidates": 2471,
+    "needs_review": 2471
+  },
+  "entities": {
+    "all_source_entities": 61014,
+    "candidate_entities": 29840,
+    "with_geometry": 27308,
+    "with_normalized_chronology": 15413,
+    "with_source_chronology": 15588,
+    "without_geometry": 2532
+  },
+  "etl_version": "1.1.0",
+  "geometry": {
+    "candidate_entities_with_geometry": 27308,
+    "candidate_entities_without_geometry": 2532,
+    "representative_geometry_rows": 12591,
+    "valid_geometry_rows": 40691
+  },
+  "input_files": 26,
+  "input_inventory_sha256": "78052372739b4ac6b18909bc87ceef26bbd00fe04cc6bafebda9ad0f59ae83c9",
+  "licenses": {
+    "held_count": 20,
+    "held_source_ids": [
+      "ancient_nerds",
+      "ariadne",
+      "atlas_anatolia",
+      "darmc",
+      "devill_linked_objects",
+      "geonames",
+      "ghost_towns_hull",
+      "ghost_towns_wikipedia",
+      "greek_archaeological_cadastre",
+      "jasosr_tokyo",
+      "limeslimits",
+      "luwian_site_atlas",
+      "nz_archsite",
+      "open_arch_csean",
+      "openstreetmap_cyprus_pilot",
+      "pleiades_full_json",
+      "poland_dane",
+      "romanian_ran",
+      "sahris",
+      "whg"
+    ],
+    "ingested_count": 5,
+    "ingested_source_ids": [
+      "cyprus_settlements",
+      "devill_metadata",
+      "ghost_towns_wikidata",
+      "pleiades_gis",
+      "south_levant_habitation"
+    ]
+  },
+  "ok": true,
+  "quality": {
+    "by_dimension": {
+      "accuracy": 3445,
+      "completeness": 3689,
+      "consistency": 6510,
+      "provenance": 169,
+      "temporal": 14507,
+      "validity": 304
+    },
+    "by_severity": {
+      "review": 28624
+    },
+    "issues": 28624
+  },
+  "registry_sha256": "21a7300d7a52855eaecf9e120dbe09e2351ea80be46dbb86fb5eb3202d5102d7",
+  "related_records": {
+    "production": {
+      "changes": 570,
+      "geometries": 40561,
+      "names": 47245,
+      "periods": 20950,
+      "settlements": 27206
+    },
+    "staged_only": {
+      "changes": 121,
+      "geometries": 130,
+      "names": 3685,
+      "periods": 121,
+      "settlements": 2634
+    },
+    "staging": {
+      "changes": 691,
+      "geometries": 40691,
+      "names": 50930,
+      "periods": 21071,
+      "settlements": 29840
+    }
+  },
+  "run_id": "18cae031-db1f-5f6d-9b7a-24fc217e4318",
+  "schema_version": 1,
+  "source_counts": {
+    "cyprus_settlements": {
+      "accepted_rows": 7240,
+      "candidate_entities": 1262,
+      "production_entities": 1262,
+      "rejected_rows": 1526,
+      "rows": 8766,
+      "staged_entities": 0
+    },
+    "devill_metadata": {
+      "accepted_rows": 2603,
+      "candidate_entities": 2603,
+      "production_entities": 820,
+      "rejected_rows": 1208,
+      "rows": 3811,
+      "staged_entities": 1783
+    },
+    "ghost_towns_wikidata": {
+      "accepted_rows": 7623,
+      "candidate_entities": 7623,
+      "production_entities": 7623,
+      "rejected_rows": 0,
+      "rows": 7623,
+      "staged_entities": 0
+    },
+    "pleiades_gis": {
+      "accepted_rows": 13328,
+      "candidate_entities": 13328,
+      "production_entities": 12477,
+      "rejected_rows": 29136,
+      "rows": 42464,
+      "staged_entities": 851
+    },
+    "south_levant_habitation": {
+      "accepted_rows": 13315,
+      "candidate_entities": 5024,
+      "production_entities": 5024,
+      "rejected_rows": 958,
+      "rows": 14273,
+      "staged_entities": 0
+    }
+  },
+  "source_records": {
+    "accepted": 44109,
+    "production": 41475,
+    "rejected": 32828,
+    "total": 76937
+  },
+  "started_at": "2026-12-27T13:20:30.193574+00:00"
+}
