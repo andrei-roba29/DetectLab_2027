@@ -1,5 +1,7 @@
 import re
 import unittest
+from pathlib import Path
+
 
 from tools import private_supabase_import as private
 
@@ -53,8 +55,6 @@ class PrivateImportTests(unittest.TestCase):
         self.assertIn("Refusing nonempty isolated table detectlab_global.country_attributions", sql)
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 class IndexNamingTests(unittest.TestCase):
@@ -101,3 +101,50 @@ class IndexNamingTests(unittest.TestCase):
             "USING GIST (geom);",
             sql,
         )
+
+
+class PhasedApplyTests(unittest.TestCase):
+    """Phased mode groups the package into per-table transactions."""
+
+    MANIFEST = {
+        "batches": [
+            {"file": "batch_0001.sql", "table": "detectlab_global.source_catalog"},
+            {"file": "batch_0002.sql", "table": "detectlab_global.source_records"},
+            {"file": "batch_0003.sql", "table": "detectlab_global.source_records"},
+            {"file": "batch_0004.sql", "table": "detectlab_global.source_settlements"},
+        ]
+    }
+
+    def test_chunks_wrap_schema_and_validation(self):
+        chunks = private._chunks(self.MANIFEST, Path("/tmp/x"), None)
+        labels = [label for label, _ in chunks]
+        self.assertEqual(
+            labels,
+            [
+                "schema",
+                "source_catalog",
+                "source_records",
+                "source_settlements",
+                "attribution",
+                "validation",
+            ],
+        )
+        self.assertEqual(
+            [p.name for p in chunks[2][1]], ["batch_0002.sql", "batch_0003.sql"]
+        )
+        self.assertEqual(
+            [p.name for p in chunks[0][1]],
+            ["pre_schema_preflight.sql", "schema.sql", "preflight.sql"],
+        )
+
+    def test_only_filter_skips_attribution_and_validation(self):
+        chunks = private._chunks(
+            self.MANIFEST, Path("/tmp/x"), ["source_settlements"]
+        )
+        labels = [label for label, _ in chunks]
+        self.assertEqual(labels, ["schema", "source_settlements"])
+        self.assertEqual([p.name for p in chunks[1][1]], ["batch_0004.sql"])
+
+
+if __name__ == "__main__":
+    unittest.main()

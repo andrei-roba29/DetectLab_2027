@@ -765,9 +765,66 @@ def prepare(root: Path, output: Path, max_rows: int, max_bytes: int, counts_only
     return result
 
 
-def apply_import(root: Path, output: Path, db_url: str) -> int:
+def _chunks(
+    manifest: dict[str, Any], output: Path, only: Optional[list[str]]
+) -> list[tuple[str, list[Path]]]:
+    """Group the package into independently committed chunks, in table order."""
+    chunks: list[tuple[str, list[Path]]] = [
+        (
+            "schema",
+            [
+                output / "pre_schema_preflight.sql",
+                output / "schema.sql",
+                output / "preflight.sql",
+            ],
+        )
+    ]
+    order: list[str] = []
+    by_table: dict[str, list[Path]] = {}
+    for item in manifest["batches"]:
+        name = str(item["table"]).split(".")[-1]
+        if only and name not in only:
+            continue
+        if name not in by_table:
+            by_table[name] = []
+            order.append(name)
+        by_table[name].append(output / item["file"])
+    chunks.extend((name, by_table[name]) for name in order)
+    if only:
+        return chunks
+    chunks.append(("attribution", [output / "attribution.sql"]))
+    chunks.append(("validation", [output / "validation.sql"]))
+    return chunks
+
+
+def _run_psql(db_url: str, files: list[Path]) -> tuple[int, str]:
+    """Run one BEGIN/COMMIT transaction over the given SQL files."""
+    with tempfile.TemporaryDirectory() as directory:
+        begin = Path(directory) / "begin.sql"
+        begin.write_text("BEGIN;\n", encoding="utf-8")
+        commit = Path(directory) / "commit.sql"
+        commit.write_text("COMMIT;\n", encoding="utf-8")
+        command = ["psql", db_url, "-X", "-v", "ON_ERROR_STOP=1", "-q", "-f", str(begin)]
+        for path in files:
+            command.extend(["-f", str(path)])
+        command.extend(["-f", str(commit)])
+        process = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    message = process.stdout.decode("utf-8", errors="replace").replace(db_url, "[redacted]")
+    return process.returncode, message
+
+
+def apply_import(
+    root: Path,
+    output: Path,
+    db_url: str,
+    phased: bool = False,
+    only: Optional[list[str]] = None,
+) -> int:
     if not shutil.which("psql"):
-        raise RuntimeError("psql is required for the private apply step; install PostgreSQL client tools or use your Supabase SQL interface")
+        raise RuntimeError(
+            "psql is required for the private apply step; install PostgreSQL client tools "
+            "or use your Supabase SQL interface"
+        )
     manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
     for item in manifest["batches"]:
         path = output / item["file"]
@@ -775,35 +832,54 @@ def apply_import(root: Path, output: Path, db_url: str) -> int:
             raise RuntimeError(f"Hash mismatch for {path}; refusing to apply")
     # Check existing rows before any DDL, then repeat the check after idempotent
     # schema creation for a fresh target.
-    pre_schema = output / "pre_schema_preflight.sql"
-    pre_schema.write_text(pre_schema_preflight_sql(), encoding="utf-8")
-    files = [pre_schema, output / "schema.sql", output / "preflight.sql"]
-    files.extend(output / item["file"] for item in manifest["batches"])
-    files.extend([output / "attribution.sql", output / "validation.sql"])
-    command = ["psql", db_url, "-X", "-v", "ON_ERROR_STOP=1", "-q"]
-    with tempfile.TemporaryFile() as log:
-        process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT)
-        try:
-            assert process.stdin is not None
-            process.stdin.write(b"BEGIN;\n")
-            for path in files:
-                with path.open("rb") as handle:
-                    shutil.copyfileobj(handle, process.stdin, length=1024 * 1024)
-                process.stdin.write(b"\n")
-            process.stdin.write(b"COMMIT;\n")
-            process.stdin.close()
-            return_code = process.wait()
-        except BrokenPipeError:
-            return_code = process.wait()
-        log.seek(0)
-        message = log.read().decode("utf-8", errors="replace").replace(db_url, "[redacted]")
-    if message:
-        print(message, end="")
-    if return_code:
-        print("Private import failed; the transaction was rolled back.", file=sys.stderr)
-    else:
-        print("Private import committed and validation passed.")
-    return return_code
+    (output / "pre_schema_preflight.sql").write_text(
+        pre_schema_preflight_sql(), encoding="utf-8"
+    )
+    chunks = _chunks(manifest, output, only)
+    if not chunks:
+        print(f"No batches matched --only {only}", file=sys.stderr)
+        return 2
+
+    if not phased:
+        files = [path for _, paths in chunks for path in paths]
+        return_code, message = _run_psql(db_url, files)
+        if message:
+            print(message, end="")
+        if return_code:
+            print(
+                "Private import failed; the transaction was rolled back.", file=sys.stderr
+            )
+        else:
+            print("Private import committed and validation passed.")
+        return return_code
+
+    # Phased mode: one transaction per table, so WAL and table growth are
+    # recycled between phases. Useful when the target volume is tight. Earlier
+    # phases stay committed if a later one fails; rows are unpublished and the
+    # load is idempotent (ON CONFLICT DO NOTHING), so it can be re-run.
+    total = len(chunks)
+    for index, (label, files) in enumerate(chunks, start=1):
+        print(f"[{index}/{total}] {label} ...", flush=True)
+        return_code, message = _run_psql(db_url, files)
+        if message.strip():
+            print(message, end="")
+        if return_code:
+            print(
+                f"Phase '{label}' failed; earlier phases remain committed. "
+                "Re-run the same command to resume (idempotent, DO NOTHING).",
+                file=sys.stderr,
+            )
+            return return_code
+    if only:
+        print(
+            "Selected tables imported. Attribution and validation were skipped; "
+            "re-run without --only for the full load.",
+            file=sys.stderr,
+        )
+        return 0
+    print("Private import committed in phases and validation passed.")
+    return 0
+
 
 
 def main(argv: Optional[list[str]] = None) -> int:
@@ -819,6 +895,15 @@ def main(argv: Optional[list[str]] = None) -> int:
     apply_parser.add_argument("--root", type=Path, default=ROOT)
     apply_parser.add_argument("--output", type=Path, required=True)
     apply_parser.add_argument("--db-url", required=True, help="operator-supplied private connection string; never print or store it")
+    apply_parser.add_argument(
+        "--phased",
+        action="store_true",
+        help="commit one transaction per table instead of one giant transaction (lower peak disk use)",
+    )
+    apply_parser.add_argument(
+        "--only",
+        help="comma-separated table names to load, e.g. source_settlements,settlement_geometries",
+    )
     args = parser.parse_args(argv)
     root = args.root.resolve()
     if args.command == "prepare":
@@ -826,7 +911,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         result = prepare(root, output.resolve(), args.max_rows, args.max_bytes, args.counts)
         print(json.dumps(result, indent=2, sort_keys=True))
         return 0
-    return apply_import(root, args.output.resolve(), args.db_url)
+    only = [name.strip() for name in (args.only or "").split(",") if name.strip()] or None
+    return apply_import(root, args.output.resolve(), args.db_url, args.phased, only)
 
 
 if __name__ == "__main__":
