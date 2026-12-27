@@ -1,0 +1,140 @@
+{
+  "local_before": {
+    "deduplication": {
+      "auto_merged": 0,
+      "by_method": {
+        "close_proximity_with_name_similarity": 631,
+        "exact_name_within_25km": 1721,
+        "fuzzy_name_within_2km": 119
+      },
+      "candidates": 2471
+    },
+    "production": {
+      "entities": 27206,
+      "missing_country": 18321,
+      "missing_country_by_source": {
+        "devill_metadata": 820,
+        "pleiades_gis": 12477,
+        "south_levant_habitation": 5024
+      },
+      "missing_country_with_geometry": 18321,
+      "missing_country_without_geometry": 0,
+      "pending_review": 27206,
+      "production_eligible": 27206,
+      "source_supplied_country_labels": 8885,
+      "unpublished": 27206,
+      "with_geometry": 27206,
+      "without_geometry": 0
+    },
+    "quality_issues": {
+      "by_dimension": {
+        "accuracy": 3445,
+        "completeness": 3689,
+        "consistency": 6510,
+        "provenance": 169,
+        "temporal": 14507,
+        "validity": 304
+      },
+      "by_severity": {
+        "review": 28624
+      },
+      "total": 28624
+    },
+    "run_checks": {
+      "passed": 12,
+      "total": 12
+    },
+    "source_records": {
+      "by_production_status": {
+        "candidate_pending_review": 41475,
+        "excluded": 32828,
+        "staged_blocked": 299,
+        "staged_missing_geometry": 2335
+      },
+      "by_record_status": {
+        "accepted": 44109,
+        "rejected": 32828
+      },
+      "by_source": {
+        "cyprus_settlements": {
+          "accepted": 7240,
+          "candidate_pending_review": 7240,
+          "excluded": 1526,
+          "rejected": 1526,
+          "total": 8766
+        },
+        "devill_metadata": {
+          "accepted": 2603,
+          "candidate_pending_review": 820,
+          "excluded": 1208,
+          "rejected": 1208,
+          "staged_missing_geometry": 1783,
+          "total": 3811
+        },
+        "ghost_towns_wikidata": {
+          "accepted": 7623,
+          "candidate_pending_review": 7623,
+          "total": 7623
+        },
+        "pleiades_gis": {
+          "accepted": 13328,
+          "candidate_pending_review": 12477,
+          "excluded": 29136,
+          "rejected": 29136,
+          "staged_blocked": 299,
+          "staged_missing_geometry": 552,
+          "total": 42464
+        },
+        "south_levant_habitation": {
+          "accepted": 13315,
+          "candidate_pending_review": 13315,
+          "excluded": 958,
+          "rejected": 958,
+          "total": 14273
+        }
+      },
+      "total": 76937
+    },
+    "staging": {
+      "entities": 29840,
+      "missing_country": 20955,
+      "missing_country_by_source": {
+        "devill_metadata": 2603,
+        "pleiades_gis": 13328,
+        "south_levant_habitation": 5024
+      },
+      "missing_country_with_geometry": 18423,
+      "missing_country_without_geometry": 2532,
+      "pending_review": 29840,
+      "production_eligible": 27206,
+      "source_supplied_country_labels": 8885,
+      "unpublished": 29840,
+      "with_geometry": 27308,
+      "without_geometry": 2532
+    }
+  },
+  "private_import": {
+    "after_counts": "pending private transactional apply and independent verification",
+    "generator": "tools/private_supabase_import.py",
+    "prepare_counts": {
+      "batches": 1031,
+      "rows": 251696
+    },
+    "status": "paused at user request; no further remote writes"
+  },
+  "remote_before": {
+    "archaeological_sites_a": 51923,
+    "archaeological_sites_b": 51923,
+    "extraction_runs": 1,
+    "global_schema_before": "absent",
+    "ingestion_jobs": 32,
+    "knowledge_localities": 16936,
+    "project": "detectlab",
+    "project_ref": "dacboefvooxgsngxkavx",
+    "public_archaeological_sites_view": 51923,
+    "review_queue": 9,
+    "target_mismatch": "Existing objects contain Romanian heritage/hoard/document-extraction data, not the local global settlement inventory."
+  },
+  "report_status": "before private bulk import; after-import counts pending",
+  "run_id": "18cae031-db1f-5f6d-9b7a-24fc217e4318"
+}
