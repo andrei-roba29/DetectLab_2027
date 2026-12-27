@@ -466,10 +466,13 @@
             // guard against any coarser point a future source may publish.
             maxAccuracyM: outsideRegion() ? outsideAcceptAccuracyM() : undefined });
         var n = isHoard() && state.records._meta && state.records._meta.insufficient ? state.records._meta.usable : pool.sites.length;
-        state.siteCount = n;
+        // A sparse settlement area is not a dead end: the run widens the search.
+        var canWiden = !isHoard() && state.siteInput !== 'csv' && n < 10;
+        state.siteCount = canWiden ? null : n;
         var st = pipe().trainSiteStatus(n, 10, 30);
         var cls = 'apm-note', text;
-        if (n === 0) { text = T('train.noSites'); cls = 'apm-note apm-count-block'; }
+        if (canWiden) { text = T('train.countWiden', { n: n }); cls = 'apm-note apm-count-warn'; }
+        else if (n === 0) { text = T('train.noSites'); cls = 'apm-note apm-count-block'; }
         else if (st.status === 'block') { text = T('train.countBlock', { n: n, min: st.min }); cls = 'apm-note apm-count-block'; }
         else if (st.status === 'warn') { text = T('train.countWarn', { n: n, rec: st.rec }); cls = 'apm-note apm-count-warn'; }
         else { text = T('train.countOk', { n: n }); cls = 'apm-note apm-count-ok'; }
@@ -520,14 +523,20 @@
         return denmarkProviderCache;
     }
 
-    function settlementGetSites(centre, radiusKm, token) {
+    function settlementGetSites(centre, radiusKm, token, opts) {
         // Romania answers from the RAN repertory, everywhere else from
         // detectlab_global. A database error is shown to the user; neither
         // source falls back to the other.
         if (root.DetectLabRomaniaApmSites.insideRomania(centre.lat, centre.lon)) {
-            return root.DetectLabRomaniaApmSites.createProvider().getSites(centre, radiusKm, { token: token });
+            return root.DetectLabRomaniaApmSites.createProvider().getSites(centre, radiusKm, opts);
         }
-        return root.DetectLabApmGlobalSites.createProvider().getSites(centre, radiusKm, { token: token });
+        return root.DetectLabApmGlobalSites.createProvider().getSites(centre, radiusKm, opts);
+    }
+
+    /** The pipeline calls this only when fewer than 10 settlements are near. */
+    function widenFor(centre) {
+        if (isHoard() || state.siteInput === 'csv') return null;
+        return function () { return settlementGetSites(centre, 200, null, { wide: true }); };
     }
 
     /** True when the loaded site list is the detectlab_global answer. */
@@ -750,8 +759,8 @@
         els.period.appendChild(h('option', { value: 'all', text: T('train.allPeriods') }));
         state.periods.forEach(function (g, i) {
             var dates = g.start != null && g.end != null ? ' · ' + formatYear(g.start) + ' – ' + formatYear(g.end) : '';
-            var label = g.label + dates + ' (' + g.count + ')' + (g.count < 10 ? ' — ' + T('train.countBlock', { n: g.count, min: 10 }) : g.count < 30 ? ' — ' + T('train.countWarn', { n: g.count, rec: 30 }) : '') + (g.undated ? ' — ' + T('train.noNumericDates') : '');
-            els.period.appendChild(h('option', { value: String(i), disabled: !g.selectable || g.count < 10, text: label }));
+            var label = g.label + dates + ' (' + g.count + ')' + (g.count < 10 ? ' — ' + T(isHoard() || state.siteInput === 'csv' ? 'train.countBlock' : 'train.countWiden', { n: g.count, min: 10 }) : g.count < 30 ? ' — ' + T('train.countWarn', { n: g.count, rec: 30 }) : '') + (g.undated ? ' — ' + T('train.noNumericDates') : '');
+            els.period.appendChild(h('option', { value: String(i), disabled: !g.selectable || (g.count < 10 && (isHoard() || state.siteInput === 'csv')), text: label }));
         });
         var sel = state.periodChosen ? 'all' : '';
         if (state.period) {
@@ -846,6 +855,7 @@
                     // the same area, with the same exclusions and the same render.
                     radiusKm: TRAIN_AREA_KM,
                     category: isHoard() ? 'hoards' : 'settlements', backgroundType: state.backgroundType,
+                    widenSites: widenFor(state.centre),
                     minSlopeDeg: parseFloat(els.minSlope.value),
                     smoothDem: !!els.smooth.checked,
                     includeDrainage: !!els.drainage.checked,
@@ -907,9 +917,11 @@
         var session = mode === 'train' ? state.trainSession : state.manualSession;
         var job = mode === 'train' ? (isHoard() && state.backgroundType === 'known-sites' ? hoardRecords().createProvider().getKnownSites(state.centre).then(function(data){params.knownSites=data; return pipe().runTrain(session,params);}) : pipe().runTrain(session, params)) : pipe().runManual(session, params);
 
+        var succeeded = false;
         job.then(function (res) {
             if (state.token !== runToken || runToken.cancelled) return;
             state.result = res;
+            succeeded = true;
             drawResult(res);
             setStatus(hasWarnings(res) ? T('status.doneWarn') : T('status.done'), 'ok');
         }).catch(function (err) {
@@ -918,8 +930,15 @@
             setStatus(T('status.error', { msg: errText(err) }), 'error');
         }).then(function () {
             if (state.token !== runToken) return;
-            stopLoadingPreview();
-            closeRunOverlay();
+            // A successful TRAIN keeps the animation up to show the fitted
+            // formula; the user (or a timer) then closes it.
+            if (!(succeeded && loadingPreview && loadingPreview.finish && loadingPreview.finish(function () { loadingPreview = null; closeRunOverlay(); }))) {
+                stopLoadingPreview();
+                closeRunOverlay();
+            } else if (runOverlay && runOverlay.el) {
+                var cancelButton = runOverlay.el.querySelector('.apm-run-cancel');
+                if (cancelButton) cancelButton.hidden = true;
+            }
             state.token = null;
             state.busy = false;
             setBusyUi(false);
@@ -1758,6 +1777,7 @@
                     radiusKm: opts.radiusKm,
                     category: category,
                     backgroundType: category === 'hoards' ? state.backgroundType : 'random',
+                    widenSites: category === 'hoards' ? null : function () { return settlementGetSites(centre, 200, null, { wide: true }); },
                     minSlopeDeg: parseFloat(els.minSlope.value),
                     smoothDem: !!els.smooth.checked,
                     includeDrainage: !!els.drainage.checked,

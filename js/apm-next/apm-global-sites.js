@@ -32,15 +32,17 @@
         return {
             id: 'detectlab-global', label: 'DetectLab global settlements',
             source: 'Supabase detectlab_global', available: true,
-            getSites: async function (center, radiusKm) {
-                var radius = Math.min(50, Math.max(0, Number(radiusKm == null ? 50 : radiusKm)));
+            getSites: async function (center, radiusKm, opts) {
+                var wide = !!(opts && opts.wide);
+                var radius = wide ? 200 : Math.min(50, Math.max(0, Number(radiusKm == null ? 50 : radiusKm)));
                 if (!center || !Number.isFinite(center.lat) || !Number.isFinite(center.lon) || !Number.isFinite(radius)) throw new Error('Invalid training coordinates or radius');
                 var sb = options.client || root.supabaseClient;
                 if (!sb || typeof sb.rpc !== 'function') throw new Error('Supabase client unavailable. Upload CSV or retry.');
                 var timer, res;
                 try {
                     res = await Promise.race([
-                        sb.rpc('apm_global_settlements_within', { p_lat: center.lat, p_lon: center.lon, p_radius_km: radius }),
+                        wide ? sb.rpc('apm_global_settlements_nearest', { p_lat: center.lat, p_lon: center.lon })
+                            : sb.rpc('apm_global_settlements_within', { p_lat: center.lat, p_lon: center.lon, p_radius_km: radius }),
                         new Promise(function (_, reject) {
                             timer = setTimeout(function () { reject(new Error('Settlement database request timed out. Upload CSV or retry.')); }, options.timeoutMs || 20000);
                         })]);

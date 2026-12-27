@@ -3860,7 +3860,7 @@
                 var opt = document.createElement('option');
                 opt.value = g.key;
                 opt.textContent = g.label + (g.count != null ? ' (' + g.count + ')' : '');
-                opt.disabled = !g.selectable || g.count < 10;
+                opt.disabled = !g.selectable || (g.count < 10 && settings.category === 'hoards');
                 sel.appendChild(opt);
             });
             var keep = current === 'all' || (groups || []).some(function (g) { return g.key === current; });
