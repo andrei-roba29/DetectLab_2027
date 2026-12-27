@@ -525,7 +525,15 @@ WHERE jsonb_typeof(s.attributes->'countries') = 'array'
 ON CONFLICT (attribution_key) DO NOTHING;
 """
     spatial = f"""
-WITH matches AS (
+WITH bounds AS (
+  -- One ST_IsValid per boundary (258 rows) instead of per join pair: invalid
+  -- rings otherwise make GEOS repair geometry on every intersection test.
+  SELECT boundary_id, country, country_code, continent, dataset, properties, geom
+  FROM {SCHEMA}.country_boundaries
+  WHERE dataset = '{BOUNDARY_10_DATASET}'
+    AND public.ST_IsValid(geom)
+),
+matches AS (
   SELECT g.geometry_id, g.canonical_id, g.geometry_role, g.location_precision,
          g.source_record_ids, g.geometry_hash, g.provenance,
          s.source_ids, s.entity_keys,
@@ -533,10 +541,7 @@ WITH matches AS (
          count(*) OVER (PARTITION BY g.geometry_id) AS match_count
   FROM {SCHEMA}.settlement_geometries g
   JOIN {SCHEMA}.source_settlements s ON s.canonical_id = g.canonical_id
-  JOIN {SCHEMA}.country_boundaries b
-    ON b.dataset = '{BOUNDARY_10_DATASET}'
-   AND public.ST_IsValid(b.geom)
-   AND public.ST_Intersects(g.geom, b.geom)
+  JOIN bounds b ON public.ST_Intersects(g.geom, b.geom)
   WHERE public.ST_IsValid(g.geom)
     AND (jsonb_typeof(s.attributes->'countries') IS DISTINCT FROM 'array'
          OR jsonb_array_length(s.attributes->'countries') = 0)
@@ -580,6 +585,10 @@ FROM matches
 ON CONFLICT (attribution_key) DO NOTHING;
 """
     unmatched = f"""
+WITH bounds AS (
+  SELECT geom FROM {SCHEMA}.country_boundaries
+  WHERE dataset = '{BOUNDARY_10_DATASET}' AND public.ST_IsValid(geom)
+)
 INSERT INTO {SCHEMA}.country_attributions (
   attribution_key, canonical_id, geometry_id, country, country_code, method, confidence,
   boundary_dataset, attribution_date, status, reason, continent, boundary_id, match_count,
@@ -595,12 +604,7 @@ JOIN {SCHEMA}.source_settlements s ON s.canonical_id = g.canonical_id
 WHERE public.ST_IsValid(g.geom)
   AND (jsonb_typeof(s.attributes->'countries') IS DISTINCT FROM 'array'
        OR jsonb_array_length(s.attributes->'countries') = 0)
-  AND NOT EXISTS (
-    SELECT 1 FROM {SCHEMA}.country_boundaries b
-    WHERE b.dataset = '{BOUNDARY_10_DATASET}'
-      AND public.ST_IsValid(b.geom)
-      AND public.ST_Intersects(g.geom, b.geom)
-  )
+  AND NOT EXISTS (SELECT 1 FROM bounds b WHERE public.ST_Intersects(g.geom, b.geom))
 ON CONFLICT (attribution_key) DO NOTHING;
 """
     invalid = f"""
@@ -769,6 +773,33 @@ def prepare(root: Path, output: Path, max_rows: int, max_bytes: int, counts_only
     return result
 
 
+def derive(root: Path, output: Path) -> dict[str, Any]:
+    """Rewrite only the generated SQL files (no row batches, no data reads).
+
+    The spatial attribution and validation SQL are generated rather than data
+    derived, so a fix to either does not require re-preparing the whole 194 MiB
+    package: this rewrites the two files in place and leaves batches untouched.
+    """
+    manifest = output / "manifest.json"
+    if not manifest.exists():
+        raise SystemExit(f"No manifest.json in {output}; run prepare first")
+    rewritten = {}
+    for name, text in (
+        ("attribution.sql", attribution_sql()),
+        ("validation.sql", validation_sql(root)),
+    ):
+        path = output / name
+        path.write_text(text, encoding="utf-8")
+        rewritten[name] = {"bytes": path.stat().st_size, "sha256": _sha256(path)}
+    return {
+        "run_id": RUN_ID,
+        "schema": SCHEMA,
+        "output": str(output),
+        "rewritten": rewritten,
+        "batches_untouched": True,
+    }
+
+
 def _chunks(
     manifest: dict[str, Any],
     output: Path,
@@ -809,7 +840,14 @@ def _psql_script(files: list[Path]) -> str:
     command line (32,767 characters) once a phase has a few hundred batches, so
     the file list goes into a client script instead.
     """
-    lines = ["BEGIN;"]
+    lines = [
+        "BEGIN;",
+        # Supabase ships statement_timeout=120000; the spatial join legitimately
+        # needs longer, and this is a single-purpose maintenance session.
+        "SET LOCAL statement_timeout = 0;",
+        "SET LOCAL idle_in_transaction_session_timeout = 0;",
+        "SET LOCAL client_min_messages = warning;",
+    ]
     for path in files:
         included = str(path).replace("\\", "/")
         lines.append(f"\\i '{included}'")
@@ -916,6 +954,12 @@ def main(argv: Optional[list[str]] = None) -> int:
     prepare_parser.add_argument("--counts", action="store_true", help="only report batch/count statistics")
     prepare_parser.add_argument("--max-rows", type=int, default=250)
     prepare_parser.add_argument("--max-bytes", type=int, default=750_000)
+    derive_parser = sub.add_parser(
+        "derive",
+        help="rewrite the generated attribution/validation SQL without re-preparing batches",
+    )
+    derive_parser.add_argument("--root", type=Path, default=ROOT)
+    derive_parser.add_argument("--output", type=Path, required=True)
     apply_parser = sub.add_parser("apply", help="explicit private transactional apply; requires psql")
     apply_parser.add_argument("--root", type=Path, default=ROOT)
     apply_parser.add_argument("--output", type=Path, required=True)
@@ -940,6 +984,9 @@ def main(argv: Optional[list[str]] = None) -> int:
         output = args.output or root / "sql/batches" / f"detectlab_global_{RUN_ID}"
         result = prepare(root, output.resolve(), args.max_rows, args.max_bytes, args.counts)
         print(json.dumps(result, indent=2, sort_keys=True))
+        return 0
+    if args.command == "derive":
+        print(json.dumps(derive(root, args.output.resolve()), indent=2, sort_keys=True))
         return 0
     only = [name.strip() for name in (args.only or "").split(",") if name.strip()] or None
     return apply_import(

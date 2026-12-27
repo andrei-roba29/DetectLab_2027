@@ -147,11 +147,42 @@ class PhasedApplyTests(unittest.TestCase):
         lines = script.splitlines()
         self.assertEqual(lines[0], "BEGIN;")
         self.assertEqual(lines[-1], "COMMIT;")
-        self.assertEqual(len(lines), 402)
-        self.assertEqual(lines[1], "\\i 'D:/data/batch_0001.sql'")
+        # BEGIN/COMMIT + session settings + one \i line per file.
+        self.assertEqual(len(lines), 405)
+        self.assertIn("\\i 'D:/data/batch_0001.sql'", lines)
+        # Supabase caps sessions at statement_timeout=120000; the spatial
+        # attribution join needs longer, so the script lifts the cap itself.
+        self.assertIn("SET LOCAL statement_timeout = 0;", lines)
+        self.assertLess(lines.index("SET LOCAL statement_timeout = 0;"), len(lines) - 1)
         # The rendered script is a file, so length is irrelevant, but the old
         # per-file "-f" argv would have been ~30k characters here.
         self.assertGreater(len(script), 10000)
+
+    def test_derive_rewrites_only_generated_sql(self):
+        import tempfile
+
+        output = Path(tempfile.mkdtemp())
+        (output / "manifest.json").write_text("{}", encoding="utf-8")
+        (output / "attribution.sql").write_text("stale\n", encoding="utf-8")
+        (output / "validation.sql").write_text("stale\n", encoding="utf-8")
+        (output / "batch_0001.sql").write_text("-- rows\n", encoding="utf-8")
+        result = private.derive(private.ROOT, output)
+        self.assertEqual(
+            sorted(result["rewritten"]), ["attribution.sql", "validation.sql"]
+        )
+        self.assertIn("WITH bounds AS", (output / "attribution.sql").read_text())
+        self.assertIn("DO $$", (output / "validation.sql").read_text())
+        self.assertEqual((output / "batch_0001.sql").read_text(), "-- rows\n")
+
+    def test_attribution_validates_boundaries_once(self):
+        sql = private.attribution_sql()
+        # ST_IsValid on the boundary side must be evaluated once per boundary,
+        # never re-checked inside the join predicate.
+        self.assertNotIn("ST_IsValid(b.geom)", sql)
+        self.assertNotIn("ST_IsValid(geom) AND public.ST_Intersects", sql)
+        self.assertEqual(sql.count("AND public.ST_IsValid(geom)"), 2)
+        self.assertEqual(sql.count("JOIN bounds b"), 1)
+        self.assertEqual(sql.count("FROM bounds b"), 1)
 
     def test_only_filter_skips_attribution_and_validation(self):
         chunks = private._chunks(
