@@ -1,6 +1,6 @@
 # Private Supabase bulk-import package
 
-Status: **prepared locally; remote import paused**. The user selected a private bulk-transfer channel on 2026-12-27. No further remote writes, API keys, secrets, Edge Functions, or public endpoints were created.
+Status: **applied to `detectlab_global` on 2026-12-27** (staging set, 43,297 attributions). The user selected a private bulk-transfer channel; apart from the isolated schema this migration and import created, no API keys, secrets, Edge Functions, or public endpoints were created. Read-back numbers: see `reports/remote_attribution_report.md`.
 
 ## Current remote state
 
