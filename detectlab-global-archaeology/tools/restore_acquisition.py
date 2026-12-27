@@ -123,6 +123,24 @@ def extract_archive(archive: Path, destination_root: str | None = None) -> None:
                     output.write(chunk)
 
 
+def pleiades_raw_url(file_name: str, commit: str) -> str | None:
+    """Direct file URL on the unmetered raw host, for pinned Pleiades inputs."""
+    base = f"https://raw.githubusercontent.com/isawnyu/pleiades.datasets/{commit}"
+    prefix = "pleiades_gis_main/"
+    if not file_name.startswith(prefix):
+        return None
+    basename = file_name[len(prefix):]
+    if basename in {"LICENSE", "REPOSITORY_README.md"}:
+        return f"{base}/{'LICENSE' if basename == 'LICENSE' else 'README.md'}"
+    if basename == "README.md":
+        return f"{base}/data/gis/README.md"
+    if basename == "github_tree_main.json":
+        return None
+    if basename.endswith(".csv"):
+        return f"{base}/data/gis/{basename}"
+    return None
+
+
 def pleiades_url(file_name: str, commit: str) -> str | None:
     prefix = "pleiades_gis_main/"
     if not file_name.startswith(prefix):
@@ -189,7 +207,16 @@ def main() -> int:
         destination = ROOT / entry["file"]
         if destination.is_file() and sha256(destination) == entry.get("sha256"):
             continue
-        url = pleiades_url(entry["file"].removeprefix("data/raw/"), pleiades_commit)
+        relative = entry["file"].removeprefix("data/raw/")
+        raw = pleiades_raw_url(relative, pleiades_commit)
+        url = pleiades_url(relative, pleiades_commit)
+        if raw:
+            # Prefer the unmetered raw host; fall back to the API only if needed.
+            try:
+                write_verified(destination, request_bytes(raw), entry.get("sha256"))
+                continue
+            except Exception:  # noqa: BLE001 - any failure -> API fallback
+                pass
         if url:
             try:
                 if "git/trees/" in url:

@@ -59,6 +59,18 @@ def _request(url: str) -> bytes:
         raise
 
 
+def _raw_url(path: str) -> str:
+    """Direct file URL; not subject to the api.github.com request quota."""
+    return f"https://raw.githubusercontent.com/{REPOSITORY}/{COMMIT}/{path}"
+
+
+def _fetch_raw(path: str) -> bytes:
+    with urllib.request.urlopen(
+        urllib.request.Request(_raw_url(path), headers=_headers()), timeout=240
+    ) as response:
+        return response.read()
+
+
 def _fetch_blob(path: str) -> bytes:
     """Read one pinned file, following the blob API for large objects."""
     document = json.loads(
@@ -90,14 +102,23 @@ def main() -> int:
     for path in FILES:
         name = Path(path).name
         destination = TARGET / name
-        payload = _fetch_blob(path)
+        # Try the unmetered raw host first; only fall back to the rate-limited
+        # API when that host is unavailable (proxy, TLS interception, 404).
+        try:
+            payload = _fetch_raw(path)
+        except Exception as raw_error:  # noqa: BLE001 - any failure -> API fallback
+            print(f"{name}: raw download unavailable ({raw_error}); using API")
+            payload = _fetch_blob(path)
         if not payload.startswith(b"{"):
             raise RuntimeError(f"{name} is not GeoJSON")
         destination.write_bytes(payload)
         records.append(_record(path, payload))
         print(f"{name}: {len(payload):,} bytes sha256={records[-1]['sha256'][:16]}…")
 
-    licence = _fetch_blob(LICENSE)
+    try:
+        licence = _fetch_raw(LICENSE)
+    except Exception:  # noqa: BLE001 - any failure -> API fallback
+        licence = _fetch_blob(LICENSE)
     (TARGET / LICENSE).write_bytes(licence)
     records.append(_record(LICENSE, licence))
 
