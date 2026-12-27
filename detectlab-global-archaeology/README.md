@@ -37,3 +37,31 @@ PYTHONPATH=src python -m detectlab_archaeology sql
 - `reports/`: run, source/licence, quality, acquisition, and validation summaries.
 
 The exact source-specific eligibility and held-source decisions are recorded in `config/source_registry.json` and `reports/source_audit.md`. Raw files remain available locally for verification but are not committed.
+
+## Reproduce and apply the database package on your own machine
+
+Raw inputs, boundary files, and `data/processed/` are ignored by Git, so a fresh clone has no data. Recreate the exact verified run, then apply it privately — nothing here runs in an automated environment:
+
+```bash
+# 0. prerequisites: Python 3.11+, git, and a PostgreSQL client (`psql`)
+cd detectlab-global-archaeology
+
+# 1. restore the pinned raw sources (GitHub, hash-verified)
+python tools/restore_acquisition.py
+
+# 2. fetch the pinned Natural Earth boundaries used for country attribution
+python tools/fetch_boundaries.py
+
+# 3. rebuild the verified artifacts (expected run id 18cae031-db1f-5f6d-9b7a-24fc217e4318)
+PYTHONPATH=src python -m detectlab_archaeology etl --export
+
+# 4. render the SQL batches and manifest (no database access)
+python tools/private_supabase_import.py prepare
+
+# 5. apply in one transaction through your private connection string
+python tools/private_supabase_import.py apply \
+  --output sql/batches/detectlab_global_18cae031-db1f-5f6d-9b7a-24fc217e4318 \
+  --db-url "$DETECTLAB_DB_URL"
+```
+
+`DETECTLAB_DB_URL` is the Supabase **Project Settings → Database → Connection string → URI** value (`postgresql://postgres:…@db.<ref>.supabase.co:5432/postgres`, or the session pooler URI on IPv4-only networks). Keep it in your own secret store or shell environment; never commit it or paste it into chat. `apply` verifies every batch hash, refuses non-empty core tables, loads with `ON CONFLICT DO NOTHING`, runs the PostGIS attribution from the original geometries, and commits only if the validation queries pass. Expected totals: 251,696 rows in 1,031 batches across 14 isolated `detectlab_global` objects.
