@@ -517,7 +517,7 @@
         (pts||[]).forEach(function(p){
             if(!p.isSite){kept.push(p);return;}
             var reason=null,cell=raster.cellOf(grid,p.lon,p.lat);
-            if(cell<0)reason='outside-dem';
+            if(cell<0&&p.group==null)reason='outside-dem';
             else {
                 var wr=waterReason(p.lon,p.lat,water||{},cfg);
                 if(wr)reason=wr;
@@ -542,7 +542,17 @@
         var keep = pts.filter(function (p) {
             return p.valid && isFinite(p.elev) && isFinite(p.slope) && isFinite(p.curv);
         });
-        var bg = keep.filter(function (p) { return !p.isSite; });
+        var reference = keep.filter(function (p) { return p.refOnly; });
+        keep = keep.filter(function (p) { return !p.refOnly; });
+        var bg = opts.grouped ? reference : keep.filter(function (p) { return !p.isSite; });
+        var groups = {};
+        if (opts.grouped) keep.forEach(function (p) {
+            var g = groups[p.group] || (groups[p.group] = { elev: [], curv: [] });
+            if (!p.isSite) { g.elev.push(p.elev); g.curv.push(p.curv); }
+        });
+        Object.keys(groups).forEach(function (k) {
+            groups[k] = { alt: raster.sortedFinite(groups[k].elev), soil: raster.sortedFinite(groups[k].curv) };
+        });
         var altRef = raster.sortedFinite(bg.map(function (p) { return p.elev; }));
         var soilRef = raster.sortedFinite(bg.map(function (p) { return p.curv; }));
         var n = keep.length;
@@ -552,11 +562,12 @@
         for (var i = 0; i < n; i++) {
             var p = keep[i];
             S.y[i] = p.isSite ? 1 : 0;
-            S.fold[i] = core.spatialFold(p.x, p.y, opts.radiusM, opts.folds || 5, 4);
-            S.vals.altitude[i] = raster.percentileOf(altRef, p.elev);
+            // Wide runs hold out whole site groups.
+            S.fold[i] = opts.grouped ? p.group % (opts.folds || 5) : core.spatialFold(p.x, p.y, opts.radiusM, opts.folds || 5, 4);
+            S.vals.altitude[i] = raster.percentileOf(opts.grouped ? groups[p.group].alt : altRef, p.elev);
             S.vals.slope[i] = p.slope;
             S.vals.aspect[i] = p.slope >= minSlope ? p.aspect : NaN;   // aspect undefined on flat ground
-            S.vals.soil[i] = raster.percentileOf(soilRef, p.curv);
+            S.vals.soil[i] = raster.percentileOf(opts.grouped ? groups[p.group].soil : soilRef, p.curv);
             waterClasses.forEach(function (c) {
                 var d = p.water ? p.water[c] : NaN;
                 S.vals['water_' + c][i] = d == null ? NaN : d;
@@ -594,8 +605,53 @@
      *           bgCount=5000, minSlopeDeg, smoothDem, thresholds? , minAreaM2, minSites=10, warnSites=30,
      *           onProgress, token, workerUrl, rnd }
      */
+    var WIDE_KM = 200, WIDE_SITES = 30, CLUSTER_M = 5000, MATCH_M = 4000, MATCH_BG = 150, REF_BG = 2000;
+
+    /** Fewer than 10 usable settlements within 50 km: take the nearest 30 within 200 km. */
+    function widenIfSparse(params) {
+        var min = params.minSites || 10;
+        var near = sites.filterSites(params.records, { center: params.centre, radiusKm: TRAIN_AREA_KM, period: params.period, dedupeM: -1 });
+        if (near.sites.length >= min) return Promise.resolve(params);
+        if (params.onProgress) params.onProgress('prog.widen', 4, { n: near.sites.length });
+        return params.widenSites().then(function (records) {
+            checkToken(params.token);
+            var found = sites.filterSites(records, { center: params.centre, radiusKm: WIDE_KM, period: params.period, dedupeM: -1 }).sites;
+            var chosen = found.map(function (site) {
+                return { site: site, d: core.haversineM(params.centre.lat, params.centre.lon, site.lat, site.lon) };
+            }).sort(function (a, b) { return a.d - b.d; }).slice(0, WIDE_SITES);
+            if (chosen.length <= near.sites.length) return params;
+            var picked = chosen.map(function (c) { return c.site; });
+            picked._meta = records._meta;
+            picked._protectionRecords = records._protectionRecords || records;
+            return Object.assign({}, params, { records: picked, wide: { n: picked.length, km: Math.ceil(chosen[chosen.length - 1].d / 1000) } });
+        }, function (err) {
+            // A wider search that cannot run (offline, database not updated)
+            // must not change the outcome of the normal 50 km run.
+            if (isCancelled(err)) throw err;
+            return Object.assign({}, params, { widenFailed: true });
+        });
+    }
+
+    /** Group nearby sites so each group shares one terrain download and one water query. */
+    function clusterSites(list) {
+        var clusters = [];
+        return { clusters: clusters, groupOf: list.map(function (site) {
+            for (var i = 0; i < clusters.length; i++) {
+                if (core.haversineM(site.lat, site.lon, clusters[i].lat, clusters[i].lon) <= CLUSTER_M) return i;
+            }
+            clusters.push({ lat: site.lat, lon: site.lon });
+            return clusters.length - 1;
+        }) };
+    }
+
     function runTrain(session, params) {
         var isHoard = params.category === 'hoards';
+        if (!isHoard && !params.wideChecked && typeof params.widenSites === 'function' && params.records) {
+            return widenIfSparse(params).then(function (next) {
+                return runTrain(session, Object.assign({}, next, { wideChecked: true }));
+            });
+        }
+        var wide = params.wide || null;
         if (isHoard && !hoards.trainingAllowed()) return Promise.reject(core.keyedError('hoard.pending', {}, 'Hoard source review and live performance validation are pending.'));
         // The hoard run uses the same prediction window as settlements (50 km);
         // the report may ask for less, never for more than the trained window.
@@ -603,6 +659,7 @@
             return Promise.reject(new Error('Hoard prediction radius must be between 1 and 50 km'));
         }
         var warnings = [];
+        if (params.widenFailed) warnings.push(M('warn.widenFailed', {}, 'The wider search failed; only nearby sites were used.'));
         // An operator override is never silent: it travels with the result.
         if (isHoard && hoards.overridden()) warnings.push(M('warn.hoardOverride', { reviews: hoards.openReviews().length },
             'Operator override: this hoard model ran while ' + hoards.openReviews().length + ' of 4 reviews are open. Treat it as provisional.'));
@@ -622,7 +679,7 @@
         // not from the national repertory: same consequences for backgrounds,
         // see below.
         var denmarkRecords = !!(siteMeta && siteMeta.region === 'denmark');
-        var sel = isHoard ? hoardProvider.filter(params.records, centre, params.period) : sites.filterSites(params.records, { center: centre, radiusKm: TRAIN_AREA_KM, period: params.period, dedupeM: -1,
+        var sel = isHoard ? hoardProvider.filter(params.records, centre, params.period) : sites.filterSites(params.records, { center: centre, radiusKm: wide ? WIDE_KM : TRAIN_AREA_KM, period: params.period, dedupeM: -1,
             maxAccuracyM: outsideRecords ? 150 : undefined });
         var nSites = sel.sites.length;
         var minSites = params.minSites || 10, warnSites = params.warnSites || 30;
@@ -641,11 +698,22 @@
         var metrics = { mobile: mobile, demCacheHits: 0, demDownloads: 0, waterCacheHits: 0, maxSampleTileCells: 0, sampleTilePx: 0 };
         var inputCache = !isHoard && params.cacheInputs !== false ? trainInputs : null;
 
+        if (wide) warnings.push(M('warn.widened', { n: wide.n, km: wide.km },
+            'Fewer than 10 known sites within 50 km, so the model learned from the nearest ' + wide.n + ' (up to ' + wide.km + ' km away), each compared with its own surroundings.'));
+        var grouping = wide ? clusterSites(sel.sites) : null;
         var bg;
         if (isHoard && params.backgroundType === 'known-sites') {
             if (!params.knownSites || params.knownSites.truncated || !params.knownSites.rows.length) return Promise.reject(core.keyedError('hoard.noBackground', {}, 'Complete known-site comparison data is unavailable. Choose random backgrounds.'));
             var mp = core.metresPerDegree(centre.lat);
             bg = params.knownSites.rows.filter(function(p){return core.haversineM(centre.lat,centre.lon,p.lat,p.lon)<=areaM && !sel.sites.some(function(q){return core.haversineM(p.lat,p.lon,q.lat,q.lon)<BG_EXCLUDE_M;});}).map(function(p){return {lat:p.lat,lon:p.lon,x:(p.lon-centre.lon)*mp.lon,y:(p.lat-centre.lat)*mp.lat};});
+        } else if (wide) {
+            // Matched backgrounds: random terrain around each site, so a distant
+            // site is compared with its own landscape and not with the local one.
+            bg = [];
+            sel.sites.forEach(function (site, k) {
+                sampleBackground(site, MATCH_M, MATCH_BG, sel.sites, BG_EXCLUDE_M, params.rnd, params.backgroundAllowed)
+                    .forEach(function (b) { b.group = grouping.groupOf[k]; bg.push(b); });
+            });
         } else {
             // The Romania-only background predicate answers "is this point inside the
             // national repertory's territory?". It is correct while that repertory is the
@@ -667,7 +735,19 @@
         var pts = sel.sites.map(function (s) {
             var mpd = core.metresPerDegree(centre.lat);
             return { id: s.id, name: s.name, lat: s.lat, lon: s.lon, x: (s.lon - centre.lon) * mpd.lon, y: (s.lat - centre.lat) * mpd.lat, isSite: true, positionAccuracy: s.positionAccuracy };
-        }).concat(bg.map(function (b) { return { lat: b.lat, lon: b.lon, x: b.x, y: b.y, isSite: false }; }));
+        }).concat(bg.map(function (b) {
+            var mpd = core.metresPerDegree(centre.lat);
+            return { lat: b.lat, lon: b.lon, x: (b.lon - centre.lon) * mpd.lon, y: (b.lat - centre.lat) * mpd.lat, isSite: false, group: b.group };
+        }));
+        if (wide) {
+            pts.forEach(function (p, i) { if (p.isSite) p.group = grouping.groupOf[i]; });
+            // Local reference terrain: the prediction area's own altitude and soil
+            // distributions. Never part of the fit.
+            sampleBackground(centre, areaM, REF_BG, [], 0, params.rnd, params.backgroundAllowed).forEach(function (b) {
+                pts.push({ lat: b.lat, lon: b.lon, x: b.x, y: b.y, isSite: false, refOnly: true });
+            });
+        }
+        var allWater = null, waterGaps = 0;
 
         // Optional read-only, bounded loading preview. Observer errors never fail TRAIN.
         // The preview shows the real training samples being measured, hoards
@@ -680,6 +760,7 @@
         if (previewCount) preview({ type: 'start', total: nSites, limit: previewCount });
 
         var bbox = core.circleBBox(centre.lat, centre.lon, areaM + 1000);
+        var options;
         var dem, cachedDem, demCoverage = null, demDecision = null, grid, water = { water: null, provider: null }, classes = [];
         function fetchTrainBlock(g) {
             var key = 'dem-mobile-v1|' + JSON.stringify([dem.id,dem.version,dem.endpoint,demCoverage,dem.nominalResM,g]);
@@ -703,7 +784,7 @@
             // full-size WCS tiles (one per 1000x1000 block).
             grid = isHoard ? hoardScale.grid(bbox, centre, hoardConfig.resolutionM) : raster.boundedGridForBBox(bbox, dem.nominalResM, raster.MAX_SAMPLING_CELLS);
             progress(isHoard ? 'hoard.waterTrain' : 'prog.waterTrain', 8);
-            var options = waterOptions(params);
+            options = waterOptions(params);
             options.trainInputCache = inputCache; options.cacheMetrics = metrics;
             return Promise.resolve(typeof dem.discover==='function'?dem.discover():null).then(function(coverage){
                 checkToken(params.token);demCoverage=coverage&&coverage.id;
@@ -724,6 +805,12 @@
             metrics.sampleTilePx = tilePx;
             var tileOf = new Map();
             pts.forEach(function (p, idx) {
+                if (p.group != null) {
+                    var groupKey = 'c' + p.group;
+                    if (!tileOf.has(groupKey)) tileOf.set(groupKey, []);
+                    tileOf.get(groupKey).push(idx);
+                    return;
+                }
                 var c = raster.cellOf(grid, p.lon, p.lat);
                 if (c < 0) return;
                 var i = c % grid.w, j = Math.floor(c / grid.w);
@@ -738,9 +825,19 @@
             return keys.reduce(function (pr, key) {
                 return pr.then(function () {
                     checkToken(params.token);
-                    var parts = key.split(',').map(Number);
-                    var j0 = parts[0] * tilePx, i0 = parts[1] * tilePx;
-                    var cw = Math.min(grid.w - i0, tilePx), ch = Math.min(grid.h - j0, tilePx);
+                    var j0, i0, cw, ch, area = null, areaBox = null;
+                    if (key.charAt(0) === 'c') {
+                        area = grouping.clusters[Number(key.slice(1))];
+                        areaBox = core.circleBBox(area.lat, area.lon, CLUSTER_M + MATCH_M + 500);
+                        i0 = Math.floor((areaBox.west - grid.west) / grid.dLon);
+                        j0 = Math.floor((grid.north - areaBox.north) / grid.dLat);
+                        cw = Math.ceil((areaBox.east - areaBox.west) / grid.dLon);
+                        ch = Math.ceil((areaBox.north - areaBox.south) / grid.dLat);
+                    } else {
+                        var parts = key.split(',').map(Number);
+                        j0 = parts[0] * tilePx; i0 = parts[1] * tilePx;
+                        cw = Math.min(grid.w - i0, tilePx); ch = Math.min(grid.h - j0, tilePx);
+                    }
                     var spacing = isHoard ? hoardScale.spacing(grid) : raster.gridSpacingM(grid);
                     var ids = tileOf.get(key), radius = isHoard ? Math.max.apply(null, ids.map(function(pi){return hoardScale.pointRadius(pts[pi],60);}).concat([BUFFER_M])) : TRAIN_ROBUST_CONFIG.positionRadiusM;
                     var pad = Math.max(1, Math.ceil(radius / Math.min(spacing.dx, spacing.dy))) + (isHoard ? 2 : (params.smoothDem ? 2 : 1));
@@ -748,7 +845,16 @@
                     var cacheKey = 'hoard-dem-v1|' + dem.id + '|' + JSON.stringify(hg);
                     metrics.maxSampleTileCells = Math.max(metrics.maxSampleTileCells,hg.w*hg.h);
                     var download = isHoard ? prov.cacheGet(cacheKey).then(function(cached){return cached ? new Float32Array(cached.value || cached) : dem.fetchBlock(hg).then(function(e){return prov.cacheSet(cacheKey,e.buffer.slice(0)).then(function(){return e;});});}) : fetchTrainBlock(hg);
-                    return download.then(function (elev) {
+                    // Each distant group needs its own water features.
+                    var waterReady = !area ? Promise.resolve() : fetchWaterChain(area, areaBox, params.token, [], options).then(function (wr) {
+                        if (!wr.provider) waterGaps++;
+                        allWater = { lines: (allWater ? allWater.lines : []).concat(wr.water.lines || []),
+                            polygons: (allWater ? allWater.polygons : []).concat(wr.water.polygons || []) };
+                        var segs = waterSegments(wr.water);
+                        Object.keys(segs).forEach(function (c) { if (classes.indexOf(c) < 0) classes.push(c); });
+                        return trainWorker.call('setWater', { classes: segs }, Object.keys(segs).map(function (c) { return segs[c].buffer; }));
+                    });
+                    return waterReady.then(function () { return download; }).then(function (elev) {
                         checkToken(params.token);
                         var idxs = tileOf.get(key);
                         var flat = new Float64Array(idxs.length * 2), siteMask = new Uint8Array(idxs.length);
@@ -789,9 +895,10 @@
                     var r = results[i] || { valid: false };
                     return Object.assign({}, p, r);
                 });
-                var hard = filterTrainingSites(merged, water.water, grid, TRAIN_ROBUST_CONFIG);
+                if (waterGaps) warnings.push(M('warn.waterGaps', { n: waterGaps }, 'Water data was unavailable around ' + waterGaps + ' distant site group(s).'));
+                var hard = filterTrainingSites(merged, wide ? allWater || {} : water.water, grid, TRAIN_ROBUST_CONFIG);
                 var built = buildSampleSet(hard.points, {
-                    minSlopeDeg: params.minSlopeDeg, radiusM: areaM, folds: 5, waterClasses: params.waterClasses.filter(function (c) { return classes.indexOf(c) >= 0; })
+                    minSlopeDeg: params.minSlopeDeg, radiusM: areaM, folds: 5, grouped: !!wide, waterClasses: params.waterClasses.filter(function (c) { return classes.indexOf(c) >= 0; })
                 });
                 if (previewCount && typeof params.onPreview === 'function') for (var pi = 0; pi < previewCount; pi++) {
                     var sampleIndex = built.samples.indexOf(merged[pi]);
@@ -816,6 +923,7 @@
                     releaseWater: true, S: built.S, waterClasses: built.waterClasses,
                     minSlopeDeg: params.minSlopeDeg, folds: 5, robustConfig: TRAIN_ROBUST_CONFIG
                 }).then(function (tr) {
+                    preview({ type: 'model', weights: tr.result.model.weights });
                     return { train: tr.result, built: built, hardExcluded: hard, warnings: warnings };
                 });
             });

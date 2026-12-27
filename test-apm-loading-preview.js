@@ -40,7 +40,7 @@ async function runPipeline(observer) {
             { cls: 'large', coords: [[23.9, 46], [23.9, 48]] }], polygons: [], meta: {} }; } } }];
     const c = { module: { exports: {} }, require: id => require(path.join(__dirname, 'js/apm-next', id)), console,
         Promise, Map, Set, Date, Math, Float32Array, Float64Array, Uint8Array, Int32Array, Uint32Array, Uint8ClampedArray,
-        setTimeout, clearTimeout, performance, Worker,
+        setTimeout, clearTimeout, setInterval, clearInterval, performance, Worker,
         computeArcheoExclusionMask: async g => ({ mask: new Uint8Array(g.w * g.h), stats: { unknown: 0 } }) };
     vm.runInNewContext(read('js/apm-next/apm-pipeline.js'), c);
     const session = {}, start = performance.now();
@@ -131,7 +131,7 @@ function domHarness(reduced = false) {
             assert.equal(w.document.querySelectorAll('canvas').length, 1); assert(h.frames.size <= 1);
             if (cycle === 0) assert.equal(h.frames.size, 0, 'reduced motion is static');
             else { h.frame(2500); h.frame(5000); assert(h.frames.size <= 1); }
-            h.language('ro'); assert(w.document.body.textContent.includes('Cum este eșantionat mediul'));
+            h.language('ro'); assert(w.document.body.textContent.includes('Cum este măsurat fiecare sit'));
             w.document.querySelector('[data-preview-key="preview.soil"]').click();
             assert(w.document.body.textContent.includes('nu un studiu pedologic'));
             w.document.querySelector('[data-preview-key="run.cancel"]').click(); assert(h.events.includes('cancel'));
@@ -142,6 +142,18 @@ function domHarness(reduced = false) {
             instance.stop(); instance.update(observed.observations[1]); assert.equal(h.frames.size, 0);
             h.dom.window.close();
         }
+    });
+    await test('final formula step: every variable weighted, one button hands the map back', () => {
+        const h = domHarness(true); let closed = 0;
+        for (const e of observed.observations) h.instance.update(e);
+        assert(observed.observations.some(e => e.type === 'model'));
+        assert.equal(h.instance.finish(() => closed++), true);
+        const rows = [...h.w.document.querySelectorAll('.apm-preview-var-value')].map(n => n.textContent);
+        assert.equal(rows.length, 5); assert(rows.every(v => /^\d+%$/.test(v)));
+        assert(/Score = \d/.test(h.w.document.querySelector('.apm-preview-values').textContent));
+        h.w.document.querySelector('[data-preview-key="preview.showMap"]').click();
+        assert.equal(closed, 1); assert.equal(h.w.document.querySelectorAll('.apm-loading-preview').length, 0); assert.equal(h.frames.size, 0);
+        h.dom.window.close();
     });
     await test('visibility/reduced-motion/pagehide cancel frames, keep geometry unchanged and release listeners', () => {
         const h = domHarness(); for (const e of observed.observations) h.instance.update(e);
@@ -166,7 +178,7 @@ function domHarness(reduced = false) {
         for (const f of ['apm-ui', 'apm-i18n'])
             assert(sw.includes('js/apm-next/' + f + '.js?v=20261109-apm-ariadne-grid'));
         assert(sw.includes('js/apm-next/apm-pipeline.js?v=20261109-apm-ariadne-grid'));
-        for (const k of ['preview.title', 'preview.method.water', 'preview.method.relief', 'preview.method.soil'])
+        for (const k of ['preview.title', 'preview.method.water', 'preview.method.altitude', 'preview.method.soil'])
             for (const lang of ['en', 'ro']) assert.notEqual(i18n.t(k, lang), k);
     });
     console.log(passed + ' loading preview checks passed.');

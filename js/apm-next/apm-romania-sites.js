@@ -71,8 +71,9 @@
         return {
             id: 'romania-repertory', label: 'Romanian National Archaeological Repertory',
             source: 'Supabase archaeological_sites_a', available: true,
-            getSites: async function (center, radiusKm) {
-                var radius = Math.min(50, Math.max(0, Number(radiusKm == null ? 50 : radiusKm)));
+            getSites: async function (center, radiusKm, opts) {
+                var wide = !!(opts && opts.wide);
+                var radius = wide ? 200 : Math.min(50, Math.max(0, Number(radiusKm == null ? 50 : radiusKm)));
                 if (!Number.isFinite(center.lat) || !Number.isFinite(center.lon) || !Number.isFinite(radius)) throw new Error('Invalid training coordinates or radius');
                 if (!insideRomania(center.lat, center.lon)) {
                     var empty = [];
@@ -81,7 +82,8 @@
                 }
                 var sb = options.client || root.supabaseClient;
                 if (!sb || typeof sb.rpc !== 'function') throw new Error('Supabase client unavailable. Upload CSV or retry.');
-                var timer, request = sb.rpc('apm_sites_within', { p_lat: center.lat, p_lon: center.lon, p_radius_km: radius, p_include_empty_coord: !!config.includeEmptyCoord });
+                var timer, request = wide ? sb.rpc('apm_ran_settlements_nearest', { p_lat: center.lat, p_lon: center.lon, p_include_empty_coord: !!config.includeEmptyCoord })
+                    : sb.rpc('apm_sites_within', { p_lat: center.lat, p_lon: center.lon, p_radius_km: radius, p_include_empty_coord: !!config.includeEmptyCoord });
                 try {
                     var res = await Promise.race([request, new Promise(function (_, reject) {
                         timer = setTimeout(function () { reject(new Error('Romania database request timed out. Upload CSV or retry.')); }, options.timeoutMs || 20000);

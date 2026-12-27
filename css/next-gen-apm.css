@@ -299,14 +299,11 @@ body.apm-picking .leaflet-apmHotspots-pane * { pointer-events: none !important; 
 
 /* Bounded loading-only observation. Not a map pane; never steals map/tool clicks. */
 .apm-loading-preview { border: 1px solid #736585; border-radius: 10px; padding: 9px; margin: 6px 0 12px; background: #191c2b; }
-.apm-preview-head, .apm-preview-tabs, .apm-preview-foot { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.apm-preview-head, .apm-preview-foot { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .apm-preview-head strong { flex: 1 1 100%; }
 .apm-loading-preview .apm-preview-button { min-height: 44px; min-width: 44px; padding: 7px 10px; font-size: 12px; }
-.apm-preview-tabs { margin: 5px 0; }
-.apm-preview-tabs button { flex: 1; }
-.apm-preview-tabs [aria-pressed="true"] { outline: 2px solid #b5a2d5; outline-offset: -2px; }
 .apm-preview-site { font-size: 11px; overflow-wrap: anywhere; margin-top: 4px; }
-.apm-preview-canvas { width: 100%; height: 132px; display: block; border-radius: 6px; }
+.apm-preview-canvas { width: 100%; height: 150px; display: block; border-radius: 6px; }
 .apm-preview-values { font-size: 12px; line-height: 1.5; margin: 5px 0; font-variant-numeric: tabular-nums; }
 .apm-preview-method, .apm-preview-foot small { font-size: 11px; line-height: 1.4; margin: 5px 0; }
 .apm-preview-foot small { flex: 1 1 140px; }
@@ -454,3 +451,106 @@ body.apm-picking .leaflet-apmHotspots-pane * { pointer-events: none !important; 
 .apm-run-live .apm-preview-head .apm-preview-button[data-preview-key="run.cancel"] { display: none; }
 .apm-run-live .apm-preview-site { font-size: 12px; }
 .apm-run-live .apm-preview-values { font-size: 12.5px; }
+
+/* ── Configuration windows: APM Next-Gen and Archeological Report ─────────
+ * One readable system for both: hairline-separated sections instead of boxes,
+ * 13px+ text, 44px targets, one solid gold action. IDs outrank the older
+ * shared rules (including those inline in index.html). */
+#apmNextPanel, #archReportPanel {
+    --ng-surface: #0b1426;
+    --ng-raised: #14213a;
+    --ng-line: rgba(196, 210, 232, 0.16);
+    --ng-text: #eef1f7;
+    --ng-muted: #aab6cb;
+    --ng-gold: #dcb96c;
+    --ng-gold-ink: #1b1406;
+    padding: 0 16px 16px;
+    border-radius: 16px;
+    border-color: rgba(220, 185, 108, 0.34);
+    background: var(--ng-surface);
+    color: var(--ng-text);
+    font: 400 13.5px/1.45 'Outfit', system-ui, sans-serif;
+}
+#apmNextPanel .apm-head, #archReportPanel .apm-head {
+    position: sticky; top: 0; z-index: 5;
+    margin: 0 -16px; padding: 10px 12px 10px 16px;
+    background: var(--ng-surface);
+    border-bottom: 1px solid var(--ng-line);
+}
+#apmNextPanel .apm-head h3, #archReportPanel .apm-head h3 {
+    font-size: 17px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--ng-text);
+}
+#apmNextPanel .apm-close, #archReportPanel .apm-close { width: 36px; height: 36px; }
+#apmNextPanel .apm-group, #archReportPanel .apm-group {
+    min-width: 0; margin: 0; padding: 14px 0;
+    border: 0; border-bottom: 1px solid var(--ng-line); border-radius: 0; background: none; box-shadow: none;
+}
+#apmNextPanel legend { float: left; width: 100%; margin-bottom: 8px; padding: 0; }
+#apmNextPanel legend + * { clear: left; }
+#apmNextPanel .apm-group-title, #archReportPanel .apm-group-title, #apmNextPanel legend, #apmNextPanel summary {
+    font-size: 14.5px; font-weight: 600; color: var(--ng-gold); margin-top: 0;
+}
+#apmNextPanel .apm-group-title, #archReportPanel .apm-group-title { margin-bottom: 8px; }
+#apmNextPanel summary { min-height: 28px; padding: 2px 0; }
+#apmNextPanel .apm-note, #archReportPanel .apm-note, #apmNextPanel .apm-point {
+    font-size: 12.5px; line-height: 1.5; color: var(--ng-muted); opacity: 1; margin: 6px 0 0;
+}
+#apmNextPanel .apm-count-ok { color: #8ee2a4; }
+#apmNextPanel .apm-count-warn { color: #ffd27f; }
+#apmNextPanel .apm-count-block { color: #ff9d94; }
+#apmNextPanel .apm-field, #archReportPanel .apm-field { font-size: 13.5px; gap: 8px; margin: 10px 0 0; }
+#apmNextPanel .apm-field span, #archReportPanel .apm-field span { opacity: 1; }
+#apmNextPanel .apm-check, #archReportPanel .apm-check { min-height: 36px; margin: 2px 0; font-size: 13.5px; gap: 10px; }
+#apmNextPanel input[type="checkbox"], #archReportPanel input[type="checkbox"] { width: 18px; height: 18px; flex: 0 0 auto; accent-color: var(--ng-gold); }
+#apmNextPanel input[type="range"], #archReportPanel input[type="range"] { accent-color: var(--ng-gold); }
+#apmNextPanel .apm-field input[type="number"], #apmNextPanel .apm-select, #archReportPanel .apm-select {
+    min-height: 40px; border-radius: 10px; border: 1px solid var(--ng-line); background: var(--ng-raised); color: var(--ng-text); font-size: 13.5px;
+}
+/* Mode and baseline: one segmented control, the chosen side filled. */
+#apmNextPanel .apm-tabs, #archReportPanel .apm-tabs {
+    gap: 4px; padding: 4px; margin: 0; border: 1px solid var(--ng-line); border-radius: 12px; background: var(--ng-raised);
+}
+#apmNextPanel .apm-tabs .apm-tab, #archReportPanel .apm-tabs .apm-tab {
+    min-height: 40px; border: 0; border-radius: 9px; background: transparent; color: var(--ng-muted); font-size: 13.5px;
+}
+#apmNextPanel .apm-tabs .apm-tab[aria-pressed="true"], #archReportPanel .apm-tabs .apm-tab[aria-pressed="true"] {
+    background: rgba(220, 185, 108, 0.2); color: #ffefcc; box-shadow: inset 0 0 0 1px rgba(220, 185, 108, 0.65);
+}
+#apmNextPanel .apm-btn, #archReportPanel .arch-report-button, #archReportPanel .arch-report-zone-btn {
+    min-height: 44px; border-radius: 10px; font-size: 13.5px; font-weight: 500;
+}
+#apmNextPanel .apm-btn.apm-small { min-height: 36px; font-size: 12.5px; }
+#apmNextPanel .apm-btn.apm-primary, #archReportPanel #archReportRunBtn {
+    flex: 1; background: var(--ng-gold); border-color: var(--ng-gold); color: var(--ng-gold-ink); font-weight: 700; box-shadow: none;
+}
+#apmNextPanel .apm-btn.apm-primary:disabled, #archReportPanel #archReportRunBtn:disabled { opacity: 0.45; }
+#archReportPanel #archReportRunBtn circle { stroke: currentColor; }
+#archReportPanel .arch-report-zone { flex-direction: column; align-items: stretch; }
+#archReportPanel .arch-report-zone-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; }
+#archReportPanel .arch-report-zone-value:not(.is-set) { display: none; }
+#archReportPanel .arch-report-control { font-size: 13.5px; color: var(--ng-text); margin: 0 0 6px; }
+#archReportPanel .arch-report-control strong { color: var(--ng-gold); font: 600 15px 'Outfit', sans-serif; }
+#archReportPanel .arch-report-show, #archReportPanel .arch-report-lang { font-size: 13px; color: var(--ng-text); }
+#archReportPanel .arch-report-lang-btn { min-height: 36px; min-width: 44px; }
+#archReportPanel .arch-report-status { font-size: 12.5px; color: var(--ng-muted); margin-top: 10px; }
+#archReportPanel .arch-report-status.error { color: #ff9d94; }
+#apmNextPanel :focus-visible, #archReportPanel :focus-visible { outline: 2px solid #89cff0; outline-offset: 2px; }
+
+/* ── Loading animation: one row per measured variable ───────────────────── */
+.apm-preview-canvas { height: 150px; }
+.apm-preview-vars { display: grid; gap: 3px; margin: 8px 0; }
+.apm-preview-var {
+    display: grid; grid-template-columns: 1fr auto; column-gap: 8px; row-gap: 3px; min-height: 36px; padding: 5px 8px;
+    border: 1px solid transparent; border-radius: 8px; background: rgba(255, 255, 255, 0.04);
+    color: inherit; font: inherit; font-size: 12.5px; text-align: left; cursor: pointer;
+}
+.apm-preview-var[aria-pressed="true"] { border-color: var(--var-colour); background: rgba(255, 255, 255, 0.09); }
+.apm-preview-var-value { font-variant-numeric: tabular-nums; text-align: right; }
+.apm-preview-var-bar { grid-column: 1 / -1; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.apm-preview-var-fill { display: block; height: 100%; width: 0; background: var(--var-colour); transition: width 1.2s ease; }
+.apm-loading-preview.is-model .apm-preview-var-bar { height: 8px; border-radius: 4px; }
+.apm-loading-preview .apm-preview-foot .apm-btn-primary { flex: 1; background: #dcb96c; border-color: #dcb96c; color: #1b1406; font-weight: 700; }
+.apm-loading-preview .apm-preview-button[hidden] { display: none; }
+.apm-preview-foot small[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .apm-preview-var-fill { transition: none; } }
+.apm-loading-preview.is-model > .apm-note { display: none; }

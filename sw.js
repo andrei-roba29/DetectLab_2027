@@ -1291,7 +1291,7 @@
 //   effects in 3D only inside a chosen 1 km area (js/viz-area-3d.js).
 // v536: APM TRAIN settlements come from detectlab_global (apm-global-sites.js).
 // APM TRAIN: Romania back on the RAN repertory.
-const CACHE_NAME = 'detectlab-v539-potential-inventories';
+const CACHE_NAME = 'detectlab-v540-apm-widen-inventories';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1659,6 +1659,14 @@ const PRECACHE_URLS = [
   'js/apm-next/apm-wikidata-sites.js?v=20261226-wikidata-settlement-classes',
   'js/apm-next/apm-global-sites.js?v=20261227-global-settlements',
   'js/apm-next/apm-ui.js?v=20261227-ran-romania',
+  'css/next-gen-apm.css?v=20261227-apm-widen',
+  'js/apm-next/apm-pipeline.js?v=20261227-apm-widen',
+  'js/apm-next/apm-ui.js?v=20261227-apm-widen',
+  'js/apm-next/apm-i18n.js?v=20261227-apm-widen',
+  'js/apm-next/apm-global-sites.js?v=20261227-apm-widen',
+  'js/apm-next/apm-romania-sites.js?v=20261227-apm-widen',
+  'js/apm-next/apm-loading-preview.js?v=20261227-apm-widen',
+  'js/archeo-report.js?v=20261227-apm-widen',
   'js/romania-outline.js?v=20261227-potential-inventories',
   'js/archeo-dk-source.js?v=20261227-potential-inventories',
   'js/archeo-potential.js?v=20261227-potential-inventories',

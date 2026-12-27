@@ -270,10 +270,10 @@ function harness(mode='ok', opts={}) {
         assert.equal(overlay.querySelector('.apm-run-visual').hidden,true,'and the rings step aside for it');
         assert.equal(overlay.querySelector('.apm-run-card').classList.contains('is-live'),true);
         assert(widget.querySelector('.apm-preview-canvas'),'with the real canvas');
-        assert(widget.querySelectorAll('.apm-preview-tabs button').length===3,'and the water / relief / soil tabs');
-        assert.equal(widget.querySelector('.apm-preview-head strong').textContent,'How the environment is sampled');
+        assert(widget.querySelectorAll('.apm-preview-vars button').length===5,'and one row per variable');
+        assert.equal(widget.querySelector('.apm-preview-head strong').textContent,'How each site is measured');
         assert(overlay.querySelector('.apm-run-cancel'),'the run can still be cancelled from the window');
-        await until(()=>/Altitude .* m . slope/.test((overlay.querySelector('.apm-preview-values')||{}).textContent||''),'sample values in the window');
+        await until(()=>/Altitude: .* m/.test((overlay.querySelector('.apm-preview-values')||{}).textContent||''),'sample values in the window');
         const values=overlay.querySelector('.apm-preview-values').textContent;
         const site=overlay.querySelector('.apm-preview-site').textContent;
         assert(/\(.*\)/.test(values)||/water/.test(values),'the water distance names its class: '+values);
@@ -284,7 +284,9 @@ function harness(mode='ok', opts={}) {
         // Remember what a settlement result covers and contains: the hoard run
         // must produce the same thing, not a smaller disc.
         settlementResult=screen.completed;
-        assert.equal(screen.w.document.querySelector('.apm-run-overlay'),null,'the window is gone when the run ends');
+        const showMap=screen.w.document.querySelector('[data-preview-key="preview.showMap"]');
+        if(showMap)showMap.click();
+        assert.equal(screen.w.document.querySelector('.apm-run-overlay'),null,'the window is gone once the formula is dismissed');
         assert.equal(screen.w.document.querySelector('.apm-preview-host').parentNode.id,'apmNextPanel','the preview host returns to the panel');
         settlementExtent={lon:settlementResult.heatmap.dLon*settlementResult.heatmap.w,lat:settlementResult.heatmap.dLat*settlementResult.heatmap.h,
             cells:settlementResult.heatmap.sourceWidth*settlementResult.heatmap.sourceHeight};
