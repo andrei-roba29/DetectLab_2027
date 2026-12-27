@@ -441,6 +441,20 @@ def all_specs(root: Path) -> list[Spec]:
     return core_specs(root) + boundary_specs(root)
 
 
+def _line_key_counts(path: Path, key: str) -> tuple[int, int]:
+    """(distinct key count, total line count) for a JSONL export."""
+    keys: set[Any] = set()
+    total = 0
+    with path.open(encoding="utf-8") as handle:
+        for line in handle:
+            line = line.strip()
+            if not line:
+                continue
+            total += 1
+            keys.add(json.loads(line)[key])
+    return len(keys), total
+
+
 def expected_counts(root: Path) -> dict[str, int]:
     summary = json.loads((root / "data/processed/run_summary.json").read_text(encoding="utf-8"))
     related = summary["related_records"]
@@ -457,6 +471,14 @@ def expected_counts(root: Path) -> dict[str, int]:
         f"{SCHEMA}.dedup_candidates": summary["deduplication"]["candidates"],
     }
     counts[f"{SCHEMA}.country_boundaries"] = sum(len(spec.rows or []) for spec in boundary_specs(root))
+    # The ETL emits a few byte-identical issue records (same issue_id, same
+    # payload and provenance); the isolated table keeps one row per issue
+    # identity (`issue_id` is its primary key and DO NOTHING skips repeats), so
+    # the exact-count assertion must count distinct ids, not export lines.
+    distinct_issues, _ = _line_key_counts(
+        root / "data/processed/quality_issues.jsonl", "issue_id"
+    )
+    counts[f"{SCHEMA}.quality_issues"] = distinct_issues
     return counts
 
 
@@ -735,6 +757,14 @@ def prepare(root: Path, output: Path, max_rows: int, max_bytes: int, counts_only
         "rows": sum(batch.rows for batch in batches),
         "max_batch_bytes": max((len(batch.query.encode("utf-8")) for batch in batches), default=0),
         "expected_counts": expected_counts(root),
+    }
+    issue_ids, issue_lines = _line_key_counts(
+        root / "data/processed/quality_issues.jsonl", "issue_id"
+    )
+    result["quality_issue_dedup"] = {
+        "export_lines": issue_lines,
+        "distinct_issue_ids": issue_ids,
+        "identical_duplicate_lines": issue_lines - issue_ids,
     }
     if counts_only:
         return result

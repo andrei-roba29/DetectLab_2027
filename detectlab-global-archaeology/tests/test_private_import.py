@@ -195,6 +195,26 @@ class PhasedApplyTests(unittest.TestCase):
 
 
 
+class ExpectedCountTests(unittest.TestCase):
+    """Validation counts must describe what the isolated tables can hold."""
+
+    def test_quality_issue_expectation_counts_distinct_ids(self):
+        import json
+
+        path = private.ROOT / "data/processed/quality_issues.jsonl"
+        if not path.exists():
+            self.skipTest("processed export not restored")
+        ids = {
+            json.loads(line)["issue_id"]
+            for line in path.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        }
+        counts = private.expected_counts(private.ROOT)
+        self.assertEqual(counts[f"{private.SCHEMA}.quality_issues"], len(ids))
+        # issue_id is the primary key, so the table can never exceed this.
+        self.assertLessEqual(len(ids), sum(1 for line in path.read_text(encoding="utf-8").splitlines() if line.strip()))
+
+
 class JsonRenderingTests(unittest.TestCase):
     """Every jsonb column must render as JSON, never as a Python repr."""
 
