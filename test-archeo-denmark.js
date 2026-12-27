@@ -22,6 +22,7 @@ function check(name, cond, extra) {
 }
 function section(t) { console.log('\n[' + t + ']'); }
 
+const SRC_OUTLINE = fs.readFileSync(path.join(__dirname, 'js', 'romania-outline.js'), 'utf8');
 const SRC_DK = fs.readFileSync(path.join(__dirname, 'js', 'archeo-dk-source.js'), 'utf8');
 const SRC_POT = fs.readFileSync(path.join(__dirname, 'js', 'archeo-potential.js'), 'utf8');
 
@@ -63,7 +64,9 @@ function newSourceSandbox() {
     };
     sb.window = sb;
     sb.self = sb;
-    vm.runInNewContext(SRC_DK, sb, { filename: 'archeo-dk-source.js' });
+    vm.createContext(sb);
+    vm.runInContext(SRC_OUTLINE, sb, { filename: 'romania-outline.js' });
+    vm.runInContext(SRC_DK, sb, { filename: 'archeo-dk-source.js' });
     return sb;
 }
 
@@ -72,7 +75,10 @@ section('Danish source — regions');
     const sb = newSourceSandbox();
     const R = sb.DetectLabArcheoRegions;
     check('module attached to the global', !!R && typeof R.loadDanishSites === 'function');
-    check('Aarhus resolves to DK', R.regionFor(C_DK.lat, C_DK.lng).id === 'DK');
+    check('Aarhus resolves to the national and regional inventories', R.regionFor(C_DK.lat, C_DK.lng).id === 'WORLD');
+    for (const [name, lat, lng, id] of [['Chișinău', 47.01, 28.86, 'WORLD'], ['Ruse', 43.85, 25.95, 'WORLD'], ['Szeged', 46.25, 20.15, 'WORLD'],
+        ['Sulina', 45.16, 29.65, 'RO'], ['Drobeta-Turnu Severin', 44.6319, 22.6561, 'RO'], ['Oltenița', 44.0867, 26.6364, 'RO']])
+        check(name + ' resolves to ' + id, R.regionFor(lat, lng).id === id);
     check('Cluj resolves to RO', R.regionFor(C_RO.lat, C_RO.lng).id === 'RO');
     check('the North Sea resolves to the worldwide inventories', R.regionFor(56.0, 3.0).id === 'WORLD');
     check('WORLD keeps 600 + 100 m and has no UAT raster',
@@ -202,7 +208,9 @@ function newPotentialSandbox() {
     sandbox.window._localLayerData = {};
     sandbox.window._uatGetTile = null;
     sandbox.window.UAT_TILE_Z = 14;
-    vm.runInNewContext(SRC_DK, sandbox, { filename: 'archeo-dk-source.js' });
+    vm.createContext(sandbox);
+    vm.runInContext(SRC_OUTLINE, sandbox, { filename: 'romania-outline.js' });
+    vm.runInContext(SRC_DK, sandbox, { filename: 'archeo-dk-source.js' });
     vm.runInNewContext(SRC_POT, sandbox, { filename: 'archeo-potential.js' });
     return sandbox;
 }
@@ -225,7 +233,9 @@ function newPotentialSandbox() {
         };
 
         check('regionFor() from the layer agrees with the source module',
-            D.regionFor(56.16, 10.20).id === 'DK' && D.regionFor(46.8, 23.6).id === 'RO');
+            D.regionFor(56.16, 10.20).id === 'WORLD' && D.regionFor(46.8, 23.6).id === 'RO');
+        // The Danish register path stays reachable by override only.
+        W.ARCH_POTENTIAL_CONFIG.REGION.OVERRIDE = 'DK';
 
         const field = await W.computeArcheoPotentialField(C_DK.lat, C_DK.lng, 4000, { mode: 'bubbles' });
 
@@ -300,11 +310,11 @@ function newPotentialSandbox() {
         let centre = { lat: C_DK.lat, lng: C_DK.lng };
         W._dlMap = { getCenter: () => centre };
         W.showArcheoPotInfo();
-        check('in Denmark the attribution names the CC0 register',
-            /CC0/.test(seen[0].attribution) && /Fund og Fortidsminder/.test(seen[0].attribution),
+        check('in Denmark the attribution names the national and regional inventories',
+            /National and regional heritage registers/.test(seen[0].attribution),
             seen[0].attribution);
         check('in Denmark the hint explains the missing UAT layer',
-            /UAT/.test(seen[0].hint) && /no built-up|Danemarca|built-up/i.test(seen[0].hint));
+            /Outside Romania there|În afara României nu/.test(seen[0].hint) && /built-up|UAT/i.test(seen[0].hint), seen[0].hint);
         centre = { lat: C_RO.lat, lng: C_RO.lng };
         W.showArcheoPotInfo();
         check('in Romania the attribution is unchanged',
