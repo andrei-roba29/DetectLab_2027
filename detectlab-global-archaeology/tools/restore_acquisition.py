@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 from pathlib import Path, PurePosixPath
 import tarfile
+import urllib.error
 import urllib.request
 from typing import Any
 
@@ -46,9 +48,27 @@ def sha256(path: Path) -> str:
 
 
 def request_bytes(url: str) -> bytes:
-    request = urllib.request.Request(url, headers={"User-Agent": "DetectLab-acquisition-restore/1.0"})
-    with urllib.request.urlopen(request, timeout=180) as response:
-        return response.read()
+    headers = {
+        "User-Agent": "DetectLab-acquisition-restore/1.0",
+        "Accept": "application/vnd.github+json",
+    }
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    request = urllib.request.Request(url, headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=180) as response:
+            return response.read()
+    except urllib.error.HTTPError as error:
+        if error.code in (403, 429) and "api.github.com" in url:
+            reset = error.headers.get("X-RateLimit-Reset")
+            raise RuntimeError(
+                "GitHub API rate limit exhausted (60 requests/hour without a token); "
+                "wait for reset"
+                + (f" epoch {reset}" if reset else "")
+                + " or set GITHUB_TOKEN to a read-only personal access token."
+            ) from error
+        raise
 
 
 def write_verified(path: Path, content: bytes, expected_hash: str | None) -> None:
@@ -101,6 +121,24 @@ def extract_archive(archive: Path, destination_root: str | None = None) -> None:
             with source, destination.open("wb") as output:
                 while chunk := source.read(1024 * 1024):
                     output.write(chunk)
+
+
+def pleiades_raw_url(file_name: str, commit: str) -> str | None:
+    """Direct file URL on the unmetered raw host, for pinned Pleiades inputs."""
+    base = f"https://raw.githubusercontent.com/isawnyu/pleiades.datasets/{commit}"
+    prefix = "pleiades_gis_main/"
+    if not file_name.startswith(prefix):
+        return None
+    basename = file_name[len(prefix):]
+    if basename in {"LICENSE", "REPOSITORY_README.md"}:
+        return f"{base}/{'LICENSE' if basename == 'LICENSE' else 'README.md'}"
+    if basename == "README.md":
+        return f"{base}/data/gis/README.md"
+    if basename == "github_tree_main.json":
+        return None
+    if basename.endswith(".csv"):
+        return f"{base}/data/gis/{basename}"
+    return None
 
 
 def pleiades_url(file_name: str, commit: str) -> str | None:
@@ -169,7 +207,16 @@ def main() -> int:
         destination = ROOT / entry["file"]
         if destination.is_file() and sha256(destination) == entry.get("sha256"):
             continue
-        url = pleiades_url(entry["file"].removeprefix("data/raw/"), pleiades_commit)
+        relative = entry["file"].removeprefix("data/raw/")
+        raw = pleiades_raw_url(relative, pleiades_commit)
+        url = pleiades_url(relative, pleiades_commit)
+        if raw:
+            # Prefer the unmetered raw host; fall back to the API only if needed.
+            try:
+                write_verified(destination, request_bytes(raw), entry.get("sha256"))
+                continue
+            except Exception:  # noqa: BLE001 - any failure -> API fallback
+                pass
         if url:
             try:
                 if "git/trees/" in url:

@@ -14,7 +14,9 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
 from pathlib import Path
+import urllib.error
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,15 +30,44 @@ FILES = (
 LICENSE = "LICENSE.md"
 
 
+def _headers() -> dict[str, str]:
+    headers = {
+        "User-Agent": "DetectLab-boundary-fetch/1.0",
+        "Accept": "application/vnd.github+json",
+    }
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    return headers
+
+
 def _request(url: str) -> bytes:
-    request = urllib.request.Request(
-        url,
-        headers={
-            "User-Agent": "DetectLab-boundary-fetch/1.0",
-            "Accept": "application/vnd.github+json",
-        },
-    )
-    with urllib.request.urlopen(request, timeout=240) as response:
+    request = urllib.request.Request(url, headers=_headers())
+    try:
+        with urllib.request.urlopen(request, timeout=240) as response:
+            return response.read()
+    except urllib.error.HTTPError as error:
+        if error.code in (403, 429):
+            reset = error.headers.get("X-RateLimit-Reset")
+            hint = (
+                "GitHub API rate limit exhausted (60 requests/hour without a token). "
+                "Wait for the reset epoch"
+                + (f" {reset}" if reset else "")
+                + " or set GITHUB_TOKEN to a read-only personal access token, then re-run."
+            )
+            raise RuntimeError(hint) from error
+        raise
+
+
+def _raw_url(path: str) -> str:
+    """Direct file URL; not subject to the api.github.com request quota."""
+    return f"https://raw.githubusercontent.com/{REPOSITORY}/{COMMIT}/{path}"
+
+
+def _fetch_raw(path: str) -> bytes:
+    with urllib.request.urlopen(
+        urllib.request.Request(_raw_url(path), headers=_headers()), timeout=240
+    ) as response:
         return response.read()
 
 
@@ -71,14 +102,23 @@ def main() -> int:
     for path in FILES:
         name = Path(path).name
         destination = TARGET / name
-        payload = _fetch_blob(path)
+        # Try the unmetered raw host first; only fall back to the rate-limited
+        # API when that host is unavailable (proxy, TLS interception, 404).
+        try:
+            payload = _fetch_raw(path)
+        except Exception as raw_error:  # noqa: BLE001 - any failure -> API fallback
+            print(f"{name}: raw download unavailable ({raw_error}); using API")
+            payload = _fetch_blob(path)
         if not payload.startswith(b"{"):
             raise RuntimeError(f"{name} is not GeoJSON")
         destination.write_bytes(payload)
         records.append(_record(path, payload))
         print(f"{name}: {len(payload):,} bytes sha256={records[-1]['sha256'][:16]}…")
 
-    licence = _fetch_blob(LICENSE)
+    try:
+        licence = _fetch_raw(LICENSE)
+    except Exception:  # noqa: BLE001 - any failure -> API fallback
+        licence = _fetch_blob(LICENSE)
     (TARGET / LICENSE).write_bytes(licence)
     records.append(_record(LICENSE, licence))
 
