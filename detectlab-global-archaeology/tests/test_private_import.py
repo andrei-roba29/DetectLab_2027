@@ -162,5 +162,52 @@ class PhasedApplyTests(unittest.TestCase):
         self.assertEqual([p.name for p in chunks[1][1]], ["batch_0004.sql"])
 
 
+
+
+class JsonRenderingTests(unittest.TestCase):
+    """Every jsonb column must render as JSON, never as a Python repr."""
+
+    COLUMN_SETS = (
+        "SOURCE_COLUMNS",
+        "IMPORT_RUN_COLUMNS",
+        "SOURCE_RECORD_COLUMNS",
+        "SETTLEMENT_COLUMNS",
+        "REMOTE_SETTLEMENT_COLUMNS",
+        "GEOMETRY_COLUMNS",
+        "REMOTE_GEOMETRY_COLUMNS",
+        "REMOTE_BOUNDARY_COLUMNS",
+        "REMOTE_ATTRIBUTION_COLUMNS",
+        "NAME_COLUMNS",
+        "PERIOD_COLUMNS",
+        "CHANGE_COLUMNS",
+        "QUALITY_COLUMNS",
+        "DEDUP_COLUMNS",
+    )
+
+    def test_every_jsonb_column_is_rendered_as_json(self):
+        missing = []
+        for name in self.COLUMN_SETS:
+            for definition in getattr(private, name):
+                if "jsonb" not in definition:
+                    continue
+                column = definition.split()[0]
+                if column not in private.JSON_FIELDS:
+                    missing.append(f"{name}.{column}")
+        self.assertEqual(missing, [], f"jsonb columns rendered as text: {missing}")
+
+    def test_dict_values_render_as_jsonb_anyway(self):
+        self.assertEqual(
+            private._render_value("not_a_known_json_column", {"a": 1}),
+            '\'{"a":1}\'::jsonb',
+        )
+        self.assertEqual(private._render_value("not_a_known_json_column", [1, 2]), "'[1,2]'::jsonb")
+
+    def test_boundary_batch_is_valid_json_sql(self):
+        spec = private.boundary_specs(private.ROOT)[0]
+        query = private.safe_insert_query(spec.table, spec.rows[:1], spec.columns, spec.primary_key)
+        self.assertIn("::jsonb", query)
+        self.assertNotIn("{'", query)
+
+
 if __name__ == "__main__":
     unittest.main()

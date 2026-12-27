@@ -67,6 +67,7 @@ JSON_FIELDS = {
     "date_qualifiers", "source_record_ids", "geometry_warnings", "details",
     "rejection_reasons", "payload", "raw_value", "raw_files", "field_allowlist",
     "excluded_fields", "file_inventory", "summary", "provenance", "row_counts",
+    "properties",
 }
 
 IMPORT_RUN_COLUMNS = [
@@ -248,7 +249,9 @@ def schema_sql() -> str:
 
 
 def _render_value(column: str, value: Any) -> str:
-    if column in JSON_FIELDS and value is not None:
+    # Any dict/list must become jsonb: stringifying it would emit a Python repr
+    # with single quotes and Postgres would reject it as invalid JSON.
+    if value is not None and (column in JSON_FIELDS or isinstance(value, (dict, list))):
         return _sql_string(json.dumps(value, ensure_ascii=False, separators=(",", ":"))) + "::jsonb"
     return _sql_value(column, value)
 
