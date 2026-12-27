@@ -521,8 +521,12 @@
     }
 
     function settlementGetSites(centre, radiusKm, token) {
-        // Settlements answer from detectlab_global everywhere, Romania included.
-        // A database error is shown to the user; there is no other source behind it.
+        // Romania answers from the RAN repertory, everywhere else from
+        // detectlab_global. A database error is shown to the user; neither
+        // source falls back to the other.
+        if (root.DetectLabRomaniaApmSites.insideRomania(centre.lat, centre.lon)) {
+            return root.DetectLabRomaniaApmSites.createProvider().getSites(centre, radiusKm, { token: token });
+        }
         return root.DetectLabApmGlobalSites.createProvider().getSites(centre, radiusKm, { token: token });
     }
 
@@ -1632,12 +1636,11 @@
         if (reportSites.key === key && reportSites.records) {
             return Promise.resolve(reportSites.records);
         }
-        var provider = root.DetectLabApmGlobalSites;
-        if (!provider || typeof provider.createProvider !== 'function') {
+        if (!root.DetectLabRomaniaApmSites || !root.DetectLabApmGlobalSites) {
             return Promise.reject(new Error('The known-sites dataset is unavailable.'));
         }
         var t = token || { cancelled: false };
-        return provider.createProvider().getSites(centre, TRAIN_AREA_KM, { token: t }).then(function (records) {
+        return settlementGetSites(centre, TRAIN_AREA_KM, t).then(function (records) {
             if (t.cancelled) throw new Error('Cancelled');
             reportSites = { key: key, records: records };
             return records;
