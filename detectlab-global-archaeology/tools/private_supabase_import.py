@@ -44,6 +44,22 @@ SCHEMA = "detectlab_global"
 RUN_ID = "18cae031-db1f-5f6d-9b7a-24fc217e4318"
 BOUNDARY_110_DATASET = "Natural Earth 1:110m Admin 0 Countries"
 BOUNDARY_10_DATASET = "Natural Earth 1:10m Admin 0 Countries"
+
+# Secondary index names must match the applied migration
+# `detectlab_global_coverage_foundation` (20261227133408). The migration already
+# created these exact names, and `CREATE INDEX IF NOT EXISTS` matches on name
+# only, so any other spelling would silently add duplicate indexes to a database
+# that already carries the foundation tables.
+INDEXES = {
+    "source_records_canonical_idx": f"{SCHEMA}.source_records (canonical_id)",
+    "source_records_source_entity_idx": f"{SCHEMA}.source_records (source_id, source_entity_id)",
+    "source_settlements_source_ids_idx": f"{SCHEMA}.source_settlements USING GIN (source_ids)",
+    "settlement_geometries_canonical_idx": f"{SCHEMA}.settlement_geometries (canonical_id)",
+    "settlement_geometries_geom_idx": f"{SCHEMA}.settlement_geometries USING GIST (geom)",
+    "country_boundaries_geom_idx": f"{SCHEMA}.country_boundaries USING GIST (geom)",
+    "country_attributions_canonical_idx": f"{SCHEMA}.country_attributions (canonical_id)",
+}
+
 JSON_FIELDS = {
     "entity_keys", "source_ids", "settlement_types", "attributes",
     "review_reasons", "blocking_reasons", "quality_profile", "romanized_forms",
@@ -208,15 +224,10 @@ def schema_sql() -> str:
     }
     for table, columns in extras.items():
         statements.extend(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {column};" for column in columns)
-    statements.extend([
-        f"CREATE INDEX IF NOT EXISTS detectlab_global_source_records_canonical_idx ON {SCHEMA}.source_records (canonical_id);",
-        f"CREATE INDEX IF NOT EXISTS detectlab_global_source_records_entity_idx ON {SCHEMA}.source_records (source_id, source_entity_id);",
-        f"CREATE INDEX IF NOT EXISTS detectlab_global_settlements_source_idx ON {SCHEMA}.source_settlements USING GIN (source_ids);",
-        f"CREATE INDEX IF NOT EXISTS detectlab_global_geometries_canonical_idx ON {SCHEMA}.settlement_geometries (canonical_id);",
-        f"CREATE INDEX IF NOT EXISTS detectlab_global_geometries_geom_idx ON {SCHEMA}.settlement_geometries USING GIST (geom);",
-        f"CREATE INDEX IF NOT EXISTS detectlab_global_boundaries_geom_idx ON {SCHEMA}.country_boundaries USING GIST (geom);",
-        f"CREATE INDEX IF NOT EXISTS detectlab_global_attributions_canonical_idx ON {SCHEMA}.country_attributions (canonical_id);",
-    ])
+    statements.extend(
+        f"CREATE INDEX IF NOT EXISTS {name} ON {target};"
+        for name, target in INDEXES.items()
+    )
     tables = [
         "source_catalog", "import_runs", "source_records", "source_settlements",
         "settlement_geometries", "country_boundaries", "country_attributions",
