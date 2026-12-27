@@ -4,7 +4,7 @@ Run ID: `18cae031-db1f-5f6d-9b7a-24fc217e4318`
 Code SHA-256: `d8020baccbe13bbdc6fe2ac40b4305043f8e7590e056b48585552b9f79a39be9`  
 Registry SHA-256: `21a7300d7a52855eaecf9e120dbe09e2351ea80be46dbb86fb5eb3202d5102d7`  
 Reconciliation: **PASS**  
-Completed: 2026-12-27T13:20:49.005775+00:00
+Completed: 2026-12-27T15:41:51.130167+00:00
 
 ## Source-row and entity counts
 
