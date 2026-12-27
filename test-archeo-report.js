@@ -212,7 +212,7 @@ function load(file) {
 
 const context = vm.createContext(sandbox);
 sandbox.window = sandbox;
-[ 'js/pdf-writer.js', 'js/archeo-report-pdf.js', 'js/archeo-dk-source.js', 'js/archeo-potential.js', 'js/archeo-report.js' ].forEach(function (f) {
+[ 'js/pdf-writer.js', 'js/archeo-report-pdf.js', 'js/romania-outline.js', 'js/archeo-dk-source.js', 'js/archeo-potential.js', 'js/archeo-report.js' ].forEach(function (f) {
     const code = fs.readFileSync(path.join(__dirname, f), 'utf8');
     vm.runInContext(code, context, { filename: f });
 });
@@ -2062,7 +2062,7 @@ section('End-to-end analysis (runReport)');
         const REG = sandbox.DetectLabArcheoRegions;
         check('the source module is loaded before the report',
             !!REG && typeof REG.loadDanishSites === 'function');
-        check('regionFor() picks Denmark for a Danish point', R.regionFor(DK.lat, DK.lng).id === 'DK');
+        check('a Danish point uses the national and regional inventories', R.regionFor(DK.lat, DK.lng).id === 'WORLD');
         check('regionFor() picks Romania for a Romanian point', R.regionFor(46.8, 23.6).id === 'RO');
         const dkRegion = REG.REGIONS.DK;
         check('no UAT exclusion outside Romania', R.regionUatApplied(dkRegion) === false &&
@@ -2154,6 +2154,10 @@ section('End-to-end analysis (runReport)');
                 }
             }
         };
+        // The register edition is no longer chosen by location; force it to
+        // keep the register path covered.
+        const autoRegionFor = REG.regionFor;
+        REG.regionFor = function () { return REG.REGIONS.DK; };
         R.setBaseline('nextgen_custom', false);
         const dkModel = await sandbox.runArcheoReport();
         check('the Danish report runs on a Next-Gen baseline', !!dkModel);
@@ -2185,6 +2189,7 @@ section('End-to-end analysis (runReport)');
         // restart the potential layer cache for anything that follows
         sandbox._archeoPotentialResetCache();
         R.setBaseline('nextgen_custom', false);
+        REG.regionFor = autoRegionFor;
     }
 
     /* ═══════════════ 13. translations (RO + EN) ═══════════════ */
