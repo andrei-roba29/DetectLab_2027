@@ -59,6 +59,15 @@ const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
         const pool = sites.filterSites(records, { center: { lat: 35, lon: 33 }, radiusKm: 50, period: { start: 0, end: 100 }, dedupeM: -1 });
         assert.equal(pool.sites.length, 1);
         await assert.rejects(api.createProvider({ client: { rpc: async () => ({ error: { message: 'boom' } }) } }).getSites({ lat: 35, lon: 33 }, 50), /boom/);
+        // Routing: Romania stays on RAN, everywhere else uses detectlab_global.
+        const ui = fs.readFileSync('js/apm-next/apm-ui.js', 'utf8');
+        const src = ui.slice(ui.indexOf('function settlementGetSites'), ui.indexOf('/** True when the loaded site list is the detectlab_global'));
+        const stub = name => ({ createProvider: () => ({ getSites: () => name }) });
+        const route = new Function('root', src + 'return settlementGetSites;')({
+            DetectLabRomaniaApmSites: Object.assign(stub('ran'), { insideRomania: require('./js/apm-next/apm-romania-sites.js').insideRomania }),
+            DetectLabApmGlobalSites: stub('global') });
+        assert.equal(route({ lat: 46.77, lon: 23.6 }, 50, {}), 'ran');
+        assert.equal(route({ lat: 35.17, lon: 33.36 }, 50, {}), 'global');
         console.log('PASS apm global settlements: RPC (PostGIS) and provider');
     } finally { await db.close(); }
 })().catch(e => { console.error(e); process.exit(1); });
