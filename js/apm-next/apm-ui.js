@@ -521,13 +521,20 @@
     }
 
     function settlementGetSites(centre, radiusKm, token) {
-        // Everywhere outside Romania — Denmark included — the settlements
-        // answer from Wikidata; the Danish national register stays wired
-        // only for hoards (denmarkProvider().getHoards in loadBuiltinSites).
-        var provider = outsideProvider();
-        var inside = root.DetectLabRomaniaApmSites.insideRomania(centre.lat, centre.lon);
-        if (provider && !inside) return provider.getSites(centre, radiusKm, { token: token, signal: token.signal });
-        return root.DetectLabRomaniaApmSites.createProvider().getSites(centre, radiusKm, { token: token });
+        // Settlements answer from detectlab_global everywhere, Romania included.
+        // A database error is shown to the user; there is no other source behind it.
+        return root.DetectLabApmGlobalSites.createProvider().getSites(centre, radiusKm, { token: token });
+    }
+
+    /** True when the loaded site list is the detectlab_global answer. */
+    function globalRegion() {
+        return !!(state.records && state.records._meta && state.records._meta.region === 'global');
+    }
+
+    /** Status line: how many settlements, and whose data they are. */
+    function globalStatus(meta) {
+        if (!meta.returned) return T('train.globalEmpty');
+        return T('train.globalLoaded', { n: meta.returned, credits: meta.credits.join('; ') });
     }
 
     /** True when the loaded site list came from the Danish register. */
@@ -568,6 +575,11 @@
         if (isHoard()) {
             return { id: 'hoards', label: 'DARMC / RAN hoards', url: 'Supabase apm_hoards_within RPC',
                 positionAccuracy: 'Position class from the source row' };
+        }
+        if (globalRegion()) {
+            return { id: 'detectlab-global', label: 'DetectLab global settlements — ' + state.records._meta.credits.join('; '),
+                url: 'Supabase apm_global_settlements_within RPC',
+                positionAccuracy: 'Source points; rough locations excluded' };
         }
         if (outsideRegion()) {
             return { id: 'wikidata-settlements', label: 'Wikidata settlements (outside Romania)',
@@ -655,8 +667,12 @@
                 // way out. Offer it instead of leaving a dead end.
                 if (records.length < 10) { state.csvAllowed = true; if (els.csvRow) els.csvRow.hidden = false; }
             }
+            if (records._meta && records._meta.region === 'global') {
+                setStatus(globalStatus(records._meta), records.length < 10 ? 'warn' : 'ok');
+                if (records.length < 10) { state.csvAllowed = true; if (els.csvRow) els.csvRow.hidden = false; }
+            }
             if (!(records._meta && records._meta.outsideRomania) &&
-                !(records._meta && (records._meta.region === 'outside-romania' || records._meta.region === 'denmark'))) {
+                !(records._meta && (records._meta.region === 'outside-romania' || records._meta.region === 'denmark' || records._meta.region === 'global'))) {
                 var meta = records._meta || {};
                 setStatus(T(isHoard() && meta.insufficient ? 'hoard.countBlock' : periodNoteKey(true), { n: meta.usable || 0 }), isHoard() && meta.insufficient ? 'error' : 'ok');
                 // A zero because the toggle is off is not the same as a zero because
@@ -752,6 +768,11 @@
         }
         if (els.siteSummary) {
             var unknown = T('train.countUnavailable');
+            if (globalRegion()) {
+                els.siteSummary.textContent = T('train.globalSummary', { total: meta.total == null ? unknown : meta.total,
+                    approximate: meta.excludedLocation, unknown: meta.unknownPeriod }) + (meta.truncated ? ' ' + T('train.truncated') : '');
+                return;
+            }
             els.siteSummary.textContent = meta && !meta.outsideRomania ? T('train.summary', {
                 total: meta.total == null ? unknown : meta.total,
                 approximate: meta.excludedPosition == null ? unknown : meta.excludedPosition,
@@ -814,7 +835,7 @@
                     // The Romanian predicate answers "is this inside the national
                     // repertory's territory?"; it is wrong for every non-Romanian source,
                     // Denmark included, and would leave zero background samples.
-                    backgroundAllowed: state.siteInput === 'csv' || isHoard() || outsideRegion() || denmarkRegion() ? null
+                    backgroundAllowed: state.siteInput === 'csv' || isHoard() || globalRegion() || outsideRegion() || denmarkRegion() ? null
                         : function (lat, lon) { return root.DetectLabRomaniaApmSites.insideRomania(lat, lon); },
                     period: state.period,
                     // Same prediction window as settlements: the result must cover
@@ -1611,16 +1632,13 @@
         if (reportSites.key === key && reportSites.records) {
             return Promise.resolve(reportSites.records);
         }
-        var provider = root.DetectLabRomaniaApmSites;
+        var provider = root.DetectLabApmGlobalSites;
         if (!provider || typeof provider.createProvider !== 'function') {
             return Promise.reject(new Error('The known-sites dataset is unavailable.'));
         }
         var t = token || { cancelled: false };
         return provider.createProvider().getSites(centre, TRAIN_AREA_KM, { token: t }).then(function (records) {
             if (t.cancelled) throw new Error('Cancelled');
-            if (records._meta && records._meta.outsideRomania) {
-                throw new Error('The report point is outside the Romanian training dataset.');
-            }
             reportSites = { key: key, records: records };
             return records;
         });

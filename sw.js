@@ -1289,7 +1289,8 @@
 // already registered globally — nothing new is registered.
 // v535: phones and tablets draw hillshade, relief visualization and lighting
 //   effects in 3D only inside a chosen 1 km area (js/viz-area-3d.js).
-const CACHE_NAME = 'detectlab-v535-mobile-viz-area';
+// v536: APM TRAIN settlements come from detectlab_global (apm-global-sites.js).
+const CACHE_NAME = 'detectlab-v536-global-settlements';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1655,6 +1656,10 @@ const PRECACHE_URLS = [
   // v506: worldwide report — Wikidata TRAIN source + national/regional inventories.
   'js/pmtiles-decode.js?v=20261224-world-heritage-resilience',
   'js/apm-next/apm-wikidata-sites.js?v=20261226-wikidata-settlement-classes',
+  'js/apm-next/apm-global-sites.js?v=20261227-global-settlements',
+  'js/apm-next/apm-sites.js?v=20261227-global-settlements',
+  'js/apm-next/apm-i18n.js?v=20261227-global-settlements',
+  'js/apm-next/apm-ui.js?v=20261227-global-settlements',
   'js/apm-next/apm-ui.js?v=20261224-wikidata-train',
   'js/apm-next/apm-i18n.js?v=20261224-wikidata-train',
   'js/apm-next/apm-pipeline.js?v=20261224-wikidata-train',
