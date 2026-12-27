@@ -53,7 +53,7 @@ const EXPECTED = [
         kind: 'pmtiles', z: 841, maxNativeZoom: 11,
         bounds: [21.4526541, 42.9138677, 30.9714402, 48.9559323],
         countries: ['BG', 'HU', 'MD', 'RO', 'RS', 'SK', 'UA'],
-        attribution: 'Charta Principateloru Unite ale României (1864) — digitizare: USV · Sursă: bukowina1856.eu',
+        attribution: 'Charta Principatelor Unite ale României (1864) — digitizare: USV',
         short: 'charta1864', layerVar: '_charta1864MapLayer'
     },
     {
@@ -69,7 +69,7 @@ const EXPECTED = [
         kind: 'pmtiles', z: 843, maxNativeZoom: 14,
         bounds: [18.3936692, 46.8116094, 26.6844006, 50.8712902],
         countries: ['CZ', 'HU', 'PL', 'RO', 'SK', 'UA'],
-        attribution: 'Harta administrativă a Regatelor Galiției și Lodomeriei (Kummerer, 1855) — digitizare: USV · Sursă: bukowina1856.eu',
+        attribution: 'Harta administrativă a Regatelor Galiției și Lodomeriei (Kummerer, 1855) — digitizare: USV',
         short: 'kummerer1855', layerVar: '_kummerer1855MapLayer'
     },
     {
@@ -77,7 +77,7 @@ const EXPECTED = [
         kind: 'pmtiles', z: 844, maxNativeZoom: 15,
         bounds: [24.3843057, 47.1331195, 26.7342476, 48.8003722],
         countries: ['RO', 'UA'],
-        attribution: 'Harta Districtului Bucovina (Mieg, 1778, 1:28 800) — digitizare: USV · Sursă: bukowina1856.eu',
+        attribution: 'Harta Districtului Bucovina (Mieg, 1778, 1:28 800) — digitizare: USV',
         short: 'mieg1778', layerVar: '_mieg1778MapLayer',
         excludedMarginal: { MD: [0.05, 1] }   /* % of bounds, per the atlas recompute below */
     },

@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -66,6 +67,7 @@ JSON_FIELDS = {
     "date_qualifiers", "source_record_ids", "geometry_warnings", "details",
     "rejection_reasons", "payload", "raw_value", "raw_files", "field_allowlist",
     "excluded_fields", "file_inventory", "summary", "provenance", "row_counts",
+    "properties",
 }
 
 IMPORT_RUN_COLUMNS = [
@@ -247,7 +249,9 @@ def schema_sql() -> str:
 
 
 def _render_value(column: str, value: Any) -> str:
-    if column in JSON_FIELDS and value is not None:
+    # Any dict/list must become jsonb: stringifying it would emit a Python repr
+    # with single quotes and Postgres would reject it as invalid JSON.
+    if value is not None and (column in JSON_FIELDS or isinstance(value, (dict, list))):
         return _sql_string(json.dumps(value, ensure_ascii=False, separators=(",", ":"))) + "::jsonb"
     return _sql_value(column, value)
 
@@ -437,6 +441,20 @@ def all_specs(root: Path) -> list[Spec]:
     return core_specs(root) + boundary_specs(root)
 
 
+def _line_key_counts(path: Path, key: str) -> tuple[int, int]:
+    """(distinct key count, total line count) for a JSONL export."""
+    keys: set[Any] = set()
+    total = 0
+    with path.open(encoding="utf-8") as handle:
+        for line in handle:
+            line = line.strip()
+            if not line:
+                continue
+            total += 1
+            keys.add(json.loads(line)[key])
+    return len(keys), total
+
+
 def expected_counts(root: Path) -> dict[str, int]:
     summary = json.loads((root / "data/processed/run_summary.json").read_text(encoding="utf-8"))
     related = summary["related_records"]
@@ -453,6 +471,14 @@ def expected_counts(root: Path) -> dict[str, int]:
         f"{SCHEMA}.dedup_candidates": summary["deduplication"]["candidates"],
     }
     counts[f"{SCHEMA}.country_boundaries"] = sum(len(spec.rows or []) for spec in boundary_specs(root))
+    # The ETL emits a few byte-identical issue records (same issue_id, same
+    # payload and provenance); the isolated table keeps one row per issue
+    # identity (`issue_id` is its primary key and DO NOTHING skips repeats), so
+    # the exact-count assertion must count distinct ids, not export lines.
+    distinct_issues, _ = _line_key_counts(
+        root / "data/processed/quality_issues.jsonl", "issue_id"
+    )
+    counts[f"{SCHEMA}.quality_issues"] = distinct_issues
     return counts
 
 
@@ -521,7 +547,15 @@ WHERE jsonb_typeof(s.attributes->'countries') = 'array'
 ON CONFLICT (attribution_key) DO NOTHING;
 """
     spatial = f"""
-WITH matches AS (
+WITH bounds AS (
+  -- One ST_IsValid per boundary (258 rows) instead of per join pair: invalid
+  -- rings otherwise make GEOS repair geometry on every intersection test.
+  SELECT boundary_id, country, country_code, continent, dataset, properties, geom
+  FROM {SCHEMA}.country_boundaries
+  WHERE dataset = '{BOUNDARY_10_DATASET}'
+    AND public.ST_IsValid(geom)
+),
+matches AS (
   SELECT g.geometry_id, g.canonical_id, g.geometry_role, g.location_precision,
          g.source_record_ids, g.geometry_hash, g.provenance,
          s.source_ids, s.entity_keys,
@@ -529,10 +563,7 @@ WITH matches AS (
          count(*) OVER (PARTITION BY g.geometry_id) AS match_count
   FROM {SCHEMA}.settlement_geometries g
   JOIN {SCHEMA}.source_settlements s ON s.canonical_id = g.canonical_id
-  JOIN {SCHEMA}.country_boundaries b
-    ON b.dataset = '{BOUNDARY_10_DATASET}'
-   AND public.ST_IsValid(b.geom)
-   AND public.ST_Intersects(g.geom, b.geom)
+  JOIN bounds b ON public.ST_Intersects(g.geom, b.geom)
   WHERE public.ST_IsValid(g.geom)
     AND (jsonb_typeof(s.attributes->'countries') IS DISTINCT FROM 'array'
          OR jsonb_array_length(s.attributes->'countries') = 0)
@@ -576,6 +607,10 @@ FROM matches
 ON CONFLICT (attribution_key) DO NOTHING;
 """
     unmatched = f"""
+WITH bounds AS (
+  SELECT geom FROM {SCHEMA}.country_boundaries
+  WHERE dataset = '{BOUNDARY_10_DATASET}' AND public.ST_IsValid(geom)
+)
 INSERT INTO {SCHEMA}.country_attributions (
   attribution_key, canonical_id, geometry_id, country, country_code, method, confidence,
   boundary_dataset, attribution_date, status, reason, continent, boundary_id, match_count,
@@ -591,12 +626,7 @@ JOIN {SCHEMA}.source_settlements s ON s.canonical_id = g.canonical_id
 WHERE public.ST_IsValid(g.geom)
   AND (jsonb_typeof(s.attributes->'countries') IS DISTINCT FROM 'array'
        OR jsonb_array_length(s.attributes->'countries') = 0)
-  AND NOT EXISTS (
-    SELECT 1 FROM {SCHEMA}.country_boundaries b
-    WHERE b.dataset = '{BOUNDARY_10_DATASET}'
-      AND public.ST_IsValid(b.geom)
-      AND public.ST_Intersects(g.geom, b.geom)
-  )
+  AND NOT EXISTS (SELECT 1 FROM bounds b WHERE public.ST_Intersects(g.geom, b.geom))
 ON CONFLICT (attribution_key) DO NOTHING;
 """
     invalid = f"""
@@ -728,6 +758,14 @@ def prepare(root: Path, output: Path, max_rows: int, max_bytes: int, counts_only
         "max_batch_bytes": max((len(batch.query.encode("utf-8")) for batch in batches), default=0),
         "expected_counts": expected_counts(root),
     }
+    issue_ids, issue_lines = _line_key_counts(
+        root / "data/processed/quality_issues.jsonl", "issue_id"
+    )
+    result["quality_issue_dedup"] = {
+        "export_lines": issue_lines,
+        "distinct_issue_ids": issue_ids,
+        "identical_duplicate_lines": issue_lines - issue_ids,
+    }
     if counts_only:
         return result
     output.mkdir(parents=True, exist_ok=True)
@@ -765,20 +803,48 @@ def prepare(root: Path, output: Path, max_rows: int, max_bytes: int, counts_only
     return result
 
 
+def derive(root: Path, output: Path) -> dict[str, Any]:
+    """Rewrite only the generated SQL files (no row batches, no data reads).
+
+    The spatial attribution and validation SQL are generated rather than data
+    derived, so a fix to either does not require re-preparing the whole 194 MiB
+    package: this rewrites the two files in place and leaves batches untouched.
+    """
+    manifest = output / "manifest.json"
+    if not manifest.exists():
+        raise SystemExit(f"No manifest.json in {output}; run prepare first")
+    rewritten = {}
+    for name, text in (
+        ("attribution.sql", attribution_sql()),
+        ("validation.sql", validation_sql(root)),
+    ):
+        path = output / name
+        path.write_text(text, encoding="utf-8")
+        rewritten[name] = {"bytes": path.stat().st_size, "sha256": _sha256(path)}
+    return {
+        "run_id": RUN_ID,
+        "schema": SCHEMA,
+        "output": str(output),
+        "rewritten": rewritten,
+        "batches_untouched": True,
+    }
+
+
 def _chunks(
-    manifest: dict[str, Any], output: Path, only: Optional[list[str]]
+    manifest: dict[str, Any],
+    output: Path,
+    only: Optional[list[str]],
+    resume: bool = False,
 ) -> list[tuple[str, list[Path]]]:
     """Group the package into independently committed chunks, in table order."""
-    chunks: list[tuple[str, list[Path]]] = [
-        (
-            "schema",
-            [
-                output / "pre_schema_preflight.sql",
-                output / "schema.sql",
-                output / "preflight.sql",
-            ],
-        )
-    ]
+    schema_files = [output / "schema.sql"]
+    if not resume:
+        schema_files = [
+            output / "pre_schema_preflight.sql",
+            output / "schema.sql",
+            output / "preflight.sql",
+        ]
+    chunks: list[tuple[str, list[Path]]] = [("schema", schema_files)]
     order: list[str] = []
     by_table: dict[str, list[Path]] = {}
     for item in manifest["batches"]:
@@ -797,18 +863,44 @@ def _chunks(
     return chunks
 
 
+def _psql_script(files: list[Path]) -> str:
+    """One BEGIN/COMMIT script that includes each file with \\i.
+
+    Passing every batch as its own ``-f`` argument overflows the Windows
+    command line (32,767 characters) once a phase has a few hundred batches, so
+    the file list goes into a client script instead.
+    """
+    lines = [
+        "BEGIN;",
+        # Supabase ships statement_timeout=120000; the spatial join legitimately
+        # needs longer, and this is a single-purpose maintenance session.
+        "SET LOCAL statement_timeout = 0;",
+        "SET LOCAL idle_in_transaction_session_timeout = 0;",
+        "SET LOCAL client_min_messages = warning;",
+    ]
+    for path in files:
+        included = str(path).replace("\\", "/")
+        lines.append(f"\\i '{included}'")
+    lines.append("COMMIT;")
+    return "\n".join(lines) + "\n"
+
+
 def _run_psql(db_url: str, files: list[Path]) -> tuple[int, str]:
     """Run one BEGIN/COMMIT transaction over the given SQL files."""
     with tempfile.TemporaryDirectory() as directory:
-        begin = Path(directory) / "begin.sql"
-        begin.write_text("BEGIN;\n", encoding="utf-8")
-        commit = Path(directory) / "commit.sql"
-        commit.write_text("COMMIT;\n", encoding="utf-8")
-        command = ["psql", db_url, "-X", "-v", "ON_ERROR_STOP=1", "-q", "-f", str(begin)]
-        for path in files:
-            command.extend(["-f", str(path)])
-        command.extend(["-f", str(commit)])
-        process = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        script = Path(directory) / "run.sql"
+        script.write_text(_psql_script(files), encoding="utf-8")
+        command = [
+            "psql", db_url, "-X", "-v", "ON_ERROR_STOP=1", "-q", "-f", str(script)
+        ]
+        environment = dict(os.environ)
+        environment["PGCLIENTENCODING"] = "UTF8"
+        process = subprocess.run(
+            command,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            env=environment,
+        )
     message = process.stdout.decode("utf-8", errors="replace").replace(db_url, "[redacted]")
     return process.returncode, message
 
@@ -819,6 +911,7 @@ def apply_import(
     db_url: str,
     phased: bool = False,
     only: Optional[list[str]] = None,
+    resume: bool = False,
 ) -> int:
     if not shutil.which("psql"):
         raise RuntimeError(
@@ -835,7 +928,7 @@ def apply_import(
     (output / "pre_schema_preflight.sql").write_text(
         pre_schema_preflight_sql(), encoding="utf-8"
     )
-    chunks = _chunks(manifest, output, only)
+    chunks = _chunks(manifest, output, only, resume)
     if not chunks:
         print(f"No batches matched --only {only}", file=sys.stderr)
         return 2
@@ -891,6 +984,12 @@ def main(argv: Optional[list[str]] = None) -> int:
     prepare_parser.add_argument("--counts", action="store_true", help="only report batch/count statistics")
     prepare_parser.add_argument("--max-rows", type=int, default=250)
     prepare_parser.add_argument("--max-bytes", type=int, default=750_000)
+    derive_parser = sub.add_parser(
+        "derive",
+        help="rewrite the generated attribution/validation SQL without re-preparing batches",
+    )
+    derive_parser.add_argument("--root", type=Path, default=ROOT)
+    derive_parser.add_argument("--output", type=Path, required=True)
     apply_parser = sub.add_parser("apply", help="explicit private transactional apply; requires psql")
     apply_parser.add_argument("--root", type=Path, default=ROOT)
     apply_parser.add_argument("--output", type=Path, required=True)
@@ -904,6 +1003,11 @@ def main(argv: Optional[list[str]] = None) -> int:
         "--only",
         help="comma-separated table names to load, e.g. source_settlements,settlement_geometries",
     )
+    apply_parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="skip the nonempty-core-table guard when resuming a partially committed phased load",
+    )
     args = parser.parse_args(argv)
     root = args.root.resolve()
     if args.command == "prepare":
@@ -911,8 +1015,13 @@ def main(argv: Optional[list[str]] = None) -> int:
         result = prepare(root, output.resolve(), args.max_rows, args.max_bytes, args.counts)
         print(json.dumps(result, indent=2, sort_keys=True))
         return 0
+    if args.command == "derive":
+        print(json.dumps(derive(root, args.output.resolve()), indent=2, sort_keys=True))
+        return 0
     only = [name.strip() for name in (args.only or "").split(",") if name.strip()] or None
-    return apply_import(root, args.output.resolve(), args.db_url, args.phased, only)
+    return apply_import(
+        root, args.output.resolve(), args.db_url, args.phased, only, args.resume
+    )
 
 
 if __name__ == "__main__":

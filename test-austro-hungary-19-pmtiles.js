@@ -37,7 +37,7 @@ const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 const ID = 'premium.austro-hungary-19';
 const ARCHIVE = 'https://dacboefvooxgsngxkavx.supabase.co/storage/v1/object/public/Harti/austro_hungarian_maps_geo.pmtiles';
-const CREDIT = '© Library of Congress, Geography and Map Division — Spezialkarte der österreichisch-ungarischen Monarchie (1:75 000)';
+const CREDIT = 'österreichisch-ungarischen Monarchie (1:75 000)';
 const TITLE_RO = 'Austro-Ungaria sec XIX';
 const COUNTRIES = ['AT', 'BA', 'HR', 'CZ', 'HU', 'IT', 'MD', 'ME', 'PL', 'RO', 'RS', 'SK', 'SI', 'UA'];
 const TAG = '20261223-hist-world-maps'; /* re-tagged by v488 (historical-world catalogue); translations.js kept its v486 tag */

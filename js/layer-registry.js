@@ -2698,7 +2698,7 @@
             url: 'https://dacboefvooxgsngxkavx.supabase.co/storage/v1/object/public/Harti/austro_hungarian_maps_geo.pmtiles',
             tileSize: 256, minZoom: 0, maxZoom: 20, maxNativeZoom: 14, opacity: 0.80,
             bounds: [[40.25, 10.33], [53.00, 28.02]],
-            attribution: '© Library of Congress, Geography and Map Division — Spezialkarte der österreichisch-ungarischen Monarchie (1:75 000)',
+            attribution: 'österreichisch-ungarischen Monarchie (1:75 000)',
             cors: 'unknown', proxy: 'never',
             ui: { toggle: 'austrohu19MapToggle', slider: 'austrohu19MapOpacitySlider', pct: 'austrohu19MapPct', status: 'austrohu19MapStatus', fn: 'toggleAustrohu19Map', opacityFn: 'setAustrohu19MapOpacity', var2d: '_austrohu19MapLayer', parent: 'histPremiumToggle' },
             notes: 'One PMTiles v3 archive (JPEG raster, EPSG:3857, z0–z14) on Supabase Storage; read with HTTP range requests — never through the tile proxy. The zoom window and the extent are re-read from the archive header at runtime.'
@@ -2753,7 +2753,7 @@
             tileSize: 256, minZoom: 0, maxZoom: 20, minNativeZoom: 1, maxNativeZoom: 11, opacity: 0.80,
             bounds: [[42.9138677, 21.4526541], [48.9559323, 30.9714402]],
             countries: ['BG', 'HU', 'MD', 'RO', 'RS', 'SK', 'UA'],
-            attribution: 'Charta Principateloru Unite ale României (1864) — digitizare: USV · Sursă: bukowina1856.eu',
+            attribution: 'Charta Principatelor Unite ale României (1864) — digitizare: USV',
             cors: 'unknown', proxy: 'never',
             ui: { toggle: 'charta1864MapToggle', slider: 'charta1864MapOpacitySlider', pct: 'charta1864MapPct', status: 'charta1864MapStatus', fn: 'toggleCharta1864Map', opacityFn: 'setCharta1864MapOpacity', var2d: '_charta1864MapLayer', parent: 'histPremiumToggle' },
             notes: 'One PMTiles v3 archive (JPEG raster, EPSG:3857, z1–z11) on Supabase Storage; read with HTTP range requests — never through the tile proxy. Country list verified against the picker atlas: SK covers 0.8% of the bounds (marginal, kept per the publisher list).'
@@ -2863,7 +2863,7 @@
             tileSize: 256, minZoom: 0, maxZoom: 20, minNativeZoom: 1, maxNativeZoom: 14, opacity: 0.80,
             bounds: [[46.8116094, 18.3936692], [50.8712902, 26.6844006]],
             countries: ['CZ', 'HU', 'PL', 'RO', 'SK', 'UA'],
-            attribution: 'Harta administrativă a Regatelor Galiției și Lodomeriei (Kummerer, 1855) — digitizare: USV · Sursă: bukowina1856.eu',
+            attribution: 'Harta administrativă a Regatelor Galiției și Lodomeriei (Kummerer, 1855) — digitizare: USV',
             cors: 'unknown', proxy: 'never',
             ui: { toggle: 'kummerer1855MapToggle', slider: 'kummerer1855MapOpacitySlider', pct: 'kummerer1855MapPct', status: 'kummerer1855MapStatus', fn: 'toggleKummerer1855Map', opacityFn: 'setKummerer1855MapOpacity', var2d: '_kummerer1855MapLayer', parent: 'histPremiumToggle' },
             notes: 'One PMTiles v3 archive (JPEG raster, EPSG:3857, z1–z14) on Supabase Storage. CZ covers 0.4% of the bounds (marginal, kept per the publisher list); the MD sliver is 0.01% and ignored in v1 (verified against the picker atlas).'
@@ -2918,7 +2918,7 @@
             tileSize: 256, minZoom: 0, maxZoom: 20, minNativeZoom: 1, maxNativeZoom: 15, opacity: 0.80,
             bounds: [[47.1331195, 24.3843057], [48.8003722, 26.7342476]],
             countries: ['RO', 'UA'],
-            attribution: 'Harta Districtului Bucovina (Mieg, 1778, 1:28 800) — digitizare: USV · Sursă: bukowina1856.eu',
+            attribution: 'Harta Districtului Bucovina (Mieg, 1778, 1:28 800) — digitizare: USV',
             cors: 'unknown', proxy: 'never',
             ui: { toggle: 'mieg1778MapToggle', slider: 'mieg1778MapOpacitySlider', pct: 'mieg1778MapPct', status: 'mieg1778MapStatus', fn: 'toggleMieg1778Map', opacityFn: 'setMieg1778MapOpacity', var2d: '_mieg1778MapLayer', parent: 'histPremiumToggle' },
             notes: 'One PMTiles v3 archive (PNG raster with alpha, EPSG:3857, z1–z15) on Supabase Storage. MD covers only 0.13% of the bounds (verified against the picker atlas) and stays OUT in v1 until the sheet content at the eastern edge is confirmed visually; adding MD later is a one-word change in the three mirrored country lists.'
