@@ -1,3 +1,4 @@
+import re
 import unittest
 
 from tools import private_supabase_import as private
@@ -54,3 +55,49 @@ class PrivateImportTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class IndexNamingTests(unittest.TestCase):
+    """Index names must converge with the applied foundation migration."""
+
+    EXPECTED = {
+        "source_records_canonical_idx",
+        "source_records_source_entity_idx",
+        "source_settlements_source_ids_idx",
+        "settlement_geometries_canonical_idx",
+        "settlement_geometries_geom_idx",
+        "country_boundaries_geom_idx",
+        "country_attributions_canonical_idx",
+    }
+
+    def test_index_names_match_the_applied_migration(self):
+        sql = private.schema_sql()
+        names = re.findall(r"CREATE INDEX IF NOT EXISTS (\w+)", sql)
+        self.assertEqual(len(names), len(set(names)), "duplicate index statements")
+        self.assertEqual(set(names), self.EXPECTED)
+        self.assertEqual(set(private.INDEXES), self.EXPECTED)
+
+    def test_no_schema_prefixed_index_duplicates(self):
+        sql = private.schema_sql()
+        self.assertNotIn("detectlab_global_source_records", sql)
+        self.assertNotIn("detectlab_global_geometries", sql)
+        self.assertNotIn("detectlab_global_boundaries", sql)
+        self.assertNotIn("detectlab_global_attributions", sql)
+
+    def test_index_targets_are_unchanged(self):
+        sql = private.schema_sql()
+        self.assertIn(
+            "source_settlements_source_ids_idx ON detectlab_global.source_settlements "
+            "USING GIN (source_ids);",
+            sql,
+        )
+        self.assertIn(
+            "settlement_geometries_geom_idx ON detectlab_global.settlement_geometries "
+            "USING GIST (geom);",
+            sql,
+        )
+        self.assertIn(
+            "country_boundaries_geom_idx ON detectlab_global.country_boundaries "
+            "USING GIST (geom);",
+            sql,
+        )
