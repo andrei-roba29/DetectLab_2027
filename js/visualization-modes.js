@@ -158,10 +158,16 @@ window.initVisualizationModes = function (host) {
     // What the live GL layers on the 3D map need: which effects are on, how
     // strong, and the lighting settings as they are (the camera is NOT baked
     // in — the shaders read it themselves).
+    /* The rows the mobile 3D view draws inside a 1 km area only
+       (js/viz-area-3d.js). */
+    const RESTRICTED = ['shade', 'relief', 'lighting'];
+    const restrictedRows = () => RESTRICTED.filter((key) => rows[key]?.box.checked);
     function lighting3D() {
         const s = options.settings;
+        const area = window.DLVizArea?.current() || null;
         return {
-            enabled: rows.lighting.box.checked,
+            area: area && !area.pending ? area : null,
+            enabled: rows.lighting.box.checked && !area?.pending,
             master: opacity(rows.lighting),
             matcap: s.matcap,
             phong: s.phong,
@@ -268,6 +274,7 @@ window.initVisualizationModes = function (host) {
                         const layer =
                             glLayer(map, 'buildings', snapshot, ['buildings'], row.name, files[key]) ||
                             window.createTerrainOverlay(map, 'materials', snapshot, ['buildings'], row.name, files[key]);
+                        layer.restrict3d = true;
                         layer.on('tileerror', () => {
                             if (row.layer === layer) report(key, true);
                         });
@@ -380,6 +387,7 @@ window.initVisualizationModes = function (host) {
                 const lidar = (gl && gl.layer(map, 'lidar', snapshot, picked, row.name)) || H.leafletLayer(map, snapshot, picked, row.name);
                 created.push(lidar || create(key, active));
             } else created.push(create(local ? 'local' : key, active));
+            if (RESTRICTED.includes(key)) for (const layer of created) layer.restrict3d = true;
             row.layer = created[0];
             row.extra = created.slice(1);
             for (const layer of created) {
@@ -480,11 +488,24 @@ window.initVisualizationModes = function (host) {
         apply(key, rebuild, map, automatic);
         if (tints.includes(key)) syncTintShade();
         syncCanvas(map);
+        if (RESTRICTED.includes(key)) checkVizArea();
         if (key === 'base') options.update();
         // Lighting in 3D is live GL layers, not mirrored overlays: the deck
         // only has to re-read the mirror when a 2D overlay really changed.
         if (viewer?.isOpen() && (key !== 'lighting' || lightingOverlaysChanged)) viewer.syncLayers?.();
         checkComboWarning();
+    }
+    /* A restricted row switched on in a mobile 3D view that has no area yet:
+       ask for it. Cancelling switches the restricted rows off. */
+    let askingArea = false;
+    function checkVizArea() {
+        const area = window.DLVizArea;
+        if (askingArea || !threeD() || !area?.needsChoice()) return;
+        askingArea = true;
+        area.choose().then((picked) => {
+            askingArea = false;
+            if (!picked && threeD()) disableEffects(restrictedRows());
+        });
     }
     const list = document.createElement('div');
     list.innerHTML = '<div class="vm-heading"></div>';
@@ -673,6 +694,12 @@ window.initVisualizationModes = function (host) {
     window.addEventListener('dl-terrain-gl-ready', () => {
         for (const [key, row] of Object.entries(rows)) if (row.box.checked && row.layer && !row.layer._dlGl) commit(key, true);
     });
+    // A new 1 km area: the restricted rows are drawn again over it.
+    window.addEventListener('detectlab:vizarea', () => {
+        if (!viewer?.isOpen()) return;
+        if (rows.lighting.box.checked) commit('lighting', true);
+        retarget();
+    });
     // 2D ⇄ 3D: the MapLibre layers move to the map that is showing.
     function retarget() {
         for (const row of Object.values(rows))
@@ -749,6 +776,7 @@ window.initVisualizationModes = function (host) {
         isHillshadeOn: () => rows.shade.box.checked,
         lidarCombo: lidarComboState,
         lidarShade,
+        restrictedRows,
         disableEffects,
         // The view presets (js/terrain-sheet.js) switch the row through this.
         toggleHillshade(on, map) {

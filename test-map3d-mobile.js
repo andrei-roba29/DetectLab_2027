@@ -291,7 +291,7 @@ assert(shellVersion >= 196,
  * upgrade with the live lighting layers. */
 const TAGS = {
     'js/layer-registry.js': '20261226-bukowina1856-premium',
-    'js/map3d-terrain.js': '20261226-hillshade-late-header',
+    'js/map3d-terrain.js': '20261227-mobile-viz-area',
     'css/map3d-terrain.css': '20261226-anim-minus-button',
     // Re-tagged whenever the catalogue changes: take the live one.
     'js/danish-layers.config.js': (indexHtml.match(/src="js\/danish-layers\.config\.js\?v=([^"]+)"/) || [])[1],

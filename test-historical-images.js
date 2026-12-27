@@ -99,7 +99,7 @@ const ASSETS = [
     'css/historical-imagery.css?v=20261221-historical-images',
     'css/styles.css?v=20261226-dropdown-start-align',
     'css/terrain-sheet.css?v=15',
-    'js/visualization-modes.js?v=20261226-pwa-hillshade-disc',
+    'js/visualization-modes.js?v=20261227-mobile-viz-area',
     'js/map-app.js?v=20261226-bukowina1856-premium',
     'js/vertical-opacity-control.js?v=20261226-bukowina1856-premium'
 ];

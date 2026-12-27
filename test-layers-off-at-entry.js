@@ -248,7 +248,7 @@ function workerRace() {
         // select); the files are the same.
         const RETAGGED = {
             'js/map-app.js': '?v=20261226-bukowina1856-premium',
-            'js/visualization-modes.js': '?v=20261226-pwa-hillshade-disc',
+            'js/visualization-modes.js': '?v=20261227-mobile-viz-area',
             'js/terrain-sources-ui.js': '?v=20261224-zoom-clamp',
             // apm-ui.js was re-tagged by v506 (Wikidata TRAIN source outside RO).
             'js/apm-next/apm-ui.js': '?v=20261224-wikidata-train'

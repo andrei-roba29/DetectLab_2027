@@ -265,9 +265,9 @@ const KEYS = ['wayback', 'hls', 'ge', 'google', 'bing', 'esri', 'googlesat', 'os
         'js/basemap-sources.js': TAG,
         'js/map-app.js': APP_TAG,
         'js/layer-registry.js': '20261226-bukowina1856-premium',
-        'js/map3d-terrain.js': '20261226-hillshade-late-header',
+        'js/map3d-terrain.js': '20261227-mobile-viz-area',
         'js/terrain-options.js': '18',
-        'js/visualization-modes.js': '20261226-pwa-hillshade-disc',
+        'js/visualization-modes.js': '20261227-mobile-viz-area',
         'js/terrain-sources-ui.js': '20261224-zoom-clamp',
         'css/terrain-sheet.css': '15'
     };

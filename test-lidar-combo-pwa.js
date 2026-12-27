@@ -64,7 +64,7 @@ assert(modes.includes('lidarCombo: lidarComboState'), 'modes: lidarCombo exposed
 /* Asset tags for the release. */
 for (const asset of [
     'js/lidar-3d-focus.js?v=20261226-pwa-hillshade-disc',
-    'js/visualization-modes.js?v=20261226-pwa-hillshade-disc',
+    'js/visualization-modes.js?v=20261227-mobile-viz-area',
     'css/map3d-terrain.css?v=20261226-anim-minus-button'
 ])
     assert(html.includes(asset), `index.html loads ${asset}`);

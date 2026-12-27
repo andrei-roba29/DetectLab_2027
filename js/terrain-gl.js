@@ -361,6 +361,17 @@
         }
     }
 
+    // ── the mobile 3D area (js/viz-area-3d.js) ──────────────────────────────
+    /** A tile of a layer limited to a circle: not drawn (and nothing fetched
+     *  for it) outside, clipped to the circle on the rim. */
+    async function within(disc, coords, draw) {
+        if (!disc) return draw();
+        const area = root.DLVizArea;
+        if (!area.touches(disc, coords.z, coords.x, coords.y)) return null;
+        return area.clip(await draw(), disc, coords);
+    }
+    const discKey = (disc) => (disc ? disc.lat + ',' + disc.lng + ',' + disc.radiusKm : '');
+
     // ── protocols: the DEM, the tiles the kernels draw, the LiDAR tiles ─────
     const tiles = new Map(); // layer id → { spec, rev, stamp }
     let protocols = false;
@@ -389,7 +400,8 @@
             // moved on: nothing to draw.
             if (!record || Number(m[2]) !== record.rev) return { data: null };
             if (abortController && abortController.signal && abortController.signal.aborted) return { data: null };
-            return { data: await T.tileBitmap(record.spec, { x: Number(m[4]), y: Number(m[5]), z: Number(m[3]) }) };
+            const coords = { x: Number(m[4]), y: Number(m[5]), z: Number(m[3]) };
+            return { data: await within(record.disc, coords, () => T.tileBitmap(record.spec, coords)) };
         });
         maplibre.addProtocol('dl-lidar', async ({ url }, abortController) => {
             const m = /^dl-lidar:\/\/([^/]+)\/(\d+)\/(\d+)\/(\d+)\/(\d+)$/.exec(String(url || ''));
@@ -403,7 +415,7 @@
              * live hillshade draws it, and the provider's own light is not
              * stacked under it. */
             if (record.live && (await record.live(coords, abortController && abortController.signal))) return { data: null };
-            return { data: await lidarBitmap(record, coords, abortController) };
+            return { data: await within(record.disc, coords, () => lidarBitmap(record, coords, abortController)) };
         });
         return true;
     }
@@ -534,7 +546,7 @@
             return true;
         }
         /** A layer over tiles the kernels draw (js/terrain-tiles.js). */
-        function raster(slot, spec, opacity) {
+        function raster(slot, spec, opacity, disc) {
             if (!spec) {
                 removeSlot(slot);
                 return true;
@@ -543,7 +555,7 @@
                 sourceId = id + '-src';
             const stamp = JSON.stringify([spec.settings, spec.active, spec.pass, spec.shadows]);
             const entry = slots[slot];
-            if (entry && entry.kind === 'raster' && map.getLayer(id) && map.getSource(sourceId)) {
+            if (entry && entry.kind === 'raster' && entry.disc === discKey(disc) && map.getLayer(id) && map.getSource(sourceId)) {
                 const record = tiles.get(id);
                 record.spec = spec;
                 if (record.stamp !== stamp) {
@@ -555,8 +567,10 @@
                 return true;
             }
             removeSlot(slot);
-            tiles.set(id, { spec, rev: 1, stamp });
-            map.addSource(sourceId, { type: 'raster', tiles: [tileUrl(id, 1)], tileSize: 256, minzoom: 0 });
+            tiles.set(id, { spec, rev: 1, stamp, disc });
+            const source = { type: 'raster', tiles: [tileUrl(id, 1)], tileSize: 256, minzoom: 0 };
+            if (disc) source.bounds = root.DLVizArea.bounds(disc);
+            map.addSource(sourceId, source);
             map.addLayer(
                 {
                     id,
@@ -568,7 +582,7 @@
                 },
                 beforeIdOf(slot)
             );
-            slots[slot] = { id, kind: 'raster' };
+            slots[slot] = { id, kind: 'raster', disc: discKey(disc) };
             reorder();
             changed();
             return true;
@@ -770,7 +784,7 @@
             if (top) slots.lidar = { id: top.id, kind: 'lidar' };
             else delete slots.lidar;
         }
-        function lidar(shade, keys, opacity) {
+        function lidar(shade, keys, opacity, disc) {
             const H = root.DLLidarHillshade;
             const wanted = H ? (keys || []).filter((key) => H.layer(key)) : [];
             if (!wanted.length && removeLidarDem()) {
@@ -798,7 +812,7 @@
              * (DLLidarHillshade.params reads the same tick). */
             const asPublished = !!(shade && shade.lidarDefault);
             const live =
-                asPublished || viaFallback || !H || !L || typeof L.covers !== 'function'
+                disc || asPublished || viaFallback || !H || !L || typeof L.covers !== 'function'
                     ? null
                     : (coords, signal) => L.covers(coords.z, coords.x, coords.y, signal);
             let removed = false;
@@ -819,7 +833,7 @@
                 const stamp = JSON.stringify(params);
                 const entry = lidarLayers.get(key);
                 const record = lidarTiles.get(key);
-                if (entry && record && map.getLayer(entry.id) && map.getSource(entry.sourceId)) {
+                if (entry && record && discKey(record.disc) === discKey(disc) && map.getLayer(entry.id) && map.getSource(entry.sourceId)) {
                     record.params = params;
                     record.live = live;
                     if (record.stamp !== stamp) {
@@ -832,7 +846,7 @@
                 removeLidar(key);
                 const id = idOf('lidar') + '-' + key,
                     sourceId = id + '-src';
-                const fresh = { def, params, rev: 1, stamp, restamp: null, live };
+                const fresh = { def, params, rev: 1, stamp, restamp: null, live, disc };
                 lidarTiles.set(key, fresh);
                 fresh.restamp = () => {
                     const source = map.getSource(sourceId);
@@ -846,6 +860,7 @@
                     maxzoom: def.maxzoom,
                     attribution: def.attribution
                 };
+                if (disc) source.bounds = root.DLVizArea.bounds(disc);
                 if (def.bounds) source.bounds = def.bounds;
                 map.addSource(sourceId, source);
                 map.addLayer(
@@ -1375,7 +1390,20 @@
                         if (mode === 'lidar') root.DetectLabMap3D?.applyHillshade?.(null);
                         return;
                     }
-                    if (mode === 'shade') {
+                    /* Mobile 3D: a restricted row is drawn inside its 1 km
+                     * area only, and not at all before one is chosen. */
+                    const disc = layer.restrict3d && stack.map === viewerMap() ? root.DLVizArea?.current() || null : null;
+                    if (disc && disc.pending) {
+                        stack.clear(mode);
+                        if (mode === 'lidar' || mode === 'shade') root.DetectLabMap3D?.applyHillshade?.(null);
+                        return;
+                    }
+                    if (mode === 'shade' && disc) {
+                        /* The native hillshade cannot be cut to a circle: the
+                         * kernel's own tiles draw it here. */
+                        stack.raster(mode, T.overlaySpec(mode, settings, ['shade'], files), layer.options.opacity, disc);
+                        root.DetectLabMap3D?.applyHillshade?.(null);
+                    } else if (mode === 'shade') {
                         stack.setDem(settings.shade.source);
                         stack.hillshade(hillshadePaint(settings.shade, layer.options.opacity));
                     } else if (mode === 'hypsometry') {
@@ -1394,7 +1422,13 @@
                          * the tick in js/lidar-hillshade.js). */
                         const asPublished = !!(settings.shade && settings.shade.lidarDefault);
                         const paint = hillshadePaint(settings.shade, layer.options.opacity);
-                        if (stack.external) {
+                        if (disc) {
+                            /* No live hillshade over the whole archive: the
+                             * chosen layer's own tiles, inside the area. */
+                            stack.lidarShade(null);
+                            stack.lidar(settings.shade, keys, layer.options.opacity, disc);
+                            root.DetectLabMap3D?.applyHillshade?.(null);
+                        } else if (stack.external) {
                             /* 3D: the viewer's own hillshade layer reads the
                              * DEM the terrain is draped on, and takes the
                              * row's settings (its own paint rules, its own
@@ -1414,7 +1448,7 @@
                                 stack.lidar(settings.shade, keys, layer.options.opacity);
                             });
                         }
-                    } else stack.raster(mode, T.overlaySpec(mode, settings, keys.slice(), files, pass), layer.options.opacity);
+                    } else stack.raster(mode, T.overlaySpec(mode, settings, keys.slice(), files, pass), layer.options.opacity, disc);
                 })
                 .catch((error) => layer.fire('tileerror', { error }));
         }

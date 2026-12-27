@@ -257,10 +257,10 @@ async function main() {
     for (const asset of [
         'js/lidar-hillshade.js?v=4',
         'js/map-app.js?v=20261226-bukowina1856-premium',
-        'js/visualization-modes.js?v=20261226-pwa-hillshade-disc',
+        'js/visualization-modes.js?v=20261227-mobile-viz-area',
         'js/terrain-options.js?v=18',
         'js/terrain-tiles.js?v=13',
-        'js/terrain-gl.js?v=10'
+        'js/terrain-gl.js?v=20261227-mobile-viz-area'
     ]) {
         assert(html.includes('src="' + asset + '"') && sw.includes("'" + asset + "'"), asset + ' is tagged in index.html and precached');
     }
