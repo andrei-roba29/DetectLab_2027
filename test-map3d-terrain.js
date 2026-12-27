@@ -81,7 +81,7 @@ const skin = read('css/map3d-terrain.css');
 
 const TAG = '20261215-live-lighting';           /* MapLibre itself (6.22.0)             */
 const TAG_3D = '20261223-hist-zoom-clamp';       /* mirror (canvas tiles)          */
-const TAG_VIEWER = '20261226-hillshade-late-header'; /* viewer (js)           */
+const TAG_VIEWER = '20261227-mobile-viz-area'; /* viewer (js)           */
 const TAG_CSS = '20261226-anim-minus-button';  /* viewer skin (css)              */
 const TAG_FOCUS = '20261226-pwa-hillshade-disc'; /* LiDAR focus (3D, one disc)   */
 const TAG_REGISTRY = '20261226-bukowina1856-premium'; /* shared registry (re-tagged by v534: bukowina1856 premium sublayers) */
@@ -120,9 +120,9 @@ const TAG_REGISTRY = '20261226-bukowina1856-premium'; /* shared registry (re-tag
     /* MapLibre 6.22 ships its worker as a second file, and the live lighting
      * module the 3D view loads: both must be in the shell, and the lighting
      * module before the viewer that reads it. */
-    assert(swJs.includes("'js/maplibre-gl-worker.js'") && swJs.includes("'js/map3d-live-lighting.js?v=5'"),
+    assert(swJs.includes("'js/maplibre-gl-worker.js'") && swJs.includes("'js/map3d-live-lighting.js?v=20261227-mobile-viz-area'"),
         'sw.js precaches the MapLibre worker and the live lighting module');
-    const lightingTag = indexHtml.indexOf('js/map3d-live-lighting.js?v=5');
+    const lightingTag = indexHtml.indexOf('js/map3d-live-lighting.js?v=20261227-mobile-viz-area');
     assert(lightingTag !== -1 && lightingTag < viewerTag, 'index.html loads the live lighting module before the viewer');
     const shellVersion = Number((swJs.match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1]);
     assert(shellVersion >= 196, 'sw.js cache is v196 or newer so installed PWAs get the mobile 3D fix');

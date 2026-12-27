@@ -3013,7 +3013,13 @@
     /** The LiDAR hillshade layer's paint, written only when it changed. */
     function applyLidarPaint() {
         if (!map || !map.getLayer(LIDAR_SHADE_LAYER)) return;
-        var visible = state.lidarOn && state.lidarAlpha > 0;
+        /* Mobile with the Hillshade row on: the hillshade is the row's, inside
+         * its 1 km area (js/viz-area-3d.js). The view's own relief would
+         * shade everything around it, so it is hidden. */
+        var limited = !!(root.DLVizArea && root.DLVizArea.current() &&
+            root.DetectLabVisualization && root.DetectLabVisualization.isHillshadeOn &&
+            root.DetectLabVisualization.isHillshadeOn());
+        var visible = state.lidarOn && state.lidarAlpha > 0 && !limited;
         var paint = wantedShadePaint();
         var key = (visible ? '1' : '0') + '|' + JSON.stringify(paint);
         if (key === state.lidarPaintKey) return;
@@ -5549,11 +5555,16 @@
      * dialog is up cannot start a second dialog or a second download.
      */
     function runEntryGate() {
-        if (typeof state.entryGate !== 'function') return null;
         if (state.gateRunning) return state.gateRunning;
-        var gate = state.entryGate;
+        var gate = state.entryGate || function () { return true; };
         state.gateRunning = Promise.resolve()
             .then(function () { return hasPremiumAccess() ? gate() : false; })
+            /* Mobile: the 1 km area of the hillshade / relief / lighting rows
+             * (js/viz-area-3d.js), asked after the LiDAR dialog so that its
+             * disc, when there is one, answers it. */
+            .then(function (allowed) {
+                return allowed && root.DLVizArea && !state.open ? root.DLVizArea.beforeEnter() : allowed;
+            })
             .then(function (allowed) {
                 state.gateRunning = null;
                 if (!allowed || state.open) return !!state.open;
@@ -5578,7 +5589,7 @@
             return Promise.resolve(false);
         }
         if (state.open) return Promise.resolve(true);
-        if (typeof state.entryGate === 'function') return runEntryGate();
+        if (typeof state.entryGate === 'function' || (root.DLVizArea && root.DLVizArea.needsChoice())) return runEntryGate();
         return openNow();
     }
 

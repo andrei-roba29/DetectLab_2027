@@ -545,8 +545,11 @@ uniform vec3 u_cameraRight;
 uniform vec3 u_cameraUp;
 out vec4 fragColor;
 ${DEM_NORMAL_GLSL}
+uniform vec2 u_discCentre;   // the mobile 3D area, in this shader's uv
+uniform vec2 u_discRadius;   // x <= 0: no limit
 
 void main() {
+  if (u_discRadius.x > 0.0 && length((v_uv - u_discCentre) / u_discRadius) > 1.0) discard;
   vec3 n = demNormal(v_uv, u_exaggeration);
 
   // Only the material's apparent orientation rotates (Sphere Rotation).
@@ -592,8 +595,11 @@ uniform float u_opacity;
 uniform int u_pass; // 0 = multiply, 1 = add
 out vec4 fragColor;
 ${DEM_NORMAL_GLSL}
+uniform vec2 u_discCentre;   // the mobile 3D area, in this shader's uv
+uniform vec2 u_discRadius;   // x <= 0: no limit
 
 void main() {
+  if (u_discRadius.x > 0.0 && length((v_uv - u_discCentre) / u_discRadius) > 1.0) discard;
   vec3 n = demNormal(v_uv, u_exaggeration);
 
   vec3 V = vec3(0.0, 0.0, 1.0);
@@ -773,6 +779,21 @@ void main() {
         };
     }
 
+    /* The mobile 3D area (js/viz-area-3d.js): { x, y, r } in Web-Mercator
+     * units, or null when the light is not limited. */
+    function discOf(area) {
+        return area && root.DLVizArea ? root.DLVizArea.mercator(area) : null;
+    }
+    /** Does tile (z, x, y) share any ground with the circle? */
+    function inDisc(disc, t) {
+        if (!disc) return true;
+        var n = Math.pow(2, t.z);
+        var x = ((t.x % n) + n) % n;
+        var dx = Math.max(x / n - disc.x, 0, disc.x - (x + 1) / n);
+        var dy = Math.max(t.y / n - disc.y, 0, disc.y - (t.y + 1) / n);
+        return dx * dx + dy * dy <= disc.r * disc.r;
+    }
+
     class LiveDemGlLayer {
         constructor(id, maplibre, store, options, fragmentShader, tag) {
             this.id = id;
@@ -921,6 +942,8 @@ void main() {
          *  asked for instead, and its sub-rectangle is drawn — the stand-in
          *  MapLibre's own terrain uses for the same tile. */
         resolve(w) {
+            /* Outside the chosen area: nothing is asked for, nothing drawn. */
+            if (!inDisc(discOf(this.options.area), w)) return null;
             var store = this.store;
             var own = store.get(keyOf(w));
             if (own) {
@@ -980,7 +1003,7 @@ void main() {
                 if (!hit) continue;
                 var r = w.z >= t.z ? w : t;
                 var q = quadFor(t, r, hit.a);
-                draws.push({ entry: hit.entry, rect: q.rect, uv: q.uv });
+                draws.push({ entry: hit.entry, a: hit.a, rect: q.rect, uv: q.uv });
             }
             return draws;
         }
@@ -990,6 +1013,15 @@ void main() {
             gl.uniform1f(this.uniform(gl, program, 'u_demDim'), this.store.dem.tileSize);
             this.setShadingUniforms(gl, program);
             gl.activeTexture(gl.TEXTURE0);
+        }
+
+        /** The circle in the uv of DEM tile a, for the fragment shader. */
+        setDisc(gl, program, a) {
+            var disc = discOf(this.options.area);
+            var n = Math.pow(2, a.z);
+            var r = disc ? disc.r * n : 0;
+            gl.uniform2f(this.uniform(gl, program, 'u_discCentre'), disc ? disc.x * n - a.x : 0, disc ? disc.y * n - a.y : 0);
+            gl.uniform2f(this.uniform(gl, program, 'u_discRadius'), r, r);
         }
 
         logOnce(where, err) {
@@ -1044,6 +1076,7 @@ void main() {
                         gl.uniform1f(uInvGroundRes, d.entry.invGroundRes);
                         gl.uniform4fv(uRect, d.rect);
                         gl.uniform4fv(uUvRect, d.uv);
+                        this.setDisc(gl, program, d.a);
                         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
                     }
                 });
@@ -1075,7 +1108,7 @@ void main() {
                     var tileID = tileIDs[i];
                     var w = tileID.canonical;
                     var hit = this.resolve(w);
-                    if (hit) draws.push({ tileID: tileID, entry: hit.entry, uv: quadFor(w, w, hit.a).uv });
+                    if (hit) draws.push({ tileID: tileID, entry: hit.entry, a: hit.a, uv: quadFor(w, w, hit.a).uv });
                 }
                 gl.useProgram(program);
                 gl.bindVertexArray(this.meshVao);
@@ -1104,6 +1137,7 @@ void main() {
                         gl.bindTexture(gl.TEXTURE_2D, d.entry.texture);
                         gl.uniform1f(u('u_invGroundRes'), d.entry.invGroundRes);
                         gl.uniform4fv(u('u_uvRect'), d.uv);
+                        self.setDisc(gl, program, d.a);
                         gl.drawElements(gl.TRIANGLES, this.indexCount, this.indexType, 0);
                     }
                 });
@@ -1448,6 +1482,8 @@ uniform float u_opacity;
 uniform vec3 u_color;             // the shadow colour (black by default)
 in vec2 v_uv;
 out vec4 fragColor;
+uniform vec2 u_discCentre;   // the mobile 3D area, in this shader's uv
+uniform vec2 u_discRadius;   // x <= 0: no limit
 
 const float NODATA_BELOW = ${(NODATA / 10).toFixed(1)};
 const float GROWTH = ${SHADOW_STEP_GROWTH.toFixed(8)};
@@ -1480,6 +1516,7 @@ float boxExit(vec2 p, vec2 s, vec2 size) {
 }
 
 void main() {
+  if (u_discRadius.x > 0.0 && length((v_uv - u_discCentre) / u_discRadius) > 1.0) discard;
   vec2 p = v_uv * u_size;
   if (p.x < 0.0 || p.y < 0.0 || p.x > u_size.x || p.y > u_size.y) discard;
   float h0 = fineElev(p);
@@ -1810,6 +1847,9 @@ void main() {
             var nw = lngLatToMercator(b.getWest(), b.getNorth());
             var se = lngLatToMercator(b.getEast(), b.getSouth());
             var bounds = { x0: nw[0], y0: nw[1], x1: se[0], y1: se[1] };
+            /* A chosen area: the mosaic covers it, not the whole view. */
+            var disc = discOf(this.options.area);
+            if (disc) bounds = { x0: disc.x - disc.r, y0: disc.y - disc.r, x1: disc.x + disc.r, y1: disc.y + disc.r };
             var dem = this.store.dem;
             var opts = {
                 minzoom: dem.minzoom || 0,
@@ -1821,7 +1861,7 @@ void main() {
                 bounds,
                 map.getZoom(),
                 dem.tileSize,
-                Object.assign({}, opts, { margin: 1, preferZ: this.view.layout ? this.view.layout.z : undefined })
+                Object.assign({}, opts, { margin: disc ? 0 : 1, preferZ: this.view.layout ? this.view.layout.z : undefined })
             );
             if (!needed) return;
             var n = dem.tileSize;
@@ -1840,7 +1880,7 @@ void main() {
              * tiles were already released for it — no further bump. */
             if (!this.view.layout || !layoutContains(this.view.layout, needed)) {
                 // A second tile of slack where it fits, so small pans keep the mosaic.
-                var roomy = chooseMosaicLayout(bounds, map.getZoom(), dem.tileSize, Object.assign({}, opts, { margin: 2, preferZ: needed.z }));
+                var roomy = chooseMosaicLayout(bounds, map.getZoom(), dem.tileSize, Object.assign({}, opts, { margin: disc ? 0 : 2, preferZ: needed.z }));
                 this.view.setLayout(gl, roomy && roomy.z === needed.z ? roomy : needed, this.nodataTile, function (key) {
                     return self.hasGrid(key);
                 });
@@ -1852,7 +1892,7 @@ void main() {
             // The far field, around the view mosaic as laid out: kept while it
             // still holds a one-tile margin around it, else laid out anew.
             var farOpts = { minzoom: dem.minzoom || 0, maxSide: this.maxSide, maxTiles: this.options.farMaxTiles };
-            var farNeeded = this.options.farField === false ? null : chooseFarLayout(this.view.layout, dem.tileSize, farOpts);
+            var farNeeded = this.options.farField === false || disc ? null : chooseFarLayout(this.view.layout, dem.tileSize, farOpts);
             if (!farNeeded) {
                 if (this.far.layout) {
                     this.far.dispose(gl);
@@ -1897,6 +1937,10 @@ void main() {
             gl.activeTexture(gl.TEXTURE0);
             gl.bindTexture(gl.TEXTURE_2D, this.view.texture);
             gl.uniform1i(u('u_mosaic'), 0);
+            var disc = discOf(this.options.area);
+            var s = Math.pow(2, l.z);
+            gl.uniform2f(u('u_discCentre'), disc ? (disc.x * s - l.x0) / l.nx : 0, disc ? (disc.y * s - l.y0) / l.ny : 0);
+            gl.uniform2f(u('u_discRadius'), disc ? (disc.r * s) / l.nx : 0, disc ? (disc.r * s) / l.ny : 0);
             gl.uniform2f(u('u_size'), this.view.width, this.view.height);
             gl.uniform1f(u('u_mercY0'), l.y0 / Math.pow(2, l.z));
             gl.uniform1f(u('u_mercPerTexel'), 1 / (n * Math.pow(2, l.z)));
@@ -2394,10 +2438,12 @@ void main() {
             var m = (snapshot && snapshot.matcap) || {};
             var p = (snapshot && snapshot.phong) || {};
             var s = (snapshot && snapshot.shadow) || {};
+            var area = (snapshot && snapshot.area) || null;
             var effect = function (v) {
                 return Math.max(0, Math.min(1, (num(v, 100) / 100) * master));
             };
             set('matcap', on && !!m.enabled, {
+                area: area,
                 matcapUrl: matcapUrl(base, m.material || 'clay_studio'),
                 rotationDeg: num(m.azimuth, 0),
                 exaggeration: num(m.exaggeration, 1),
@@ -2409,6 +2455,7 @@ void main() {
             if (count > 1) extra.push({ dir: num(p.azimuth2, 45), alt: num(p.altitude2, 35), color: hexToRgb(p.color2) });
             if (count > 2) extra.push({ dir: num(p.azimuth3, 135), alt: num(p.altitude3, 35), color: hexToRgb(p.color3) });
             set('phong', on && !!p.enabled, {
+                area: area,
                 lightDir: num(p.azimuth, 315),
                 lightAlt: num(p.altitude, 45),
                 lightRelativeToCamera: !!p.camera,
@@ -2426,6 +2473,7 @@ void main() {
             });
             /* Tiles (CPU) is the other renderer of the panel: no live layer. */
             set('shadow', on && !!s.enabled && s.renderer !== 'tiles', {
+                area: area,
                 azimuthDeg: num(s.azimuth, 315),
                 altitudeDeg: num(s.altitude, 45),
                 opacity: effect(s.opacity),

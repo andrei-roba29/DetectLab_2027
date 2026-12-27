@@ -1287,7 +1287,9 @@
 // of the eastern edge) with switch-off on country change. No reprojection:
 // tiles are EPSG:3857 as published. The `pmtiles` MapLibre protocol was
 // already registered globally — nothing new is registered.
-const CACHE_NAME = 'detectlab-v534-bukowina1856-premium';
+// v535: phones and tablets draw hillshade, relief visualization and lighting
+//   effects in 3D only inside a chosen 1 km area (js/viz-area-3d.js).
+const CACHE_NAME = 'detectlab-v535-mobile-viz-area';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -2814,6 +2816,12 @@ const PRECACHE_URLS = [
   // v433: standalone catalogue LiDAR layers join the existing whole-layer /
   // 1 km focus picker, retaining their live per-sublayer settings.
   'js/lidar-3d-focus.js?v=20261226-pwa-hillshade-disc',
+  // v535: the mobile 1 km area (see the CACHE_NAME note).
+  'js/viz-area-3d.js?v=20261227-mobile-viz-area',
+  'js/terrain-gl.js?v=20261227-mobile-viz-area',
+  'js/visualization-modes.js?v=20261227-mobile-viz-area',
+  'js/map3d-live-lighting.js?v=20261227-mobile-viz-area',
+  'js/map3d-terrain.js?v=20261227-mobile-viz-area',
   // v462: the three measuring-table sheets are Historical maps.
   'js/danish-layers.config.js?v=20261215-historical-sheets'
 ];
