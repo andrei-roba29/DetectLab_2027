@@ -167,7 +167,7 @@
         records.forEach(function (r) {
             if (core.haversineM(opts.center.lat, opts.center.lon, r.lat, r.lon) > radiusM) { drop.outside++; return; }
             if (types.indexOf(String(r.type).toLowerCase()) < 0) { drop.type++; return; }
-            if (r.approximatePosition || (r.positionAccuracy == null && !(r.source === 'romania-repertory' && r.positionAccepted)) || (r.positionAccuracy != null && (r.positionAccuracy < 0 || r.positionAccuracy > maxAcc))) { drop.accuracy++; return; }
+            if (r.approximatePosition || (r.positionAccuracy == null && !((r.source === 'romania-repertory' || r.source === 'detectlab-global') && r.positionAccepted)) || (r.positionAccuracy != null && (r.positionAccuracy < 0 || r.positionAccuracy > maxAcc))) { drop.accuracy++; return; }
             if (opts.period) {
                 var phases = recordPeriods(r);
                 var match = phases.some(function (p) {
