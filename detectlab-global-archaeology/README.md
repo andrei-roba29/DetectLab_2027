@@ -65,3 +65,27 @@ python tools/private_supabase_import.py apply \
 ```
 
 `DETECTLAB_DB_URL` is the Supabase **Project Settings → Database → Connection string → URI** value (`postgresql://postgres:…@db.<ref>.supabase.co:5432/postgres`, or the session pooler URI on IPv4-only networks). Keep it in your own secret store or shell environment; never commit it or paste it into chat. `apply` verifies every batch hash, refuses non-empty core tables, loads with `ON CONFLICT DO NOTHING`, runs the PostGIS attribution from the original geometries, and commits only if the validation queries pass. Expected totals: 251,696 rows in 1,031 batches across 14 isolated `detectlab_global` objects.
+
+### When the target volume is tight
+
+`apply` runs the whole package in one transaction by default, which also means one long WAL stream.
+If Postgres answers `could not extend file …: No space left on device`, the target volume is full —
+the load is rolled back and nothing is left half-written. Options, cheapest first:
+
+```bash
+# 1. commit one transaction per table so WAL and table growth recycle between phases
+python tools/private_supabase_import.py apply --phased \
+  --output sql/batches/detectlab_global_18cae031-db1f-5f6d-9b7a-24fc217e4318 \
+  --db-url "$DETECTLAB_DB_URL"
+
+# 2. load only part of the package (attribution and validation are skipped)
+python tools/private_supabase_import.py apply --phased \
+  --only source_settlements,settlement_geometries,country_boundaries \
+  --output sql/batches/detectlab_global_18cae031-db1f-5f6d-9b7a-24fc217e4318 \
+  --db-url "$DETECTLAB_DB_URL"
+```
+
+Phased phases are ordered schema → tables → attribution → validation. If a later phase fails, earlier
+phases stay committed; rows remain `unpublished`/`pending` and every batch uses `ON CONFLICT DO NOTHING`,
+so the same command can simply be re-run to resume. The single-transaction mode remains the default and
+is still the right choice whenever the volume has room.
