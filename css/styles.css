@@ -10111,3 +10111,22 @@ a.dl-gmaps-directions-btn {
     z-index: 61;
     opacity: 1;
 }
+
+        /* „Pune pe hartă” pentru sliderele fără card propriu de atins. */
+        #transpPanel .vo-pin-btn {
+            flex: 0 0 auto;
+            min-width: 28px;
+            min-height: 28px;
+            padding: 2px 6px;
+            border: 1px solid rgba(200, 169, 110, 0.5);
+            border-radius: 6px;
+            background: rgba(200, 169, 110, 0.12);
+            color: #f0dcae;
+            font: inherit;
+            font-size: 0.7rem;
+            cursor: pointer;
+        }
+/* Cu cele două butoane „⇕ min / ⇕ max”, capul intervalului trece pe rândul doi. */
+#transpPanel .vm-range-head:has(.vo-pin-btn) { flex-wrap: wrap; row-gap: 6px; }
+#transpPanel .vm-range-head:has(.vo-pin-btn)::after { content: ''; flex-basis: 100%; order: 1; height: 0; }
+#transpPanel .vm-range-head .vo-pin-btn { order: 2; }

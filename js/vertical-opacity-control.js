@@ -130,8 +130,18 @@
            la fel ca la restul straturilor. */
         lidarScannerDistance: 'lidarScannerToggle',
         archeoPotDistance: 'archeoPotToggle',
-        archReportDistance: 'archReportToggle'
+        archReportDistance: 'archReportToggle',
+        apmNextOpacity: 'apmNextToggle',
+        hoardsOpacitySlider: 'hoardsToggle'
     };
+
+    /* ── TOATE CELELALTE SLIDERE DIN PANOU ──
+       Sliderele de mai sus sunt înregistrate după id. Restul (LiDAR european,
+       Finlanda, CENAGIS, Vizualizare, vectori…) sunt descoperite în panou,
+       inclusiv cele construite după pornire. Un rând de strat se comportă ca
+       orice alt strat; un slider de setare nu se adaugă doar pentru că a fost
+       atins și nu pornește nimic. */
+    var LAYER_CARDS = '.finland-layer-row, .lidar-country-row, .cenagis-map-row, .firingplans-bg-opacity';
 
     /* Substraturile LIDAR nu au comutatoare funcționale proprii în panou
        („lidar…Toggle” sunt input-uri ascunse, fără logică). Stratul lor real
@@ -642,6 +652,8 @@
     }
 
     function getLayerName(source, owner) {
+        if (source._voName) return source._voName() || 'Layer';
+
         /* A translated layer title is preferred, but never mistake the shared
            "Opacity" translation for the layer's actual name. */
         var translated = owner.querySelectorAll('[data-key^="layer_"]');
@@ -653,7 +665,8 @@
             }
         }
 
-        return LAYER_NAMES[source.id] || source.getAttribute('aria-label') || 'Layer';
+        return LAYER_NAMES[source.id] || (source._voName && source._voName()) ||
+            source.getAttribute('aria-label') || 'Layer';
     }
 
     function percentageText(value) {
@@ -680,6 +693,7 @@
             }
             return function (value) { return String(value); };
         }
+        if (source._voReadout) return source._voReadout;
         return percentageText;
     }
 
@@ -886,8 +900,9 @@
        oglinda cu isActiveFor(...) înainte de api.select(...), deci nu se
        creează bucle. La oprire (force fals) evenimentul rămâne condiționat de
        o tranziție reală de stare, ca să nu stingem straturi de două ori. */
-    function setLayerActiveForSource(sliderId, on, force) {
-        if (!sliderId) return;
+    function setLayerActiveForSource(sliderId, on, force, source) {
+        var own = source && source._voToggle;
+        if (!sliderId && !own) return;
         var subKey = LIDAR_SUB_TOGGLE_KEYS[sliderId];
         if (subKey) {
             setLidarSubActive(subKey, on);
@@ -901,9 +916,9 @@
         if (!toggleId && sliderId.indexOf('histWorldOpacity_') === 0) {
             toggleId = sliderId.replace('histWorldOpacity_', 'histWorldToggle_');
         }
-        if (!toggleId) return; // Satellite: strat de bază, permanent aprins
-        var toggle = null;
-        try { toggle = document.getElementById(toggleId); } catch (e) { toggle = null; }
+        var toggle = own || null;
+        if (!toggle && !toggleId) return; // Satellite: strat de bază, permanent aprins
+        if (!toggle) { try { toggle = document.getElementById(toggleId); } catch (e) { toggle = null; } }
         if (!toggle) return;
         if (toggle.checked === on && !(force && on)) return; // deja în starea cerută — fără eveniment redundant
         toggle.checked = on;
@@ -950,7 +965,7 @@
         /* Oglinda părăsește ecranul (butonul „×”, Escape, înlocuirea ei) →
            stratul aferent se oprește automat, înainte ca sursa slotului să
            fie ștearsă. */
-        if (slot.source) setLayerActiveForSource(slot.source.id, false);
+        if (slot.source) setLayerActiveForSource(slot.source.id, false, false, slot.source);
         if (slot.owner && slot.owner.classList) {
             slot.owner.classList.remove('opacity-layer-mirrored');
             slot.owner.classList.remove('opacity-layer-selected');
@@ -970,6 +985,7 @@
     function syncFromSource(slot) {
         slot = slot || activeSlot;
         if (!slot || !slot.source || !slot.slider || !slot.output) return;
+        if (slot.source.isConnected === false && slot.source._voKey) rebindSlot(slot);
         if (String(slot.slider.value) !== String(slot.source.value)) {
             slot.slider.value = slot.source.value;
         }
@@ -1043,7 +1059,7 @@
                argument (force) trimite „change” și când comutatorul era deja
                bifat dintr-o stare veche (form restoration la reload), altfel
                sliderul apărea pe ecran cu stratul stins. */
-            setLayerActiveForSource(source.id, true, true);
+            setLayerActiveForSource(source.id, true, true, source);
         }
 
         setActiveSlot(slot);
@@ -1280,23 +1296,28 @@
         selectSource(source, false);
     }
 
-    function registerSource(source) {
-        var owner = source.parentElement;
+    function registerSource(source, opts) {
+        var owner = (opts && opts.card) || source.parentElement;
         if (!owner) return;
-
+        var setting = !!(opts && opts.setting);
+        source._voWired = true;
         owner.classList.add('opacity-layer-selectable');
         owner.setAttribute('tabindex', '0');
         owner.setAttribute('role', 'group');
         owner.setAttribute('aria-label', 'Select ' + getLayerName(source, owner) + ' ' + sourceKind(source) + ' control');
 
-        owner.addEventListener('click', function (event) {
+        if (!(opts && opts.pin)) owner.addEventListener('click', function (event) {
+            if (event._voTaken) return;
+            event._voTaken = true;
             /* Sliders/toggles retain their normal behaviour. On the desktop
                site, touching the original horizontal range still selects it
                (and waits for the user to close the panel before revealing the
                map-side mirror). In the installed PWA / on touch the range only
                drives an already-visible mirror — see the TAP CONCRET block. */
             if (isInteractiveTarget(event.target)) {
-                if (event.target === source) sliderTouch(source, event);
+                if (event.target !== source) return;
+                if (setting) activateExistingMirror(source);
+                else sliderTouch(source, event);
                 return;
             }
             /* Only a deliberate tap on the layer card adds its slider on the
@@ -1305,7 +1326,7 @@
             selectSource(source, true);
         });
 
-        owner.addEventListener('keydown', function (event) {
+        if (!(opts && opts.pin)) owner.addEventListener('keydown', function (event) {
             if (event.target !== owner) return;
             if (event.key === 'Enter' || event.key === ' ') {
                 event.preventDefault();
@@ -1314,12 +1335,16 @@
             }
         });
 
-        source.addEventListener('pointerdown', function (event) {
-            sliderTouch(source, event);
-        });
-        source.addEventListener('focus', function (event) {
-            sliderTouch(source, event);
-        });
+        /* A settings slider only re-activates a mirror that is already on the
+           map: tuning it in the panel must not add one by itself. */
+        if (setting) {
+            var activate = function () { activateExistingMirror(source); };
+            source.addEventListener('pointerdown', activate);
+            source.addEventListener('focus', activate);
+        } else {
+            source.addEventListener('pointerdown', function (event) { sliderTouch(source, event); });
+            source.addEventListener('focus', function (event) { sliderTouch(source, event); });
+        }
         source.addEventListener('input', function () {
             var slot = slotForSource(source);
             if (!slot) return;
@@ -1334,6 +1359,145 @@
         });
     }
 
+    function textOf(node) {
+        return node ? compactText(node.textContent) : '';
+    }
+
+    /* Numele unui slider de setare: stratul (sau subgrupul) și reglajul. */
+    function settingName(source) {
+        var own = compactText(source.getAttribute('aria-label'));
+        if (own.indexOf(' · ') !== -1) return own;
+        var row = source.closest('.vm-setting, .vm-opacity, .ts-src-row, .vm-range');
+        if (row && !own) own = textOf(row.querySelector('.vm-label, .ts-src-name, span'));
+        else if (row && row.classList.contains('vm-range')) {
+            own = textOf(row.querySelector('.vm-label')) + ' ' + own;
+        } else if (row && row.querySelector('.vm-label')) own = textOf(row.querySelector('.vm-label'));
+        var group = source.closest('.vm-sub, .vm-mode');
+        var title = group ? textOf(group.querySelector('.vm-line .vm-name') || group.querySelector('summary span')) : '';
+        if (title && own.indexOf(title) === -1) own = title + ' · ' + own;
+        return compactText(own);
+    }
+
+    function settingReadout(source) {
+        return function (value) {
+            var row = source.parentElement;
+            var out = row && row.querySelectorAll('input[type="range"]').length === 1
+                ? row.querySelector('output, .ts-src-name:last-child') : null;
+            return textOf(out) || String(value);
+        };
+    }
+
+    function sourceKey(source) {
+        var panel = panelElement();
+        if (source.id) return '#' + source.id;
+        var mapKey = source.getAttribute('data-map-key');
+        if (mapKey) return '[data-map-key="' + mapKey + '"]';
+        var all = panel ? panel.querySelectorAll('input[type="range"]') : [];
+        return { index: Array.prototype.indexOf.call(all, source), label: settingName(source) };
+    }
+
+    function rebindSlot(slot) {
+        var key = slot.source._voKey, panel = panelElement(), next = null;
+        if (!panel) return;
+        if (typeof key === 'string') {
+            next = panel.querySelector('input[type="range"]' + key);
+        } else {
+            var all = panel.querySelectorAll('input[type="range"]');
+            for (var i = 0; i < all.length; i++) {
+                if (settingName(all[i]) === key.label) {
+                    next = all[i];
+                    if (i === key.index) break;
+                }
+            }
+        }
+        if (!next) return;
+        if (!next._voWired) discoverSlider(next);
+        slot.source = next;
+        slot.owner = next._voCard || next.parentElement;
+        slot.formatter = sourceFormatter(next);
+        refreshMirroredRows();
+    }
+
+    /* Buton „pune pe hartă” pentru sliderele fără un card propriu de atins
+       (min/max suprapuse, transparența din paleta de culori, antet pliabil). */
+    function addPinButton(source, host, before, suffix) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'vo-pin-btn';
+        var en = !!(window._currentLang && window._currentLang() === 'en');
+        var label = (en ? 'Put slider on the map: ' : 'Pune sliderul pe hartă: ') + settingName(source);
+        button.title = label;
+        button.setAttribute('aria-label', label);
+        button.textContent = '⇕' + (suffix ? ' ' + suffix : '');
+        button._voSource = source;
+        button.addEventListener('click', function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+            selectSource(source, true);
+        });
+        host.insertBefore(button, before);
+    }
+
+    function discoverSlider(source) {
+        if (source._voWired || !source.parentElement || isDistanceId(source.id)) return;
+        var card = source.closest(LAYER_CARDS);
+        if (card) {
+            source._voToggle = card.querySelector('input[type="checkbox"]');
+            /* În ordinea preferinței: titlul dedicat, apoi textul rândului. */
+            var title = card.querySelector('.finland-layer-title') ||
+                card.querySelector('span > span:not([class])') ||
+                (card.classList.contains('cenagis-map-row') ? card.querySelector('div > div > div') : null) ||
+                card.querySelector('label');
+            var fixedName = card.id === 'firingPlansVectorOpacityRow' ? 'Planuri de Tragere vector' : '';
+            source._voName = function () { return fixedName || textOf(title); };
+            source._voCard = card;
+            source._voKey = sourceKey(source);
+            registerSource(source, { card: card });
+            return;
+        }
+        source._voName = function () { return settingName(source); };
+        source._voReadout = /opaci|alfa|alpha/i.test(source.getAttribute('aria-label') || '') ||
+            source.getAttribute('data-param') === 'opacity' || source.parentElement.classList.contains('vm-opacity')
+            ? percentageText : settingReadout(source);
+        source._voKey = sourceKey(source);
+
+        var parent = source.parentElement;
+        var dual = parent.classList.contains('vm-dual');
+        var summary = parent.tagName === 'SUMMARY';
+        var pin = dual || summary || parent.classList.contains('vm-pop') ||
+            parent.querySelectorAll('input[type="range"]').length > 1;
+        if (summary) source._voToggle = parent.querySelector('input[type="checkbox"]');
+        registerSource(source, { setting: true, pin: pin });
+        if (!pin) return;
+        if (dual) {
+            /* Cele două mânere sunt suprapuse: butoanele stau lângă, nu peste. */
+            var side = source.classList.contains('vm-dual-high') ? 'max' : 'min';
+            var range = parent.closest('.vm-range');
+            var head = range && range.querySelector('.vm-range-head');
+            if (head) addPinButton(source, head, null, side);
+            else addPinButton(source, parent.parentElement, parent.nextSibling, side);
+            return;
+        }
+        addPinButton(source, parent, source.nextSibling, '');
+    }
+
+    function watchPanelSliders() {
+        var panel = panelElement();
+        if (!panel || typeof panel.querySelectorAll !== 'function') return;
+        function scan() {
+            var list = panel.querySelectorAll('input[type="range"]');
+            for (var i = 0; i < list.length; i++) discoverSlider(list[i]);
+        }
+        scan();
+        if (typeof MutationObserver !== 'function' || !panel.nodeType) return;
+        var queued = false;
+        new MutationObserver(function () {
+            if (queued) return;
+            queued = true;
+            window.setTimeout(function () { queued = false; scan(); }, 0);
+        }).observe(panel, { childList: true, subtree: true });
+    }
+
     /* Înregistrarea unui slider de distanță/rază: aceeași interacțiune ca la
        opacitate (clic pe rând → oglindă + închiderea panoului), plus comutatorul
        stratului, care porneste/oprește și el oglinda. Rândul proprietar e
@@ -1343,6 +1507,7 @@
         var source = null;
         try { source = document.getElementById(def.id); } catch (e) { source = null; }
         if (!source) return;
+        source._voWired = true;
 
         var owner = source.parentElement;
         if (owner && typeof owner.closest === 'function') {
@@ -1474,6 +1639,7 @@
         /* Sliderele de distanță/rază ale straturilor de analiză: înregistrate
            explicit (vezi DISTANCE_SOURCES), cu dock de acțiune centrat jos. */
         for (var d = 0; d < DISTANCE_SOURCES.length; d++) registerDistanceSource(DISTANCE_SOURCES[d]);
+        watchPanelSliders();
 
         /* Keep `--slider-pct` filled progress live on every `<input type="range">`
            across the app (layer panel, vertical mirrors, country/CENAGIS rows,

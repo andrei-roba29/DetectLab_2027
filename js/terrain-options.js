@@ -946,13 +946,20 @@ window.buildTerrainOptions = function (rows, panels, refresh) {
             const span = Number(high.max) - Number(high.min) || 1;
             track.style.setProperty('--hi', (Number(high.value) - Number(high.min)) / span);
         };
+        // While dragging only the track is repainted: paint() would put the
+        // handles back on the values that are committed on “change”.
+        const fill = () => {
+            const span = Number(high.max) - Number(high.min) || 1;
+            track.style.setProperty('--lo', data.symmetric ? '0' : (Number(low.value) - Number(high.min)) / span);
+            track.style.setProperty('--hi', (Number(high.value) - Number(high.min)) / span);
+        };
         low.oninput = () => {
             if (Number(low.value) > Number(high.value)) low.value = high.value;
-            paint();
+            fill();
         };
         high.oninput = () => {
             if (!data.symmetric && Number(high.value) < Number(low.value)) high.value = low.value;
-            paint();
+            fill();
         };
         low.onchange = () => {
             commitRange(Number(low.value), Math.max(Number(high.value), Number(low.value)));
@@ -2912,13 +2919,17 @@ window.buildTerrainOptions = function (rows, panels, refresh) {
             track.style.setProperty('--lo', (Number(low.value) - 1) / 5);
             track.style.setProperty('--hi', (Number(high.value) - 1) / 5);
         };
+        const fill = () => {
+            track.style.setProperty('--lo', (Number(low.value) - 1) / 5);
+            track.style.setProperty('--hi', (Number(high.value) - 1) / 5);
+        };
         low.oninput = () => {
             if (Number(low.value) > Number(high.value)) low.value = high.value;
-            paint();
+            fill();
         };
         high.oninput = () => {
             if (Number(high.value) < Number(low.value)) high.value = low.value;
-            paint();
+            fill();
         };
         low.onchange = () => {
             d.inner = 2 ** Number(low.value);
