@@ -1291,7 +1291,9 @@
 //   effects in 3D only inside a chosen 1 km area (js/viz-area-3d.js).
 // v536: APM TRAIN settlements come from detectlab_global (apm-global-sites.js).
 // APM TRAIN: Romania back on the RAN repertory.
-const CACHE_NAME = 'detectlab-v540-apm-widen-inventories';
+// v542: the 1 km area picker shows the point and circle and waits for
+// “See in 3D” (js/viz-area-3d.js, js/lidar-3d-focus.js).
+const CACHE_NAME = 'detectlab-v542-3d-area-confirm';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -2833,8 +2835,10 @@ const PRECACHE_URLS = [
   'js/map3d-mirror.js?v=20261216-layer-export',
   // v433: standalone catalogue LiDAR layers join the existing whole-layer /
   // 1 km focus picker, retaining their live per-sublayer settings.
+  'js/lidar-3d-focus.js?v=20261229-3d-area-confirm',
   'js/lidar-3d-focus.js?v=20261226-pwa-hillshade-disc',
   // v535: the mobile 1 km area (see the CACHE_NAME note).
+  'js/viz-area-3d.js?v=20261229-3d-area-confirm',
   'js/viz-area-3d.js?v=20261227-mobile-viz-area',
   'js/terrain-gl.js?v=20261227-mobile-viz-area',
   'js/visualization-modes.js?v=20261227-mobile-viz-area',
