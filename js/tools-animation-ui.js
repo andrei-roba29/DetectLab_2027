@@ -353,7 +353,7 @@ window.initToolsAnimation = function (section, ctx) {
             }
             E.exportVideo().then((result) => {
                 if (result) UI.toast(fmt('exported', { name: result.filename }));
-                else if (E.state.status && E.state.status.key === 'failed') UI.toast(t('statusFailed'), 'error');
+                else if (E.state.status && E.state.status.key === 'failed') UI.toast(fmt('statusFailed', E.state.status.params), 'error');
             }).catch((error) => UI.toast(String(error && error.message ? error.message : error), 'error'));
         } else if (action === 'rename') startRename(button.closest('.tl-video'));
         else if (action === 'download' || action === 'remove') {

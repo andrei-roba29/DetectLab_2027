@@ -82,7 +82,7 @@ const skin = read('css/map3d-terrain.css');
 const TAG = '20261215-live-lighting';           /* MapLibre itself (6.22.0)             */
 const TAG_3D = '20261223-hist-zoom-clamp';       /* mirror (canvas tiles)          */
 const TAG_VIEWER = '20261227-mobile-viz-area'; /* viewer (js)           */
-const TAG_CSS = '20261226-anim-minus-button';  /* viewer skin (css)              */
+const TAG_CSS = '20261231-animation-panel';  /* viewer skin (css)              */
 const TAG_FOCUS = '20261226-pwa-hillshade-disc'; /* LiDAR focus (3D, one disc)   */
 const TAG_REGISTRY = '20261226-bukowina1856-premium'; /* shared registry (re-tagged by v534: bukowina1856 premium sublayers) */
 
@@ -687,27 +687,26 @@ const TAG_REGISTRY = '20261226-bukowina1856-premium'; /* shared registry (re-tag
            viewer.includes("'.m3d-base-alpha'") && viewer.includes('aria-expanded') &&
            !viewer.includes('m3d-globe') && viewer.includes('rollEnabled: false'),
         'the 3D bar carries the Animation camera button and the LiDAR / basemap opacity sliders');
-    /* The Animation window (v510): the minimize control is the compact
-     * '−' button in the header's top-right corner — no bottom-bar button,
-     * no header chevron — the body never scrolls sideways, and the fold's
-     * .tl-* controls are re-skinned from the sheet's light theme to the
-     * window's dark glass. */
-    assert(viewer.includes('class="m3d-anim-min" aria-expanded="true" aria-controls="map3d-animation-body">−</button>') &&
-           viewer.includes("min.textContent = collapsed ? '+' : '−'") &&
-           !viewer.includes('m3d-anim-foot') && !viewer.includes('m3d-anim-min-label') &&
-           !viewer.includes('m3d-anim-up'),
-        "the Animation window minimizes from the header's top-right '−' button");
+    /* The Animation window: an 'X' in the header's top-right corner closes
+     * it (no minimize state any more), the body never scrolls sideways, and
+     * the fold's .tl-* controls are re-skinned from the sheet's light theme
+     * to the window's dark glass. */
+    assert(viewer.includes('class="m3d-anim-close"') &&
+           viewer.includes("animWindow.querySelector('.m3d-anim-close').addEventListener('click'") &&
+           !viewer.includes('m3d-anim-min') && !viewer.includes('setAnimationCollapsed'),
+        "the Animation window closes from the header's top-right 'X' button");
     const animBodyRule = (skin.match(/\.m3d-anim-body \{[^}]*\}/) || [''])[0];
     assert(animBodyRule.includes('overflow-x: hidden') && animBodyRule.includes('overflow-y: auto'),
         'the Animation window body scrolls vertically only');
-    assert(skin.includes('#map3d-animation-window .tl-body .tl-btn') &&
-           skin.includes('#map3d-animation-window .tl-body .tl-btn[aria-pressed="true"]') &&
-           skin.includes('#map3d-animation-window .tl-body .tl-switch input:checked + i') &&
-           skin.includes('#map3d-animation-window .tl-body .tl-input'),
+    assert(skin.includes('#map3d-animation-window.m3d-anim-window .tl-body .tl-btn') &&
+           skin.includes('#map3d-animation-window.m3d-anim-window .tl-body .tl-btn[aria-pressed="true"]') &&
+           skin.includes('#map3d-animation-window.m3d-anim-window .tl-body .tl-switch input:checked + i') &&
+           skin.includes('#map3d-animation-window.m3d-anim-window .tl-body .tl-input') &&
+           !/#map3d-animation-window \.tl-body \.tl-btn/.test(skin),
         "the fold's controls are re-skinned to the window's dark glass");
-    assert(skin.includes('.m3d-anim-min {') && skin.includes('margin-left: auto') &&
-           skin.includes('width: 28px') && !skin.includes('.m3d-anim-foot'),
-        "the minimize button is the compact corner '−' control, pushed to the header's right edge");
+    assert(skin.includes('.m3d-anim-close {') && skin.includes('margin-left: auto') &&
+           !skin.includes('.m3d-anim-min'),
+        "the close button is pushed to the header's right edge");
     /* A live 2D map, so §6 can drive the real mirror → viewer path: the
      * Romanian 1 m hillshade, added exactly as map-app.js adds it (an ArcGIS
      * XYZ tile layer with the stylesheet's blend class). */

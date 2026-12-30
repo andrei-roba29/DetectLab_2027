@@ -51,7 +51,7 @@ function specificity(selector) {
     return [ids, classes, elements];
 }
 
-const TAG = '20261226-anim-minus-button';
+const TAG = '20261231-animation-panel';
 let passed = 0;
 function ok(label) { passed += 1; console.log('  ✓ ' + label); }
 

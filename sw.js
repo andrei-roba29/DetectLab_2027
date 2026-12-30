@@ -1297,7 +1297,7 @@
 // “See in 3D” (js/viz-area-3d.js, js/lidar-3d-focus.js).
 // v543: the Sun Shadow Calculator is also in the layers window, under
 // Lighting Effects (js/tools.js, css/tools.css).
-const CACHE_NAME = 'detectlab-v543-sun-calculator-layers';
+const CACHE_NAME = 'detectlab-v544-animation-panel';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1409,7 +1409,7 @@ const PRECACHE_URLS = [
   // v489: the LiDAR hillshade lit live without a readable archive (see the CACHE_NAME note).
   'js/terrain-tiles.js?v=13',
   'js/visualization-modes.js?v=20261226-pwa-hillshade-disc',
-  'js/map3d-terrain.js?v=20261226-hillshade-late-header',
+  'js/map3d-terrain.js?v=20261231-animation-panel',
   // v486: „Austro-Ungaria sec XIX” (PMTiles) — see the CACHE_NAME note.
   'js/historical-pmtiles.js?v=20261223-hist-lowzoom-guard',
   // v488: the historical-world catalogue's panel rows (see the CACHE_NAME note).
@@ -1423,7 +1423,7 @@ const PRECACHE_URLS = [
   'js/map3d-terrain.js?v=20261223-lidar-relight',
   'js/layer-registry.js?v=20261223-hist-lowzoom-guard',
   'js/translations.js?v=20261222-austro-hungary-19',
-  'js/map-app.js?v=20261224-drawing-window-pin',
+  'js/map-app.js?v=20261231-animation-panel',
   'js/layer-panel-rows.js?v=20261223-hist-world-maps',
   'js/vertical-opacity-control.js?v=20261223-hist-world-maps',
   'js/subscriptions.js?v=20261223-hist-world-maps',
@@ -1484,8 +1484,8 @@ const PRECACHE_URLS = [
   // (see the CACHE_NAME note). js/lidar-source.generated.js is NOT here: it
   // carries the signed URL and does not exist without the environment variable.
   'js/lidar-source.js?v=20261220-lidar-source',
-  'js/map3d-terrain.js?v=20261226-hillshade-late-header',
-  'css/map3d-terrain.css?v=20261226-anim-minus-button',
+  'js/map3d-terrain.js?v=20261231-animation-panel',
+  'css/map3d-terrain.css?v=20261231-animation-panel',
   'js/layer-registry.js?v=20261225-animation-window',
   'js/heritage-global.js?v=20261225-animation-window',
   'js/map3d-live-lighting.js?v=4',
@@ -1493,7 +1493,7 @@ const PRECACHE_URLS = [
   // v480: visualization modes in the layers window (see the CACHE_NAME note).
   'js/visualization-modes.js?v=15',
   'js/terrain-options.js?v=9',
-  'js/tools.js?v=20261230-sun-calculator-layers',
+  'js/tools.js?v=20261231-animation-panel',
   'css/tools.css?v=20261230-sun-calculator-layers',
   'js/terrain-sheet.js?v=10',
   'js/terrain-sheet.js?v=9',
@@ -1878,19 +1878,19 @@ const PRECACHE_URLS = [
   // v471: the Tools section (js/tools.js loads the tools-*.js files below when
   // one of the four folds is first opened; Terra Draw, its adapters and
   // FlatGeobuf load with the Drawing tool).
-  'js/tools.js?v=20261224-drawing-window-pin', 'css/tools.css?v=20261224-drawing-window-pin',
-  'css/map-drawing-window.css?v=20261224-drawing-window-pin',
-  'js/tools-drawing-sync.js?v=20261224-drawing-window-pin',
-  'js/map-drawing-window.js?v=20261224-drawing-window-pin', 'js/terrain-sheet.js?v=7',
+  'js/tools.js?v=20261231-animation-panel', 'css/tools.css?v=20261231-animation-panel',
+  'css/map-drawing-window.css?v=20261231-animation-panel',
+  'js/tools-drawing-sync.js?v=20261231-animation-panel',
+  'js/map-drawing-window.js?v=20261231-animation-panel', 'js/terrain-sheet.js?v=7',
   'js/terrain-options.js?v=7', 'js/visualization-modes.js?v=9', 'js/terrain-export.js?v=3',
   'js/map3d-terrain.js?v=20261217-tools',
-  'js/tools-store.js?v=20261224-drawing-window-pin', 'js/tools-ui.js?v=20261224-drawing-window-pin',
-  'js/tools-solar.js?v=20261224-drawing-window-pin', 'js/tools-elevation.js?v=20261224-drawing-window-pin',
-  'js/tools-routing.js?v=20261224-drawing-window-pin', 'js/tools-drawing-format.js?v=20261224-drawing-window-pin',
-  'js/tools-map.js?v=20261224-drawing-window-pin', 'js/tools-profile-chart.js?v=20261224-drawing-window-pin',
-  'js/tools-drawing.js?v=20261224-drawing-window-pin', 'js/tools-drawing-ui.js?v=20261224-drawing-window-pin',
-  'js/tools-elevation-ui.js?v=20261224-drawing-window-pin', 'js/tools-solar-ui.js?v=20261224-drawing-window-pin',
-  'js/tools-animation.js?v=20261224-drawing-window-pin', 'js/tools-animation-ui.js?v=20261224-drawing-window-pin',
+  'js/tools-store.js?v=20261231-animation-panel', 'js/tools-ui.js?v=20261231-animation-panel',
+  'js/tools-solar.js?v=20261231-animation-panel', 'js/tools-elevation.js?v=20261231-animation-panel',
+  'js/tools-routing.js?v=20261231-animation-panel', 'js/tools-drawing-format.js?v=20261231-animation-panel',
+  'js/tools-map.js?v=20261231-animation-panel', 'js/tools-profile-chart.js?v=20261231-animation-panel',
+  'js/tools-drawing.js?v=20261231-animation-panel', 'js/tools-drawing-ui.js?v=20261231-animation-panel',
+  'js/tools-elevation-ui.js?v=20261231-animation-panel', 'js/tools-solar-ui.js?v=20261231-animation-panel',
+  'js/tools-animation.js?v=20261231-animation-panel', 'js/tools-animation-ui.js?v=20261231-animation-panel',
   'js/vendor/terra-draw.umd.js', 'js/vendor/terra-draw-maplibre-gl-adapter.umd.js',
   'js/vendor/terra-draw-leaflet-adapter.umd.js', 'js/vendor/flatgeobuf-geojson.min.js',
   // MediaBunny (MP4 export) is an ES module the Animation tool imports on its

@@ -18,7 +18,7 @@ const zlib = require('zlib');
 
 const root = __dirname;
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
-const VERSION = '20261224-drawing-window-pin';
+const VERSION = '20261231-animation-panel';
 const TOOL_FILES = ['tools-store', 'tools-ui', 'tools-solar', 'tools-elevation', 'tools-routing', 'tools-drawing-format', 'tools-map',
     'tools-profile-chart', 'tools-drawing', 'tools-drawing-ui', 'tools-elevation-ui', 'tools-solar-ui', 'tools-animation', 'tools-animation-ui'];
 
@@ -33,7 +33,7 @@ const check = (ok, what, detail) => {
 const html = read('index.html');
 const sw = read('sw.js');
 const css = read('css/tools.css');
-for (const asset of ['js/tools.js?v=20261224-drawing-window-pin', 'css/tools.css?v=20261224-drawing-window-pin', 'js/terrain-sheet.js?v=9']) {
+for (const asset of ['js/tools.js?v=20261231-animation-panel', 'css/tools.css?v=20261231-animation-panel', 'js/terrain-sheet.js?v=9']) {
     check(html.includes(asset) && sw.includes(asset), 'index.html and sw.js carry ' + asset);
 }
 for (const name of TOOL_FILES) {
