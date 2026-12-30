@@ -33,7 +33,7 @@ const check = (ok, what, detail) => {
 const html = read('index.html');
 const sw = read('sw.js');
 const css = read('css/tools.css');
-for (const asset of ['js/tools.js?v=20261231-animation-panel', 'css/tools.css?v=20261231-animation-panel', 'js/terrain-sheet.js?v=9']) {
+for (const asset of ['js/tools.js?v=20261231-layers-elevation', 'css/tools.css?v=20261231-layers-elevation', 'js/terrain-sheet.js?v=9']) {
     check(html.includes(asset) && sw.includes(asset), 'index.html and sw.js carry ' + asset);
 }
 for (const name of TOOL_FILES) {
