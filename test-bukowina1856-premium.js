@@ -45,7 +45,7 @@ const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 const BASE = 'https://dacboefvooxgsngxkavx.supabase.co/storage/v1/object/public/Harti/bukowina1856/';
 const TAG = '20261226-bukowina1856-premium';
-const CACHE = 'detectlab-v544-animation-panel';
+const CACHE = 'detectlab-v545-report-train-sites';
 
 const EXPECTED = [
     {
@@ -554,8 +554,9 @@ async function legendariumSuite() {
 {
     for (const file of ['js/layer-registry.js', 'js/historical-pmtiles.js', 'js/historical-bukowina1856.js',
                         'js/map-app.js', 'js/subscriptions.js', 'js/translations.js']) {
-        assert.ok(html.includes(file + '?v=' + TAG), 'index.html tags ' + file);
-        assert.ok(sw.includes("'" + file + '?v=' + TAG + "'"), 'sw.js precaches ' + file);
+        const tag = file === 'js/translations.js' ? '20261231-report-train-sites' : TAG;
+        assert.ok(html.includes(file + '?v=' + tag), 'index.html tags ' + file);
+        assert.ok(sw.includes("'" + file + '?v=' + tag + "'"), 'sw.js precaches ' + file);
     }
     assert.ok(sw.includes("const CACHE_NAME = '" + CACHE + "';"), 'cache bumped to v534');
     assert.ok(!html.includes('js/historical-pmtiles.js?v=20261223-hist-lowzoom-guard'),

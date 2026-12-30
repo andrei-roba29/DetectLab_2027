@@ -70,7 +70,7 @@ assert.match(index, /id="mapLock"/, 'the members-only lock overlay is restored')
 
 /* ── 4. Script order: gate → dock → map-app (ArcGIS basemap) ── */
 const order = [
-    'js/translations.js?v=20261226-bukowina1856-premium',
+    'js/translations.js?v=20261231-report-train-sites',
     'js/globe-arcgis-gate.js?v=20261013-handoff-zoom',
     'js/globe-country-picker.js?v=20261219-default-basemaps',
     'js/country-dock.js?v=20261224-search-country-switch',

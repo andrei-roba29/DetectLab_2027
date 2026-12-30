@@ -12,7 +12,7 @@
 (function (root) {
     'use strict';
 
-    var WORKER_URL = 'js/apm-next/apm-worker.js?v=20261109-apm-run-overlay';
+    var WORKER_URL = 'js/apm-next/apm-worker.js?v=20261231-report-train-sites';
     var DEBUG_KEY = 'apmDebug';                    // shared with apm-providers.js
     var TRAIN_AREA_KM = 50;
 
@@ -1785,7 +1785,10 @@
                     waterClasses: core().WATER_CLASSES.filter(function (c) { return els.water[c].checked; }),
                     workerUrl: WORKER_URL,
                     token: opts.token,
-                    onProgress: reportProgress
+                    onProgress: reportProgress,
+                    // The report accepts medium and high ground too; the map only
+                    // draws very-high polygons because its heatmap shows the rest.
+                    allClasses: true
                 };
                 startReportPreview(params);
                 return pipe().runTrain(state.trainSession, params).then(function (res) {
@@ -1800,6 +1803,7 @@
             centre: centre, radiusKm: opts.radiusKm,
             token: opts.token, onProgress: reportProgress
         });
+        params.allClasses = true;
         return pipe().runManual(state.manualSession, params).then(function (res) {
             res.mode = 'custom';
             return res;

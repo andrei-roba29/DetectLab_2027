@@ -913,10 +913,14 @@
         // Nota despre linkuri diferă: în RO duce la RAN / CIMEC, în DK la
         // fișa Fund og Fortidsminder (CC0), în restul lumii la registrul
         // național/regional care listează situl.
-        var noteKey = model && model.meta && model.meta.region === 'DK' ? 'arch_report_sites_note_dk'
+        var noteKey = model && model.meta && model.meta.siteSource === 'global' ? 'arch_report_sites_note_global'
+            : model && model.meta && model.meta.region === 'DK' ? 'arch_report_sites_note_dk'
             : model && model.meta && model.meta.region === 'WORLD' ? 'arch_report_sites_note_world'
             : 'arch_report_sites_note';
         pt.para(tr(noteKey), { size: 8, color: C.muted });
+        // The source licences (CC BY) require the credit wherever the data shows.
+        var credits = (model && model.meta && model.meta.siteCredits) || [];
+        if (credits.length) pt.para(credits.join('; '), { size: 8, color: C.muted });
         return pt.finishPage();
     }
 

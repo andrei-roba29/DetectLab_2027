@@ -246,7 +246,7 @@ importScripts(
         var fc = P.polygonise(res.score, state.analysis.grid, m.thresholds, {
             minAreaM2: m.minAreaM2 == null ? 2500 : m.minAreaM2,
             smoothIters: m.smoothIters == null ? 1 : m.smoothIters,
-            highestOnly: true, exclusionMask: state.analysis.exclusionMask
+            highestOnly: m.allClasses !== true, exclusionMask: state.analysis.exclusionMask
         });
         DetectLabApmExplain.attach(fc,res.score,state.analysis,m.mode,cfg,m.thresholds.veryhigh);
         var H = DetectLabApmHeatmap;

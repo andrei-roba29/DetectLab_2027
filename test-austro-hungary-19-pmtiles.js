@@ -41,7 +41,7 @@ const CREDIT = 'österreichisch-ungarischen Monarchie (1:75 000)';
 const TITLE_RO = 'Austro-Ungaria sec XIX';
 const COUNTRIES = ['AT', 'BA', 'HR', 'CZ', 'HU', 'IT', 'MD', 'ME', 'PL', 'RO', 'RS', 'SK', 'SI', 'UA'];
 const TAG = '20261223-hist-world-maps'; /* re-tagged by v488 (historical-world catalogue); translations.js kept its v486 tag */
-const TAG_TRANSLATIONS = '20261226-bukowina1856-premium';  // re-tagged by v534 (bukowina1856 premium)  // re-tagged by v507 (exclusion D strings)
+const TAG_TRANSLATIONS = '20261231-report-train-sites';  // re-tagged by v534 (bukowina1856 premium)  // re-tagged by v507 (exclusion D strings)
 const UI_LANGS = ['en', 'ro', 'de', 'fr', 'it', 'es', 'pl', 'uk', 'hu', 'cs', 'sk', 'nl', 'bg', 'el', 'pt', 'da', 'sv', 'no', 'fi', 'et', 'lv', 'lt', 'hr', 'sr', 'sl'];
 const BOX = [10.33, 40.25, 28.02, 53.00];            /* west, south, east, north */
 

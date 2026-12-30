@@ -174,7 +174,7 @@ function domHarness(reduced = false) {
         assert(/const CACHE_NAME = 'detectlab-v\d+-[a-z0-9-]+';/.test(sw));
         assert(html.indexOf('<script src="js/apm-next/apm-loading-preview.js') < html.indexOf('<script src="js/apm-next/apm-ui.js'));
         for (const f of ['apm-raster', 'apm-worker', 'apm-loading-preview'])
-            assert(sw.includes('js/apm-next/' + f + '.js?v=20261109-apm-run-overlay'));
+            assert(sw.includes('js/apm-next/' + f + '.js?v=' + (f === 'apm-worker' ? '20261231-report-train-sites' : '20261109-apm-run-overlay')));
         for (const f of ['apm-ui', 'apm-i18n'])
             assert(sw.includes('js/apm-next/' + f + '.js?v=20261109-apm-ariadne-grid'));
         assert(sw.includes('js/apm-next/apm-pipeline.js?v=20261109-apm-ariadne-grid'));
