@@ -747,6 +747,17 @@
         return true;
     }
 
+    /* Draw a proposed area and bring it on screen: from a country-wide view a
+     * 1 km circle is only a few pixels wide. */
+    function showArea(focus) {
+        if (!drawDisc(focus, { fill: true })) return false;
+        var map = leafletMap();
+        if (map.fitBounds && discState.circle.getBounds && map.getZoom() < 12) {
+            map.fitBounds(discState.circle.getBounds(), { padding: [40, 40], animate: false });
+        }
+        return true;
+    }
+
     function clearDisc() {
         var map = leafletMap();
         [discState.circle, discState.dot, discState.preview].forEach(function (layer) {
@@ -763,6 +774,9 @@
      * disabled, or when the focused LiDAR layer itself was removed, the 2D
      * marker must disappear and the 3D view must not teleport to the old disc. */
     function syncDiscWithLidarState() {
+        /* A point being picked draws layers of its own (and may have no LiDAR
+         * at all: relief and lighting use the same picker). */
+        if (picking.active) return;
         var layers = activeLayers();
         var api = viewer();
         var focus = api && api.getLidarFocus ? api.getLidarFocus() : null;
@@ -856,7 +870,14 @@
             var latlng = event && event.latlng;
             if (!latlng) return;
             var onPick = picking.onPick;
-            endPick({ silent: true });
+            if (options.keep) {
+                /* The pick stays open for another tap; only the hover preview goes. */
+                map.off('mousemove', picking.moveHandler);
+                if (discState.preview) map.removeLayer(discState.preview);
+                discState.preview = null;
+            } else {
+                endPick({ silent: true });
+            }
             if (typeof onPick === 'function') onPick({ lat: latlng.lat, lng: latlng.lng });
         };
         picking.keyHandler = function (event) {
@@ -1418,6 +1439,7 @@
 
     function cancelDialog() {
         dialog.stop = true;
+        if (picking.active && root.DLVizArea && root.DLVizArea.hideBar) root.DLVizArea.hideBar();
         endPick({});
         /* Cancelling a window that was expanded from the dock folds it back
          * into the dock — the prepared focus is still in the 3D view, so
@@ -1432,20 +1454,52 @@
         /* The card steps aside so the whole map is clickable: the crosshair
          * cursor says what the next tap does, and Escape backs out of it. */
         if (dialog.card) dialog.card.hidden = true;
+        /* Under the 1 km rule (mobile) the tap only proposes the area: it stays
+         * on the map until “See in 3D” in the bottom bar confirms it. */
+        var area = root.DLVizArea;
+        var confirmOnMap = !!(area && area.showBar && (dialog.forceDisc || area.isMobile()));
+        var previousPoint = dialog.point;
+        var previousDisc = discState.focus;
+        var bar = null;
+        function restoreDisc() {
+            clearDisc();
+            if (previousDisc) drawDisc(previousDisc);
+        }
         beginPick({
             radiusKm: dialog.radiusKm,
+            keep: confirmOnMap,
             onPick: function (point) {
                 dialog.point = { lat: point.lat, lng: point.lng, picked: true };
+                if (confirmOnMap) {
+                    showArea({ lat: point.lat, lng: point.lng, radiusKm: dialog.radiusKm });
+                    bar.ready();
+                    return;
+                }
                 if (dialog.card) dialog.card.hidden = false;
                 refreshPlan({ restart: true });
                 paintDialog();
                 if (dialog.el.go && dialog.el.go.focus) { try { dialog.el.go.focus(); } catch (e) { /* ignore */ } }
             },
-            onCancel: function () { cancelPick(); }
+            onCancel: function () {
+                if (confirmOnMap) { area.hideBar(); dialog.point = previousPoint; restoreDisc(); }
+                cancelPick();
+            }
+        });
+        if (!confirmOnMap) return;
+        bar = area.showBar(function () {
+            cancelPick();
+            refreshPlan({ restart: true });
+            paintDialog();
+            confirmDialog();
+        }, function () {
+            dialog.point = previousPoint;
+            restoreDisc();
+            cancelPick();
         });
     }
 
     function cancelPick() {
+        if (picking.active && root.DLVizArea && root.DLVizArea.hideBar) root.DLVizArea.hideBar();
         endPick({});
         if (dialog.card) dialog.card.hidden = false;
     }
@@ -2178,6 +2232,7 @@
         buildFocus: buildFocus,
         applyFocus: applyFocus,
         drawDisc: drawDisc,
+        showArea: showArea,
         clearDisc: clearDisc,
         beginPick: beginPick,
         endPick: endPick,
