@@ -162,34 +162,34 @@ window.initDetectLabTools = function (body) {
         fold.appendChild(note);
     });
 
-    /* The Sun Shadow Calculator is also offered in the layers window, right
-     * under Lighting Effects. There is ONE calculator (one light, one point on
-     * the map): the place where it is opened gets it, the other keeps a closed
-     * header in its spot. */
-    const sunStub = document.createElement('details');
-    sunStub.className = 'ts-tools';
-    sunStub.appendChild(document.createElement('summary'));
+    /* The Elevation Picker is also offered in the layers window, right under
+     * Lighting Effects. There is ONE picker (one point, one profile): the place
+     * where it is opened gets it, the other keeps a closed header in its spot.
+     * (.vm-sun is the layers-window skin, css/tools.css.) */
+    const pickerStub = document.createElement('details');
+    pickerStub.className = 'ts-tools';
+    pickerStub.appendChild(document.createElement('summary'));
     const nameStub = () => {
-        sunStub.firstChild.textContent = window._currentLang && window._currentLang() === 'ro'
-            ? 'Calculator de umbre solare' : 'Sun Shadow Calculator';
+        pickerStub.firstChild.textContent = window._currentLang && window._currentLang() === 'ro'
+            ? 'Selector de elevație' : 'Elevation Picker';
     };
     const lighting = document.querySelector('#vizPanel [data-mode="lighting"]');
     if (lighting) {
-        sunStub.classList.add('vm-sun');
+        pickerStub.classList.add('vm-sun');
         nameStub();
-        lighting.after(sunStub);
-        sunStub.addEventListener('toggle', () => {
-            if (!sunStub.open) return;
-            const sun = folds.sun;
+        lighting.after(pickerStub);
+        pickerStub.addEventListener('toggle', () => {
+            if (!pickerStub.open) return;
+            const picker = folds.elevation;
             const here = document.createComment('');
-            sunStub.replaceWith(here);
-            sun.replaceWith(sunStub);
-            here.replaceWith(sun);
-            const inPanel = sun.parentNode === lighting.parentNode;
-            sun.classList.toggle('vm-sun', inPanel);
-            sunStub.classList.toggle('vm-sun', !inPanel);
-            sunStub.open = false;
-            sun.open = true;
+            pickerStub.replaceWith(here);
+            picker.replaceWith(pickerStub);
+            here.replaceWith(picker);
+            const inPanel = picker.parentNode === lighting.parentNode;
+            picker.classList.toggle('vm-sun', inPanel);
+            pickerStub.classList.toggle('vm-sun', !inPanel);
+            pickerStub.open = false;
+            picker.open = true;
         });
     }
 

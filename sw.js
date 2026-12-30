@@ -1297,7 +1297,7 @@
 // “See in 3D” (js/viz-area-3d.js, js/lidar-3d-focus.js).
 // v543: the Sun Shadow Calculator is also in the layers window, under
 // Lighting Effects (js/tools.js, css/tools.css).
-const CACHE_NAME = 'detectlab-v545-report-train-sites';
+const CACHE_NAME = 'detectlab-v546-layers-elevation';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1493,8 +1493,8 @@ const PRECACHE_URLS = [
   // v480: visualization modes in the layers window (see the CACHE_NAME note).
   'js/visualization-modes.js?v=15',
   'js/terrain-options.js?v=9',
-  'js/tools.js?v=20261231-animation-panel',
-  'css/tools.css?v=20261230-sun-calculator-layers',
+  'js/tools.js?v=20261231-layers-elevation',
+  'css/tools.css?v=20261231-layers-elevation',
   'js/terrain-sheet.js?v=10',
   'js/terrain-sheet.js?v=9',
   'css/terrain-sheet.css?v=8',
@@ -1878,7 +1878,7 @@ const PRECACHE_URLS = [
   // v471: the Tools section (js/tools.js loads the tools-*.js files below when
   // one of the four folds is first opened; Terra Draw, its adapters and
   // FlatGeobuf load with the Drawing tool).
-  'js/tools.js?v=20261231-animation-panel', 'css/tools.css?v=20261231-animation-panel',
+  'js/tools.js?v=20261231-layers-elevation', 'css/tools.css?v=20261231-layers-elevation',
   'css/map-drawing-window.css?v=20261231-animation-panel',
   'js/tools-drawing-sync.js?v=20261231-animation-panel',
   'js/map-drawing-window.js?v=20261231-animation-panel', 'js/terrain-sheet.js?v=7',

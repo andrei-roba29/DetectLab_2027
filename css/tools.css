@@ -326,7 +326,7 @@
     :is(#terrainSheet .ts-tools, #vizPanel .vm-sun, #map3d-animation-window, #map-drawing-window) .tl-spin svg { animation: none; }
 }
 
-/* The calculator in the layers window (under Lighting Effects): the sheet's
+/* The Elevation Picker in the layers window (under Lighting Effects): the sheet's
  * light controls, repainted for the window's dark cards. */
 #vizPanel .vm-sun {
     margin-bottom: 8px; padding: 0 10px; border-radius: 12px; font-size: 13px;
@@ -347,4 +347,14 @@
 #vizPanel .vm-sun :is(input[type=number], .tl-text) { color: inherit; background: rgba(255,255,255,.06); border: 1px solid var(--vm-border, rgba(255,255,255,.18)); border-radius: 6px; padding: 5px 8px; }
 #vizPanel .vm-sun input[type=range] { accent-color: var(--vm-accent, #7e5ed6); }
 #vizPanel .vm-sun .tl-switch input:checked + i { background: var(--vm-accent, #7e5ed6); }
+#vizPanel .vm-sun .tl-btn { height: 36px; min-height: 0; border-radius: 9px; background: rgba(255,255,255,.06); border: 1px solid var(--vm-border, rgba(255,255,255,.18)); color: inherit; box-shadow: none; }
+#vizPanel .vm-sun .tl-btn:hover { background: rgba(255,255,255,.12); }
+#vizPanel .vm-sun :is(.tl-btn.is-on, .tl-btn[aria-pressed=true]) { background: var(--vm-accent, #7e5ed6); border-color: var(--vm-accent, #7e5ed6); color: #fff; }
+#vizPanel .vm-sun .tl-btn:disabled { background: rgba(255,255,255,.03); color: rgba(255,255,255,.35); }
+#vizPanel .vm-sun :is(.tl-select, .tl-input) { color: inherit; background-color: rgba(255,255,255,.06); border: 1px solid var(--vm-border, rgba(255,255,255,.18)); }
+#vizPanel .vm-sun .tl-select option { color: #131313; background: #fff; }
+#vizPanel .vm-sun :is(.tl-input:disabled, .tl-select:disabled) { color: rgba(255,255,255,.35); background-color: rgba(255,255,255,.03); }
+#vizPanel .vm-sun .tl-chart { background: rgba(255,255,255,.05); }
+#vizPanel .vm-sun :is(.tl-legend, .tl-cap, [role=status], .tl-coords) { color: var(--vm-muted, #aaa); }
+#vizPanel .vm-sun .tl-switch > span { color: inherit; }
 #terrainSheet .vo-pin-btn { display: none; }
