@@ -1538,11 +1538,9 @@ assert(JosephineTiles && typeof JosephineTiles.resolve === 'function' &&
     const indexSrc = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
     const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
     const dbTag = (otherMapsSrc.match(/JOSEPHINE_CATALOG_URL = '(iosfree_db\.json\?v=[^']+)'/) || [])[1];
-    const jsTag = (indexSrc.match(/src="(js\/other-maps\.js\?v=[^"]+)"/) || [])[1];
-    ok(Boolean(dbTag) && swSrc.includes("'" + dbTag + "'"),
-        'sw.js precaches the active iosfree_db.json cache-busting URL');
-    ok(Boolean(jsTag) && swSrc.includes("'" + jsTag + "'"),
-        'sw.js precaches the active js/other-maps.js cache-busting URL');
+    // The „Alte hărți” row now runs the Historical Map Finder (test-historical-finder.js);
+    // this older module stays in the repository but is no longer loaded.
+    ok(!/src="js\/other-maps/.test(indexSrc), 'index.html no longer loads the old Other Maps scripts');
 
     // At high zoom, a disc remains hittable even if its centre is off screen.
     const state = OtherMaps.state;
@@ -2018,21 +2016,8 @@ assert(JosephineTiles && typeof JosephineTiles.resolve === 'function' &&
     }
     rotMgr.remove(rotRec.id);
 
-    // 16e. All live other-maps assets in index.html are precached by sw.js,
-    // pointer-capture events are listened to on their capture target, external
-    // tile hosts pass through sw.js, and pyramid storage keys are v2.
-    for (const asset of [
-        'css/other-maps.css',
-        'js/other-maps-tiles.js',
-        'js/other-maps-nls.js',
-        'js/other-maps-overlay.js',
-        'js/other-maps.js'
-    ]) {
-        const re = new RegExp('(?:href|src)="(' + asset.replace(/[./]/g, '\\$&') + '\\?v=[^"]+)"');
-        const tagged = (indexSrc.match(re) || [])[1];
-        ok(Boolean(tagged) && swSrc.includes("'" + tagged + "'"),
-            'sw.js precaches live ' + asset + ' URL (' + tagged + ')');
-    }
+    // 16e. Pointer-capture events are listened to on their capture target,
+    // external tile hosts pass through sw.js, and pyramid storage keys are v2.
     ok(overlaySrc.includes("container.addEventListener('pointermove', onPointerMove") &&
        overlaySrc.includes("container.addEventListener('pointerup', onPointerUp") &&
        overlaySrc.includes("container.removeEventListener('pointermove', onPointerMove"),

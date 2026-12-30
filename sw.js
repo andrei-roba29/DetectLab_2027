@@ -1297,7 +1297,11 @@
 // “See in 3D” (js/viz-area-3d.js, js/lidar-3d-focus.js).
 // v543: the Sun Shadow Calculator is also in the layers window, under
 // Lighting Effects (js/tools.js, css/tools.css).
-const CACHE_NAME = 'detectlab-v546-layers-elevation';
+// v547-historical-finder: „Alte hărți” is now the Historical Map Finder (pick an
+//   area and radius, list the maps there, star favourites). Adds
+//   css/historical-finder.css, js/historical-finder*.js and the finder
+//   catalogue. See HISTORICAL_FINDER.md.
+const CACHE_NAME = 'detectlab-v547-historical-finder';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1463,7 +1467,10 @@ const PRECACHE_URLS = [
   'js/map-app.js?v=20261221-layers-off',
   'js/visualization-modes.js?v=20261221-layers-off',
   'js/terrain-sources-ui.js?v=20261221-layers-off',
-  'js/other-maps.js?v=20261221-layers-off',
+  'css/historical-finder.css?v=20261230-hist-finder',
+  'js/historical-finder.js?v=20261230-hist-finder',
+  'js/historical-finder-sources.js?v=20261230-hist-finder',
+  'data/historical-finder-maps.json?v=20261230-hist-finder',
   'js/offline-maps.js?v=20261221-layers-off',
   'js/danish-layers.js?v=20261221-layers-off',
   'js/danish-layers.config.js?v=20261221-layers-off',
@@ -1774,7 +1781,6 @@ const PRECACHE_URLS = [
   // and blurred button-box (--ctl-*) slider containers across desktop & PWA.
   'css/styles.css?v=20261025-pastel-orange-sliders',
   'css/map3d-terrain.css?v=20261025-pastel-orange-sliders',
-  'css/other-maps.css?v=20261025-pastel-orange-sliders',
   'js/vertical-opacity-control.js?v=20261025-pastel-orange-sliders',
   'js/layer-registry.js?v=20261017-albania-asig',
   'js/translations.js?v=20261017-albania-asig',
@@ -1802,20 +1808,6 @@ const PRECACHE_URLS = [
   'js/hist-shift.js?v=20261031-hist-shift-range',
   'js/hist-shift.js?v=20261014-hist-shift',
   'css/hist-shift.css?v=20261014-hist-shift',
-  'js/other-maps-tiles.js?v=20261118-other-maps-lock',
-  'js/other-maps-tiles.js?v=20261031-other-maps-tile-span',
-  'js/other-maps-nls.js?v=20261118-other-maps-lock',
-  'js/other-maps-nls.js?v=20261031-other-maps-tile-span',
-  'js/other-maps-overlay.js?v=20261118-align-pointer-capture',
-  'js/other-maps-overlay.js?v=20261118-other-maps-lock',
-  'js/other-maps-overlay.js?v=20261105-other-maps-master-opacity',
-  'js/other-maps.js?v=20261118-other-maps-lock',
-  'js/other-maps.js?v=20261118-josephine-transylvania',
-  'js/other-maps.js?v=20261105-other-maps-master-opacity',
-  'css/other-maps.css?v=20261118-other-maps-lock',
-  'css/other-maps.css?v=20261028-other-maps-fix',
-  'data/other-maps-catalog.json?v=20261026-cluj-alba',
-  'data/other-maps-nls-catalog.json?v=20261028-other-maps-fix',
   'iosfree_db.json?v=20261118-josephine-transylvania',
   'iosfree_db.json?v=20261029-other-maps',
   'js/translations.js?v=20261023-other-maps',
