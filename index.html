@@ -34,9 +34,7 @@
     <link rel="stylesheet" href="css/maplibre-gl.css?v=20261215-live-lighting">
     <link rel="stylesheet" href="css/map3d-terrain.css?v=20261231-animation-panel">
     <link rel="stylesheet" href="css/hist-shift.css?v=20261014-hist-shift">
-    <!-- „Alte hărți / Other maps” — punctele verzi + suprapunerea liberă a
-         hărților ne-georeferențiate (Hungaricana + NLS Map Finder). -->
-    <link rel="stylesheet" href="css/other-maps.css?v=20261118-other-maps-lock">
+    <link rel="stylesheet" href="css/historical-finder.css?v=20261230-hist-finder">
     <link rel="stylesheet" href="css/globe-country-picker.css?v=20261021-gate-safe-area">
     <link rel="stylesheet" href="css/country-dock.css?v=20261218-terrain-viewer-only">
     <link rel="stylesheet" href="css/library-of-babel.css?v=20260917-babel-epochs">
@@ -2065,13 +2063,15 @@
 
                                     </span>
                                     <span class="pct-wrap" style="display:flex;align-items:center;gap:5px">
-                                        <button type="button" class="layer-info-btn" onclick="event.stopPropagation();showLayerInfo('Alte hărți / Other maps','© Hungaricana – Kulturális Örökség Portál (instituții partenere: Magyar Nemzeti Levéltár, Hadtörténeti Intézet és Múzeum, arhive județene) · © National Library of Scotland – maps.nls.uk Map Finder · © Österreichisches Staatsarchiv / Wikimedia Commons')" title="Layer info"><svg width="11" height="11" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2" /><circle cx="12" cy="7.5" r="1.3" fill="currentColor" /><rect x="10.8" y="10.5" width="2.4" height="7" rx="1.2" fill="currentColor" /></svg></button>
+                                        <button type="button" class="layer-info-btn" onclick="event.stopPropagation();showLayerInfo('Alte hărți / Other maps','Allmaps (IIIF) · ArcGIS Online · Map Warper · Wikimaps Warper · SLUB Kartenforum · USGS · © IGN · © swisstopo · cataloage naționale și NextGIS QMS. Fiecare hartă aparține instituției care o publică.')" title="Layer info"><svg width="11" height="11" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2" /><circle cx="12" cy="7.5" r="1.3" fill="currentColor" /><rect x="10.8" y="10.5" width="2.4" height="7" rx="1.2" fill="currentColor" /></svg></button>
                                         <span class="pct" id="otherMapsPct">80%</span>
                                     </span>
                                 </div>
                                 <input type="range" class="transp-slider" id="otherMapsOpacitySlider"
                                        min="0" max="100" value="80"
                                        oninput="setOtherMapsOpacity(this.value)">
+                                <div id="hfRowActions"></div>
+                                <div id="hfSublayers"></div>
                             </div>
                         </div><!-- /histSubLayers -->
                     </div><!-- /historical maps transp-layer-row -->
@@ -5729,19 +5729,11 @@
          switch ON = drag-ul mișcă suprapunerea istorică (limitat, persistent),
          long-press din nou + switch OFF = lock pe poziția curentă. -->
     <script src="js/hist-shift.js?v=20261106-hist-shift-3d"></script>
-    <!-- „Alte hărți / Other maps” — free sub-layer with non-georeferenced maps
-         din două surse: Hungaricana (piramidă ECW cu hash, other-maps-tiles.js)
-         și National Library of Scotland Map Finder (IIIF + WFS live,
-         other-maps-nls.js, înregistrat ca sursă „nls” în dispatcherul de tile-uri).
-         other-maps-overlay.js desenează foaia ca suprapunere liberă (mutare /
-         rotație / scalare) confinată într-un pătrat georeferențieră de 5 km în
-         jurul locului, other-maps.js ține cataloagele, punctele verzi și panoul
-         de aliniere (cu selectorul pentru dimensiunea pătratului). Se atașează
-         singure la harta Live (window._dlMap) după map-app.js. -->
-    <script src="js/other-maps-tiles.js?v=20261118-other-maps-lock"></script>
-    <script src="js/other-maps-nls.js?v=20261118-other-maps-lock"></script>
-    <script src="js/other-maps-overlay.js?v=20261118-align-pointer-capture"></script>
-    <script src="js/other-maps.js?v=20261221-layers-off"></script>
+    <!-- „Alte hărți / Other maps” — Historical Map Finder: the user picks an
+         area and a radius, a window lists the maps there, starred maps become
+         sub-layers. The engine, catalogues and the Allmaps renderer load on
+         first use. See HISTORICAL_FINDER.md. -->
+    <script src="js/historical-finder.js?v=20261230-hist-finder"></script>
     <script src="js/offline-maps.js?v=20261221-layers-off"></script>
     <script src="js/battles-layer.js?v=20261020-3d-analysis-points"></script>
     <!-- Hoards (PREMIUM, every country): the seven DARMC (Harvard) ArcGIS
