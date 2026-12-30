@@ -53,7 +53,7 @@ const focusSource = read('js/lidar-3d-focus.js');
 const TAG = '20261229-3d-area-confirm';
 const TAG_MIRROR = '20261223-hist-zoom-clamp';
 const TAG_VIEWER = '20261227-mobile-viz-area';
-const TAG_CSS = '20261226-anim-minus-button';
+const TAG_CSS = '20261231-animation-panel';
 
 /* One real event-loop turn: the viewer runs its entry gate through a promise,
  * so the dialog is not in the DOM in the same tick as open(). */

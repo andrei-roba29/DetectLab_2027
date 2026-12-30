@@ -16,7 +16,7 @@ assert(viewer.includes("engine: 'maplibre'"), 'MapLibre 3D remains available');
 for (const [asset, tag] of Object.entries({
     'js/map3d-terrain.js': '20261227-mobile-viz-area',
     'js/layer-registry.js': '20261226-bukowina1856-premium',
-    'css/map3d-terrain.css': '20261226-anim-minus-button'
+    'css/map3d-terrain.css': '20261231-animation-panel'
 })) {
     const url = asset + '?v=' + tag;
     assert(html.includes(url) && sw.includes(url), url + ' is updated in the page and service worker');

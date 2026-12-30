@@ -431,8 +431,7 @@
             globe: 'Globă',
             globeTitle: 'Comută între glob și harta plată',
             animation: 'Animație',
-            animationCollapse: 'Micșorează fereastra',
-            animationExpand: 'Extinde fereastra',
+            animationClose: 'Închide panoul',
             lidar: 'LiDAR',
             lidarTitle: 'Opacitatea reliefului LiDAR (deasupra hărții de bază)',
             baseOpacity: 'Bază',
@@ -486,8 +485,7 @@
             globe: 'Globe',
             globeTitle: 'Switch between the globe and a flat map',
             animation: 'Animation',
-            animationCollapse: 'Collapse window',
-            animationExpand: 'Expand window',
+            animationClose: 'Close panel',
             lidar: 'LiDAR',
             lidarTitle: 'LiDAR hillshade opacity (above the basemap)',
             baseOpacity: 'Basemap',
@@ -2281,16 +2279,17 @@
      * The terrain-viewer Animation menu (js/tools-animation.js +
      * js/tools-animation-ui.js, mounted in the Tools sheet as a fold) also
      * lives here, in a sliding window over the 3D view: the same dark-glass
-     * card as the LiDAR focus dialog, anchored bottom-left, with a
-     * compact '−' minimize button in the header's top-right corner that
-     * folds the body away. The bar's camera button toggles the whole
-     * window. One engine serves both
+     * card as the LiDAR focus dialog, anchored bottom-left, with an 'X'
+     * close button in the header's top-right corner. The bar's camera
+     * button opens and closes the same window. As in terrain-viewer,
+     * closing the panel leaves a running playback or spin going; closing
+     * the 3D view ends them. One engine serves both
      * mounts (see
      * js/tools-animation-ui.js), so the poses set in the sheet and here are
      * the same poses. The tools' files are fetched on first open only,
      * exactly like the sheet does (js/tools.js). */
     var ANIM_FILES = ['tools-store', 'tools-ui', 'tools-animation', 'tools-animation-ui'];
-    var ANIM_VERSION = '20261224-drawing-window-pin';
+    var ANIM_VERSION = '20261231-animation-panel';
 
     function ensureAnimationWindow() {
         if (animWindow) return animWindow;
@@ -2303,10 +2302,8 @@
         animWindow.innerHTML =
             '<div class="m3d-anim-head">' +
             '<h2 id="map3d-animation-title" class="m3d-anim-title">' + t('animation') + '</h2>' +
-            /* The minimize control is the compact '−' button at the header's
-             * top-right corner (it reads '+' while collapsed): it folds the
-             * body away, leaving just the title bar. */
-            '<button type="button" class="m3d-anim-min" aria-expanded="true" aria-controls="map3d-animation-body">−</button>' +
+            '<button type="button" class="m3d-anim-close">' +
+            '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' +
             '</div>' +
             '<div id="map3d-animation-body" class="m3d-anim-body">' +
             /* initToolsAnimation fills this <details> with its own summary +
@@ -2316,8 +2313,12 @@
             '</div>';
         document.body.appendChild(animWindow);
         animFold = animWindow.querySelector('#map3d-animation-fold');
-        animWindow.querySelector('.m3d-anim-min').addEventListener('click', function () {
-            setAnimationCollapsed(!animWindow.classList.contains('is-collapsed'));
+        animWindow.querySelector('.m3d-anim-close').addEventListener('click', function () {
+            hideAnimationWindow();
+            /* The pressed button just left the screen: hand the keyboard
+             * back to the control that reopens the panel. */
+            var opener = bar && bar.querySelector('.m3d-animation');
+            if (opener) opener.focus({ preventScroll: true });
         });
         refreshAnimationCopy();
         return animWindow;
@@ -2327,27 +2328,12 @@
         if (!animWindow) return;
         var title = animWindow.querySelector('.m3d-anim-title');
         if (title) title.textContent = t('animation');
-        var min = animWindow.querySelector('.m3d-anim-min');
-        if (min) {
-            var collapsed = animWindow.classList.contains('is-collapsed');
-            var label = t(collapsed ? 'animationExpand' : 'animationCollapse');
-            min.title = label;
-            min.setAttribute('aria-label', label);
-            /* The corner glyph is the state: '−' while the body shows,
-             * '+' while the window is folded to its title bar. */
-            min.textContent = collapsed ? '+' : '−';
+        var close = animWindow.querySelector('.m3d-anim-close');
+        if (close) {
+            close.title = t('animationClose');
+            close.setAttribute('aria-label', t('animationClose'));
         }
         if (animUI && typeof animUI.translate === 'function') animUI.translate();
-    }
-
-    function setAnimationCollapsed(collapsed) {
-        if (!animWindow) return;
-        animWindow.classList.toggle('is-collapsed', collapsed);
-        var body = animWindow.querySelector('.m3d-anim-body');
-        if (body) body.hidden = collapsed;
-        var min = animWindow.querySelector('.m3d-anim-min');
-        if (min) min.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-        refreshAnimationCopy();
     }
 
     function hideAnimationWindow() {
@@ -2363,7 +2349,7 @@
         var btn = bar && bar.querySelector('.m3d-animation');
         if (btn) btn.setAttribute('aria-expanded', opening ? 'true' : 'false');
         if (!opening) return;
-        setAnimationCollapsed(false);
+        refreshAnimationCopy();
         mountAnimationUI();
     }
 

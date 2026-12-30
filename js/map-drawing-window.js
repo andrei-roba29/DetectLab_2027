@@ -41,7 +41,7 @@
      * js/tools.js's list the Drawing fold needs, fetched the same way when
      * the sheet's own API (DetectLabTools.ready) is unavailable. */
     var DRAW_FILES = ['tools-store', 'tools-ui', 'tools-elevation', 'tools-drawing-format', 'tools-map', 'tools-drawing', 'tools-drawing-ui'];
-    var DRAW_VERSION = '20261224-drawing-window-pin';
+    var DRAW_VERSION = '20261231-animation-panel';
 
     var win = null;
     var fold = null;

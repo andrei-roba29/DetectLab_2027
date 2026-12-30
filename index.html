@@ -32,7 +32,7 @@
          maplibre-gl.css must come before our own sheet, which re-skins its
          controls; the SDK itself is only downloaded when 3D is opened. -->
     <link rel="stylesheet" href="css/maplibre-gl.css?v=20261215-live-lighting">
-    <link rel="stylesheet" href="css/map3d-terrain.css?v=20261226-anim-minus-button">
+    <link rel="stylesheet" href="css/map3d-terrain.css?v=20261231-animation-panel">
     <link rel="stylesheet" href="css/hist-shift.css?v=20261014-hist-shift">
     <!-- „Alte hărți / Other maps” — punctele verzi + suprapunerea liberă a
          hărților ne-georeferențiate (Hungaricana + NLS Map Finder). -->
@@ -879,7 +879,7 @@
     <link rel="stylesheet" href="css/terrain-sheet.css?v=15">
     <link rel="stylesheet" href="css/historical-imagery.css?v=20261221-historical-images">
     <link rel="stylesheet" href="css/tools.css?v=20261230-sun-calculator-layers">
-    <link rel="stylesheet" href="css/map-drawing-window.css?v=20261224-drawing-window-pin">
+    <link rel="stylesheet" href="css/map-drawing-window.css?v=20261231-animation-panel">
     <script>
         // Standalone (installed PWA) layout. `?pwa=1` forces the same layout in a
         // normal browser tab so the mobile UI can be previewed/tested on desktop.
@@ -5603,8 +5603,8 @@
     <script src="js/basemap-ge-historical.js?v=20261219-default-basemaps"></script>
     <script src="js/basemap-sources.js?v=20261219-default-basemaps"></script>
     <script src="js/map-app.js?v=20261226-bukowina1856-premium"></script>
-    <script src="js/tools-drawing-sync.js?v=20261224-drawing-window-pin"></script>
-    <script src="js/map-drawing-window.js?v=20261224-drawing-window-pin"></script>
+    <script src="js/tools-drawing-sync.js?v=20261231-animation-panel"></script>
+    <script src="js/map-drawing-window.js?v=20261231-animation-panel"></script>
     <script src="js/romania-heritage.js?v=20261213-legacy-hover"></script>
     <link rel="stylesheet" href="css/romania-heritage.css?v=20261102-ro-heritage">
     <link rel="stylesheet" href="css/rvt-panel.css?v=20261101-robust-train">
@@ -5708,7 +5708,7 @@
     <!-- Tools: Drawing, Elevation Picker, Sun Shadow Calculator, Animation.
          The folds of the sheet; their own files (js/tools-*.js) are fetched
          when one of them is first opened. Must load before the sheet. -->
-    <script src="js/tools.js?v=20261230-sun-calculator-layers"></script>
+    <script src="js/tools.js?v=20261231-animation-panel"></script>
     <script src="js/terrain-sheet.js?v=10"></script>
     <!-- The "Historical images" switch and the year bar under the map
          (js/historical-imagery-ui.js): after the sheet, which builds the card
