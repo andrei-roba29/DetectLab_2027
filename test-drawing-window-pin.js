@@ -84,7 +84,7 @@ console.log('[Test] pin button opens the Drawing window; drawings sync per userâ
            /#map-drawing-window \.dl-draw-fold \.tl-layer\.is-active/.test(winCss) &&
            /\.dl-draw-scrollcue/.test(winCss) && /\.dl-draw-min \{/.test(winCss),
         'fold controls and the scroll cue are re-skinned scoped to the window');
-    const shared = toolsCss.split(':is(#terrainSheet .ts-tools, #map3d-animation-window, #map-drawing-window)').length - 1;
+    const shared = toolsCss.split(':is(#terrainSheet .ts-tools, #vizPanel .vm-sun, #map3d-animation-window, #map-drawing-window)').length - 1;
     assert(shared >= 150, 'the shared .tl-* rules now also serve #map-drawing-window (' + shared + ')');
 
     assert(indexHtml.includes('css/map-drawing-window.css?v=' + TAG), 'index loads the window skin');
@@ -96,7 +96,7 @@ console.log('[Test] pin button opens the Drawing window; drawings sync per userâ
            swJs.includes("'js/map-drawing-window.js?v=" + TAG + "'") &&
            swJs.includes("'js/tools-drawing-sync.js?v=" + TAG + "'"),
         'the service worker precaches the new files');
-    assert(/const CACHE_NAME = 'detectlab-v542-3d-area-confirm';/.test(swJs), 'cache bumped to v538');
+    assert(/const CACHE_NAME = 'detectlab-v543-sun-calculator-layers';/.test(swJs), 'cache bumped to v538');
     console.log('  âœ“ styling: dark glass scoped to the window; shell + precache wired');
 }
 

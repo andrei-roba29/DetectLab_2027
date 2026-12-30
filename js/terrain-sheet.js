@@ -94,7 +94,9 @@
         btn.title = text(label);
         btn.setAttribute('aria-label', btn.title);
     };
-    const allFolded = () => sections.every(section => section.hidden || !section.open);
+    // A fold can be away in the layers window (js/tools.js): it is not the sheet's then.
+    const onSheet = () => sections.filter(section => body.contains(section));
+    const allFolded = () => onSheet().every(section => section.hidden || !section.open);
     function syncFold() {
         const folded = allFolded();
         nameButton('fold', folded ? 'unfold' : 'fold');
@@ -224,7 +226,7 @@
         // the folds it comes with.
         const onShow = el => !el.closest('[hidden]') && !el.parentElement.closest('details:not([open])');
         if (!open) body.querySelectorAll('details[open]').forEach(group => { if (onShow(group)) group.open = false; });
-        sections.forEach(section => section.open = open);
+        onSheet().forEach(section => section.open = open);
         expand(true);
     };
     sections.forEach(section => section.ontoggle = syncFold);

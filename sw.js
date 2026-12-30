@@ -1295,7 +1295,9 @@
 // the two-handle range sliders no longer jump back while being dragged.
 // v542: the 1 km area picker shows the point and circle and waits for
 // “See in 3D” (js/viz-area-3d.js, js/lidar-3d-focus.js).
-const CACHE_NAME = 'detectlab-v542-3d-area-confirm';
+// v543: the Sun Shadow Calculator is also in the layers window, under
+// Lighting Effects (js/tools.js, css/tools.css).
+const CACHE_NAME = 'detectlab-v543-sun-calculator-layers';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1491,6 +1493,9 @@ const PRECACHE_URLS = [
   // v480: visualization modes in the layers window (see the CACHE_NAME note).
   'js/visualization-modes.js?v=15',
   'js/terrain-options.js?v=9',
+  'js/tools.js?v=20261230-sun-calculator-layers',
+  'css/tools.css?v=20261230-sun-calculator-layers',
+  'js/terrain-sheet.js?v=10',
   'js/terrain-sheet.js?v=9',
   'css/terrain-sheet.css?v=8',
   'js/map-app.js?v=20261221-viz-panel',

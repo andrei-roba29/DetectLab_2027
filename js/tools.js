@@ -162,12 +162,44 @@ window.initDetectLabTools = function (body) {
         fold.appendChild(note);
     });
 
+    /* The Sun Shadow Calculator is also offered in the layers window, right
+     * under Lighting Effects. There is ONE calculator (one light, one point on
+     * the map): the place where it is opened gets it, the other keeps a closed
+     * header in its spot. */
+    const sunStub = document.createElement('details');
+    sunStub.className = 'ts-tools';
+    sunStub.appendChild(document.createElement('summary'));
+    const nameStub = () => {
+        sunStub.firstChild.textContent = window._currentLang && window._currentLang() === 'ro'
+            ? 'Calculator de umbre solare' : 'Sun Shadow Calculator';
+    };
+    const lighting = document.querySelector('#vizPanel [data-mode="lighting"]');
+    if (lighting) {
+        sunStub.classList.add('vm-sun');
+        nameStub();
+        lighting.after(sunStub);
+        sunStub.addEventListener('toggle', () => {
+            if (!sunStub.open) return;
+            const sun = folds.sun;
+            const here = document.createComment('');
+            sunStub.replaceWith(here);
+            sun.replaceWith(sunStub);
+            here.replaceWith(sun);
+            const inPanel = sun.parentNode === lighting.parentNode;
+            sun.classList.toggle('vm-sun', inPanel);
+            sunStub.classList.toggle('vm-sun', !inPanel);
+            sunStub.open = false;
+            sun.open = true;
+        });
+    }
+
     const api = {
         /** The sheet's sync(): the tools are not loaded yet → nothing to do. */
         sync() {
             if (tools) tools.sync();
         },
         translate() {
+            nameStub();
             if (tools) tools.translate();
         },
         get tools() { return tools ? tools.tools : null; },
