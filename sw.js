@@ -1297,7 +1297,7 @@
 // “See in 3D” (js/viz-area-3d.js, js/lidar-3d-focus.js).
 // v543: the Sun Shadow Calculator is also in the layers window, under
 // Lighting Effects (js/tools.js, css/tools.css).
-const CACHE_NAME = 'detectlab-v544-animation-panel';
+const CACHE_NAME = 'detectlab-v545-report-train-sites';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1433,7 +1433,7 @@ const PRECACHE_URLS = [
   'js/historical-bukowina1856.js?v=20261226-bukowina1856-premium',
   'js/map-app.js?v=20261226-bukowina1856-premium',
   'js/subscriptions.js?v=20261226-bukowina1856-premium',
-  'js/translations.js?v=20261226-bukowina1856-premium',
+  'js/translations.js?v=20261231-report-train-sites',
   'js/vertical-opacity-control.js?v=20261226-bukowina1856-premium',
   'js/terrain-export.js?v=5',
   'js/terrain-export.js?v=4',
@@ -1554,7 +1554,7 @@ const PRECACHE_URLS = [
   'js/apm-next/apm-i18n.js?v=20261109-apm-ariadne-grid',
   'js/apm-next/apm-pipeline.js?v=20261109-apm-ariadne-grid',
   'js/apm-next/apm-ui.js?v=20261109-apm-ariadne-grid',
-  'js/apm-next/apm-worker.js?v=20261109-apm-run-overlay',
+  'js/apm-next/apm-worker.js?v=20261231-report-train-sites',
   'js/apm-next/apm-loading-preview.js?v=20261109-apm-run-overlay',
   'js/apm-next/apm-run-overlay.js?v=20261109-apm-run-overlay',
   'js/apm-next/hoards.config.js?v=20261109-apm-run-overlay',
@@ -1672,16 +1672,16 @@ const PRECACHE_URLS = [
   'js/apm-next/apm-global-sites.js?v=20261227-global-settlements',
   'js/apm-next/apm-ui.js?v=20261227-ran-romania',
   'css/next-gen-apm.css?v=20261227-apm-widen',
-  'js/apm-next/apm-pipeline.js?v=20261227-apm-widen',
-  'js/apm-next/apm-ui.js?v=20261227-apm-widen',
+  'js/apm-next/apm-pipeline.js?v=20261231-report-train-sites',
+  'js/apm-next/apm-ui.js?v=20261231-report-train-sites',
   'js/apm-next/apm-i18n.js?v=20261227-apm-widen',
   'js/apm-next/apm-global-sites.js?v=20261227-apm-widen',
   'js/apm-next/apm-romania-sites.js?v=20261227-apm-widen',
   'js/apm-next/apm-loading-preview.js?v=20261227-apm-widen',
-  'js/archeo-report.js?v=20261227-apm-widen',
+  'js/archeo-report.js?v=20261231-report-train-sites',
   'js/romania-outline.js?v=20261227-potential-inventories',
-  'js/archeo-dk-source.js?v=20261227-potential-inventories',
-  'js/archeo-potential.js?v=20261227-potential-inventories',
+  'js/archeo-dk-source.js?v=20261231-report-train-sites',
+  'js/archeo-potential.js?v=20261231-report-train-sites',
   'js/apm-next/apm-sites.js?v=20261227-global-settlements',
   'js/apm-next/apm-i18n.js?v=20261227-global-settlements',
   'js/apm-next/apm-ui.js?v=20261227-global-settlements',
@@ -1696,7 +1696,7 @@ const PRECACHE_URLS = [
   // v507: report exclusion D — building/road overlap for every result.
   'js/report-overlap.js?v=20261224-report-overlap',
   'js/archeo-report.js?v=20261224-report-overlap',
-  'js/archeo-report-pdf.js?v=20261224-report-overlap',
+  'js/archeo-report-pdf.js?v=20261231-report-train-sites',
   'js/translations.js?v=20261224-report-overlap',
   'js/archeo-potential.js?v=20261110-arch-dk',
   // v396: exclusion mask applied as a raster band, not thousands of clipping

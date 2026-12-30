@@ -287,6 +287,9 @@
         arch_report_step_dk: 'Reading the Fund og Fortidsminder register…',
         arch_report_region_world: 'Worldwide edition · sites from the national and regional inventories; no built-up (UAT) exclusion applies here.',
         arch_report_step_world: 'Reading the national and regional inventories…',
+        arch_report_region_global: 'Worldwide edition · known sites from the APM TRAIN settlement database; no built-up (UAT) exclusion applies here.',
+        arch_report_step_global: 'Reading the APM TRAIN settlement database…',
+        arch_report_sites_note_global: 'Distances are measured to the recorded point of each settlement in the APM TRAIN database.',
         arch_report_sites_note_world: 'Distances are measured to the site geometry; for polygon sites, to the nearest point of their boundary. Links open the record in the national or regional register that lists the site.',
         arch_report_step_overlap: 'Reading buildings and roads…',
         arch_report_overlap_unavailable: 'Could not read the building and road layers — the report needs that check before it can answer.'
@@ -741,6 +744,12 @@
         // the name is the dating evidence.
         var period = pickProp(p, PROP_NAMES.period);
         var periodFromProperty = periodKey(period);
+        // The training database states dates in years, often under period names
+        // the text rules do not know.
+        if (!periodFromProperty && p.__global && typeof p.__year === 'number') {
+            var century = Math.ceil(Math.abs(p.__year) / 100) || 1;
+            periodFromProperty = periodKeyFromCenturies(century, century, p.__year < 0);
+        }
         var periodFromName = rawName ? periodKey(rawName) : null;
         return {
             layerId: rec.layerId,
@@ -2366,6 +2375,11 @@
                 setStatus(isDK ? 'arch_report_step_dk'
                     : isWorld ? 'arch_report_step_world' : 'arch_report_step_sites');
                 var radii = regionSiteRadii(region);
+                // With an APM TRAIN baseline on settlements, the known sites
+                // outside Romania are the ones the model learns from.
+                var siteSource = (isDK || isWorld) && settings.baseline === 'nextgen_train' &&
+                    (settings.category || CONFIG.BASELINE.DEFAULT_CATEGORY) === 'settlements' ? 'global' : null;
+                if (siteSource) setStatus('arch_report_step_global');
 
                 if (isDK || isWorld) {
                     var prep = window._archeoPotentialDebug &&
@@ -2376,6 +2390,7 @@
                     }
                     await prep(center.lat, center.lng, CONFIG.POTENTIAL.SEARCH_RADIUS_M, {
                         skipDataWait: true,
+                        siteSource: siteSource,
                         isCancelled: function () { return myVersion !== _state.version; }
                     });
                     if (myVersion !== _state.version) return null;
@@ -2414,7 +2429,8 @@
                     // Fără raster de intravilan (DK/WORLD) excluderea A nu se aplică.
                     uatApplied: regionUatApplied(region),
                     siteRadiusM: radii.radiusM,
-                    siteBufferM: radii.bufferM
+                    siteBufferM: radii.bufferM,
+                    siteSource: siteSource
                 };
 
                 // ── known sites (radii + polygons) via archeo-potential.js ──
@@ -2433,6 +2449,7 @@
                             mode: 'bubbles',
                             isCancelled: function () { return myVersion !== _state.version; },
                             chunkSize: 400,
+                            siteSource: siteSource,
                             skipDataWait: true      // waitForSiteData() ran just above
                         });
                         if (myVersion !== _state.version) return null;
@@ -2586,6 +2603,8 @@
                         requestedResults: requestedResults,
                         rejected: rejected,
                         region: ctx.region,
+                        siteSource: ctx.siteSource,
+                        siteCredits: ctx.siteSource && ctx.regionMeta ? ctx.regionMeta.credits : [],
                         uatApplied: ctx.uatApplied !== false,
                         uatAvailable: !!(ctx.uatGrid && ctx.uatGrid.available),
                         siteRadiusM: siteRadiusM(ctx),
@@ -2619,7 +2638,8 @@
                     rejected);
 
                 if (!results.length) setStatus('arch_report_no_results', true);
-                else setStatus(ctx.region === 'DK' ? 'arch_report_region_dk'
+                else setStatus(ctx.siteSource === 'global' ? 'arch_report_region_global'
+                    : ctx.region === 'DK' ? 'arch_report_region_dk'
                     : ctx.region === 'WORLD' ? 'arch_report_region_world' : 'arch_report_done');
                 return _state.model;
             } catch (err) {

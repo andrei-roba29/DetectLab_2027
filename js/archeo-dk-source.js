@@ -532,6 +532,51 @@
         });
     }
 
+    /* ── APM TRAIN: the report's known sites from detectlab_global ────────
+     * Outside Romania, a report whose baseline is APM Next-Gen TRAIN reads
+     * the same settlements the model learns from. Same {0: points,
+     * 6: polygons} shape as the other sources; a failed query is reported in
+     * meta.failed, never answered from another source. */
+    function globalFeature(r) {
+        var labels = [], year = null;
+        (r.periods || []).forEach(function (p) {
+            if (p.label && p.label !== 'undated' && labels.indexOf(p.label) === -1) labels.push(p.label);
+            if (year === null && p.start != null && p.end != null) year = Math.round((p.start + p.end) / 2);
+        });
+        return { type: 'Feature', id: r.id, geometry: { type: 'Point', coordinates: [r.lon, r.lat] },
+            properties: { __global: true, __year: year, id: r.id, Name: r.name || r.id,
+                Tip: (r.settlementTypes || []).join(', ') || 'settlement', PERIOADA: labels.join(', ') } };
+    }
+
+    function loadGlobalSites(lat, lng, radiusM, opts) {
+        opts = opts || {};
+        var data = { 0: emptyCollection(), 6: emptyCollection() };
+        var entry = { id: 'detectlab-global', label: 'DetectLab global settlements', count: 0, truncated: false };
+        var meta = {
+            region: 'WORLD', source: 'global', provider: 'DetectLab global settlements', attribution: '',
+            credits: [], bbox: bboxFor(lat, lng, radiusM), radiusM: radiusM, sources: [entry],
+            points: 0, polygons: 0, lines: 0, truncated: 0, failed: 0, failedTiles: 0
+        };
+        function fail(err) {
+            entry.error = (err && err.message) ? err.message : String(err);
+            meta.failed = 1;
+            return { data: data, meta: meta };
+        }
+        var api = opts.provider || (typeof globalThis !== 'undefined' && globalThis.DetectLabApmGlobalSites &&
+            globalThis.DetectLabApmGlobalSites.createProvider());
+        if (!api) return Promise.resolve(fail(new Error('global settlement source unavailable')));
+        return api.getSites({ lat: lat, lon: lng }, radiusM / 1000).then(function (records) {
+            records.forEach(function (r) { data[0].features.push(globalFeature(r)); });
+            var info = records._meta || {};
+            entry.count = meta.points = data[0].features.length;
+            entry.truncated = !!info.truncated;
+            meta.truncated = info.truncated ? 1 : 0;
+            meta.credits = info.credits || [];
+            meta.attribution = meta.credits.join('; ');
+            return { data: data, meta: meta };
+        }, fail);
+    }
+
     function clearCache() { _cache = {}; _invCache = {}; }
 
     return {
@@ -544,6 +589,7 @@
         wfsUrl: wfsUrl,
         loadDanishSites: loadDanishSites,
         loadInventorySites: loadInventorySites,
+        loadGlobalSites: loadGlobalSites,
         INVENTORIES_URL: INVENTORIES_URL,
         clearCache: clearCache,
         _test: {

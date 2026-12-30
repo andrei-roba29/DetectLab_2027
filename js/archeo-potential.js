@@ -479,11 +479,16 @@
 
         var loaderName = region && region.id === 'DK' ? 'loadDanishSites'
             : region && region.id === 'WORLD' ? 'loadInventorySites' : null;
+        // The report with an APM TRAIN baseline asks for the training database
+        // outside Romania; the visible potential layer never does.
+        var source = opts.siteSource === 'global' && region && region.id !== 'RO' ? 'global' : null;
+        if (source) loaderName = 'loadGlobalSites';
         if (region && loaderName && api && typeof api[loaderName] === 'function') {
             // Raportul pregătește sursa o dată, apoi stratul de potențial o
             // cere din nou cu raza lui: dacă zona cerută e deja acoperită de
             // ce s-a descărcat, nu mai pleacă un al doilea val de request-uri.
             if (!opts.forceReload && _externalSiteData && _externalMeta && _externalMeta.bbox &&
+                (_externalMeta.source || null) === source &&
                 typeof api.bboxFor === 'function') {
                 var need = api.bboxFor(centerLat, centerLng, triangulationRadiusM(radiusM));
                 var have = _externalMeta.bbox;
@@ -1841,7 +1846,8 @@
             region = await prepareRegionSites(centerLat, centerLng, radius, {
                 skipDataWait: !!opts.skipDataWait,
                 isCancelled: isCancelled,
-                forceReload: !!opts.forceReload
+                forceReload: !!opts.forceReload,
+                siteSource: opts.siteSource
             });
             if (isCancelled()) {
                 return { status: 'cancelled', results: [], bubbles: [], stats: { sites: 0 }, region: region ? region.id : null };
@@ -4275,7 +4281,8 @@
             var region = await prepareRegionSites(centerLat, centerLng, radius, {
                 skipDataWait: !!opts.skipDataWait,
                 isCancelled: isCancelled,
-                forceReload: !!opts.forceReload
+                forceReload: !!opts.forceReload,
+                siteSource: opts.siteSource
             });
             if (isCancelled()) return { status: 'cancelled', results: [], ctx: null, stats: { sites: 0 } };
             if (region && (region.id === 'DK' || region.id === 'WORLD') && _externalMeta &&

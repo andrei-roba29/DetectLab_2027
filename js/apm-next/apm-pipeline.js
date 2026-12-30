@@ -446,7 +446,8 @@
                 waterClasses: enabled,
                 thresholds: params.thresholds,
                 minAreaM2: params.minAreaM2,
-                smoothIters: 1
+                smoothIters: 1,
+                allClasses: params.allClasses === true
             }).then(function (res) {
                 requireScores(res);
                 progress('prog.done', 100);
@@ -967,7 +968,8 @@
                 var robustSites=tr.robust.flagged.map(function(x){var p=t.built.samples[x.index]||{};return {id:p.id||null,sampleIndex:x.index,lat:p.lat,lon:p.lon,weight:x.weight,reason:x.reason};});
             return trainWorker.call('score', {
                 mode: 'train', model: tr.model, waterClasses: t.built.waterClasses,
-                thresholds: thr, minAreaM2: params.minAreaM2, smoothIters: 1
+                thresholds: thr, minAreaM2: params.minAreaM2, smoothIters: 1,
+                allClasses: params.allClasses === true
             }).then(function (res) {
                 requireScores(res);
                 progress('prog.done', 100);
