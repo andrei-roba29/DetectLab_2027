@@ -97,11 +97,11 @@ const ASSETS = [
     'js/historical-imagery.js?v=20261223-hist-lowzoom-guard',
     'js/historical-imagery-ui.js?v=20261221-historical-images',
     'css/historical-imagery.css?v=20261221-historical-images',
-    'css/styles.css?v=20261226-dropdown-start-align',
+    'css/styles.css?v=20261228-vertical-sliders',
     'css/terrain-sheet.css?v=15',
     'js/visualization-modes.js?v=20261227-mobile-viz-area',
     'js/map-app.js?v=20261226-bukowina1856-premium',
-    'js/vertical-opacity-control.js?v=20261226-bukowina1856-premium'
+    'js/vertical-opacity-control.js?v=20261228-vertical-sliders'
 ];
 ASSETS.forEach((asset) => ok(html.includes(asset) && sw.includes("'" + asset + "'"),
     asset + ' is tagged in index.html and precached'));

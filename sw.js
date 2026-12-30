@@ -1291,6 +1291,8 @@
 //   effects in 3D only inside a chosen 1 km area (js/viz-area-3d.js).
 // v536: APM TRAIN settlements come from detectlab_global (apm-global-sites.js).
 // APM TRAIN: Romania back on the RAN repertory.
+// v541: every slider of the layer panel can be put on the map, vertically;
+// the two-handle range sliders no longer jump back while being dragged.
 // v542: the 1 km area picker shows the point and circle and waits for
 // “See in 3D” (js/viz-area-3d.js, js/lidar-3d-focus.js).
 const CACHE_NAME = 'detectlab-v542-3d-area-confirm';
@@ -1392,6 +1394,9 @@ const PRECACHE_URLS = [
   // v494: the Default settings tick stays ticked and draws the LiDAR layer
   // exactly as published on ArcGIS (see the CACHE_NAME note).
   'js/terrain-gl.js?v=10',
+  'css/styles.css?v=20261228-vertical-sliders',
+  'js/vertical-opacity-control.js?v=20261228-vertical-sliders',
+  'js/terrain-options.js?v=19',
   'js/terrain-options.js?v=18',
   // v520: every dropdown drawn by the frontend (js/dl-dropdown.js + .dl-select in styles.css).
   'js/dl-dropdown.js?v=4',

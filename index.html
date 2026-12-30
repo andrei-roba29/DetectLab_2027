@@ -27,7 +27,7 @@
     <link rel="stylesheet" href="css/leaflet.photon.css">
     <link rel="stylesheet" href="css/leaflet-measure.css">
     <link rel="stylesheet" href="css/fontawesome-all.min.css">
-    <link rel="stylesheet" href="css/styles.css?v=20261226-dropdown-start-align">
+    <link rel="stylesheet" href="css/styles.css?v=20261228-vertical-sliders">
     <!-- 3D TERRAIN VIEW (2D ⇄ 3D) — MapLibre GL JS, vendored like Leaflet.
          maplibre-gl.css must come before our own sheet, which re-skins its
          controls; the SDK itself is only downloaded when 3D is opened. -->
@@ -5683,7 +5683,7 @@
     <!-- Every <select> drawn by the frontend, not the device (js/dl-dropdown.js):
          the native element stays underneath, trigger + list are ours. -->
     <script src="js/dl-dropdown.js?v=4"></script>
-    <script src="js/terrain-options.js?v=18"></script>
+    <script src="js/terrain-options.js?v=19"></script>
     <!-- The terrain layers of Iconem's terrain-viewer, drawn by MapLibre itself:
          a native hillshade and colour relief over a raster-dem source, raster
          layers over the tiles the kernels draw, live GL layers for the light —
@@ -5750,7 +5750,7 @@
          overlays. Builds its own rows into #hoardsSubLayers and attaches
          itself to the live map once it exists. See HOARDS_LAYERS.md. -->
     <script src="js/hoards-layers.js?v=20261106-hoards"></script>
-    <script src="js/vertical-opacity-control.js?v=20261226-bukowina1856-premium"></script>
+    <script src="js/vertical-opacity-control.js?v=20261228-vertical-sliders"></script>
     <!-- leaflet-heat rămâne în shell (pre-cache), dar nu mai e folosit de
          „Archeological Potential Sites": heatmap-ul de acolo e propriul raster de
          scoruri ancorat geografic, ca să nu alunece la zoom. -->

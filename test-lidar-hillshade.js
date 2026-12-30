@@ -258,7 +258,7 @@ async function main() {
         'js/lidar-hillshade.js?v=4',
         'js/map-app.js?v=20261226-bukowina1856-premium',
         'js/visualization-modes.js?v=20261227-mobile-viz-area',
-        'js/terrain-options.js?v=18',
+        'js/terrain-options.js?v=19',
         'js/terrain-tiles.js?v=13',
         'js/terrain-gl.js?v=20261227-mobile-viz-area'
     ]) {
