@@ -45,7 +45,7 @@ for (const asset of ['js/vendor/terra-draw.umd.js', 'js/vendor/terra-draw-maplib
     check(sw.includes(asset) && fs.existsSync(path.join(root, asset)), 'sw.js precaches ' + asset);
 }
 check(Number((sw.match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1]) >= 471, 'the service worker cache name');
-for (const selector of [':is(#terrainSheet .ts-tools, #map3d-animation-window, #map-drawing-window) [hidden]', ':is(#terrainSheet .ts-tools, #map3d-animation-window, #map-drawing-window) .tl-btn', '.tl-pin', '.tl-dock', '.tl-toast', '.tl-drawing-active']) {
+for (const selector of [':is(#terrainSheet .ts-tools, #vizPanel .vm-sun, #map3d-animation-window, #map-drawing-window) [hidden]', ':is(#terrainSheet .ts-tools, #vizPanel .vm-sun, #map3d-animation-window, #map-drawing-window) .tl-btn', '.tl-pin', '.tl-dock', '.tl-toast', '.tl-drawing-active']) {
     check(css.includes(selector), 'css/tools.css has ' + selector);
 }
 if (!process.env.PUPPETEER_MODULE_DIR) {
