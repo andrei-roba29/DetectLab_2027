@@ -6191,6 +6191,34 @@
         .lidar-scanner-button { width:100%; margin-top:13px; padding:8px 10px; border:1px solid rgba(140,255,102,.55); border-radius:7px; background:linear-gradient(135deg,rgba(57,255,20,.22),rgba(20,90,35,.2)); color:#d9ffd0; font:600 .8rem 'Outfit',sans-serif; cursor:pointer; transition:.2s; }
         .lidar-scanner-button:hover { background:rgba(57,255,20,.35); box-shadow:0 0 16px rgba(57,255,20,.2); }
         .lidar-scanner-status { min-height:15px; margin-top:7px; color:rgba(245,240,235,.5); font-size:.68rem; line-height:1.35; }
+        .lidar-relief { margin-top:8px; }
+        .lidar-relief-pill { position:absolute; left:50%; top:64px; transform:translateX(-50%); z-index:1000; min-height:36px; max-width:calc(100% - 130px); padding:6px 16px; background:rgba(22,36,62,.95); border:1px solid rgba(200,169,110,.55); border-radius:18px; color:#f5f0eb; font:600 .74rem 'Outfit',sans-serif; line-height:1.25; cursor:pointer; box-shadow:0 4px 18px rgba(0,0,0,.35); }
+        .lidar-relief[hidden] { display:none; }
+        .lidar-relief-filters { display:flex; flex-direction:column; gap:6px; margin-bottom:6px; }
+        .lidar-relief-filters select { width:100%; min-width:0; min-height:36px; background:#16243e; border:1px solid rgba(255,255,255,.12); border-radius:6px; color:#f5f0eb; font-size:.7rem; padding:4px 6px; }
+        .lidar-relief-list { max-height:min(360px,45vh); overflow-y:auto; overscroll-behavior:contain; }
+        .lidar-relief-entry { border-bottom:1px solid rgba(255,255,255,.08); }
+        .lidar-relief-entry.is-dismissed { opacity:.45; }
+        .lidar-relief-item { display:flex; align-items:center; gap:8px; width:100%; min-height:44px; padding:5px 2px; background:none; border:0; color:#f5f0eb; text-align:left; cursor:pointer; font-family:'Outfit',sans-serif; }
+        .lidar-relief-item i { flex:0 0 8px; height:8px; border-radius:50%; }
+        .lidar-relief-item span { flex:1; min-width:0; }
+        .lidar-relief-item b { display:block; font-size:.72rem; font-weight:600; line-height:1.25; }
+        .lidar-relief-item small { display:block; font-size:.64rem; color:rgba(245,240,235,.55); }
+        .lidar-relief-item em { font-style:normal; font-size:.66rem; color:#c8a96e; white-space:nowrap; }
+        .lidar-relief-detail { padding:2px 0 8px; font-size:.68rem; line-height:1.4; color:rgba(245,240,235,.8); }
+        .lidar-relief-sources { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px; }
+        .lidar-relief-sources > div { padding:6px; background:rgba(0,0,0,.22); border-radius:6px; }
+        .lidar-relief-coords { margin-bottom:4px; }
+        .lidar-relief-detail svg { display:block; margin:6px 0; }
+        .lidar-relief-detail ul { list-style:none; margin:4px 0 6px; padding:0; }
+        .lidar-relief-detail li::before { content:'+ '; color:#8cff66; }
+        .lidar-relief-detail li.is-con::before { content:'– '; color:#ff9a4d; }
+        .lidar-relief-detail textarea { width:100%; box-sizing:border-box; margin-top:6px; background:rgba(0,0,0,.22); border:1px solid rgba(255,255,255,.12); border-radius:6px; color:#f5f0eb; font:inherit; padding:5px 6px; }
+        .lidar-relief-actions { display:flex; gap:6px; margin-top:6px; }
+        .lidar-relief-actions button { flex:1 1 0; min-height:36px; padding:4px 6px; background:rgba(22,36,62,.9); border:1px solid rgba(200,169,110,.4); border-radius:6px; color:#f5f0eb; font:600 .68rem 'Outfit',sans-serif; cursor:pointer; }
+        .lidar-relief-actions button[aria-pressed="true"] { background:rgba(200,169,110,.3); border-color:#c8a96e; }
+        .lidar-relief-empty, .lidar-relief-note { font-size:.66rem; line-height:1.4; color:rgba(245,240,235,.6); }
+        .lidar-relief-note { margin-top:6px; }
         .lidar-result-tooltip { background:rgba(5,20,13,.94); border:1px solid rgba(140,255,102,.8); border-radius:5px; box-shadow:0 0 12px rgba(57,255,20,.35); color:#d9ffd0; padding:4px 7px; }
         .lidar-result-tooltip:before { border-top-color:rgba(140,255,102,.8); }
         .lidar-result-tag { display:block; font: .68rem/1.25 'Outfit',sans-serif; white-space:nowrap; }

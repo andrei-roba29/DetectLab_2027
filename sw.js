@@ -1303,7 +1303,7 @@
 //   catalogue. See HISTORICAL_FINDER.md.
 // v548-finder-terrain: „Alte hărți” also lists the terrain dataset library
 //   (drawn as relief) wherever it has data.
-const CACHE_NAME = 'detectlab-v548-finder-terrain';
+const CACHE_NAME = 'detectlab-v549-relief-scan';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1399,6 +1399,8 @@ const PROTECTED_SITES_CACHE_KEY = 'protected-sites';
 // archeo-report-pdf.js and translations.js.
 // ── Static assets to pre-cache on install ──
 const PRECACHE_URLS = [
+  'css/styles.css?v=20261231-relief-scan',
+  'js/vertical-opacity-control.js?v=20261231-relief-scan',
   // v494: the Default settings tick stays ticked and draws the LiDAR layer
   // exactly as published on ArcGIS (see the CACHE_NAME note).
   'js/terrain-gl.js?v=10',
@@ -2587,19 +2589,16 @@ const PRECACHE_URLS = [
   // rândul a fost șters din CSV, iar coordonata a intrat în blacklist-ul
   // persistent. Scriptul și DATA_URL sunt re-versionate pentru PWA.
   'js/lidar-scanner.js?v=20261104-remove-fortification-45-90249',
-  // v493: ADAF-style detection in the LIDAR Scanner — SLRM detector over both
-  // World hillshade (terrarium) and Esri World Elevation (LERC), cross-confirmed.
-  'js/lidar-scanner-adaf.js?v=20261223-adaf-segmentation',
-  'js/lidar-scanner.js?v=20261224-lidar-crossval',
+  // v549: Relief-scan replaces the four-model cross-validation in LIDAR Scanner.
+  'js/vendor/site-filter.js?v=20261231-relief-scan',
+  'js/lidar-scanner-relief.js?v=20261231-relief-scan',
+  'js/lidar-scanner-relief-worker.js?v=20261231-relief-scan',
+  'js/lidar-scanner.js?v=20261231-relief-scan',
   // v503: Photon/OSM place search in the LIDAR Scanner row (terrain-viewer recipe).
   'js/photon-geocoder.js?v=20261224-search-country-switch',
   // v502: worldwide 200 m heritage guard for LIDAR Scanner results
   // (national/regional inventories, Wikidata, OSM destroyed/damaged, OSM).
   'js/lidar-scanner-heritage.js?v=20261223-scanner-heritage200',
-  // v501: Tumulus / Prospector / Vilbig detector engines in the LIDAR Scanner.
-  'js/lidar-scanner-tumulus.js?v=20261223-scanner-models',
-  'js/lidar-scanner-prospector.js?v=20261223-scanner-models',
-  'js/lidar-scanner-vilbig.js?v=20261223-scanner-models',
   // v140: „Amprenta Vegetației / Vegetation Fingerprint” (premium) — primul
   // substrat PPI din CLMS HR-VPP, cu tile-uri WMTS limitate la România.
   // v141: + substratul SGU (VPP LSLOPE, anual); v142: + SGD (VPP RSLOPE).

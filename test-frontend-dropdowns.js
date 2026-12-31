@@ -57,7 +57,7 @@ assert(sheetCss.includes('.vm-picker-item { display: flex; align-items: center; 
 assert(apmCss.includes('.apm-run-card .dl-select-group { text-align: left; }'), 'next-gen-apm.css: dropdowns in the centred card stay start-aligned');
 
 /* Asset tags for the release. */
-for (const asset of ['js/dl-dropdown.js?v=4', 'css/styles.css?v=20261228-vertical-sliders', 'css/terrain-sheet.css?v=15'])
+for (const asset of ['js/dl-dropdown.js?v=4', 'css/styles.css?v=20261231-relief-scan', 'css/terrain-sheet.css?v=15'])
     assert(html.includes(asset), `index.html loads ${asset}`);
 
 console.log('PASS: all dropdowns are frontend-drawn (native select underneath, UI font everywhere)');
