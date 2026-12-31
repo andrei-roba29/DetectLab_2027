@@ -1303,7 +1303,7 @@
 //   catalogue. See HISTORICAL_FINDER.md.
 // v548-finder-terrain: „Alte hărți” also lists the terrain dataset library
 //   (drawn as relief) wherever it has data.
-const CACHE_NAME = 'detectlab-v549-relief-scan';
+const CACHE_NAME = 'detectlab-v550-layer-windows';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1399,6 +1399,11 @@ const PROTECTED_SITES_CACHE_KEY = 'protected-sites';
 // archeo-report-pdf.js and translations.js.
 // ── Static assets to pre-cache on install ──
 const PRECACHE_URLS = [
+  'js/layer-settings-window.js?v=20261231-layer-windows',
+  'css/layer-settings-window.css?v=20261231-layer-windows',
+  'js/vertical-opacity-control.js?v=20261231-layer-windows',
+  'js/lidar-scanner.js?v=20261231-layer-windows',
+  'js/window-resize.js?v=20261231-layer-windows',
   'css/styles.css?v=20261231-relief-scan',
   'js/vertical-opacity-control.js?v=20261231-relief-scan',
   // v494: the Default settings tick stays ticked and draws the LiDAR layer

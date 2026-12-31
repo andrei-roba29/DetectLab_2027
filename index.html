@@ -28,6 +28,7 @@
     <link rel="stylesheet" href="css/leaflet-measure.css">
     <link rel="stylesheet" href="css/fontawesome-all.min.css">
     <link rel="stylesheet" href="css/styles.css?v=20261231-relief-scan">
+    <link rel="stylesheet" href="css/layer-settings-window.css?v=20261231-layer-windows">
     <!-- 3D TERRAIN VIEW (2D ⇄ 3D) — MapLibre GL JS, vendored like Leaflet.
          maplibre-gl.css must come before our own sheet, which re-skins its
          controls; the SDK itself is only downloaded when 3D is opened. -->
@@ -5620,6 +5621,7 @@
     <link rel="stylesheet" href="css/map-window-layers.css?v=20261102-report-lidar-window">
     <link rel="stylesheet" href="css/window-resize.css?v=20261102-pwa-window-resize-bottom-clearance">
     <script src="js/lidar-photo-filter.js?v=20261101-desktop-3d-hint" defer></script>
+    <script src="js/layer-settings-window.js?v=20261231-layer-windows"></script>
     <script src="js/map-window-dock.js?v=20261101-robust-train"></script>
     <script src="js/rvt-panel.js?v=20261101-desktop-3d-hint" defer></script>
     <!-- Danish layers: panel rows, basemap-control buttons and the lazy
@@ -5751,7 +5753,7 @@
          overlays. Builds its own rows into #hoardsSubLayers and attaches
          itself to the live map once it exists. See HOARDS_LAYERS.md. -->
     <script src="js/hoards-layers.js?v=20261106-hoards"></script>
-    <script src="js/vertical-opacity-control.js?v=20261231-relief-scan"></script>
+    <script src="js/vertical-opacity-control.js?v=20261231-layer-windows"></script>
     <!-- leaflet-heat rămâne în shell (pre-cache), dar nu mai e folosit de
          „Archeological Potential Sites": heatmap-ul de acolo e propriul raster de
          scoruri ancorat geografic, ca să nu alunece la zoom. -->
@@ -5808,7 +5810,7 @@
     <script src="js/photon-geocoder.js?v=20261224-search-country-switch"></script>
     <script src="js/vendor/site-filter.js?v=20261231-relief-scan"></script>
     <script src="js/lidar-scanner-relief.js?v=20261231-relief-scan"></script>
-    <script src="js/lidar-scanner.js?v=20261231-relief-scan"></script>
+    <script src="js/lidar-scanner.js?v=20261231-layer-windows"></script>
     <script src="js/library-of-babel.js?v=20261101-ios-flow-keyboard"></script>
     <!-- Premium "Archeological Report" / "Raport arheologic": PDF writer →
          PDF layout → the analysis layer itself (this order matters). -->
@@ -7264,6 +7266,6 @@
     }
 </script>
 <script src="js/hybrid-tile-switch.js"></script>
-<script src="js/window-resize.js?v=20261103-globe-country-restore" defer></script>
+<script src="js/window-resize.js?v=20261231-layer-windows" defer></script>
 </body>
 </html>
