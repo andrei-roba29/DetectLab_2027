@@ -1303,7 +1303,7 @@
 //   catalogue. See HISTORICAL_FINDER.md.
 // v548-finder-terrain: „Alte hărți” also lists the terrain dataset library
 //   (drawn as relief) wherever it has data.
-const CACHE_NAME = 'detectlab-v551-globe-button';
+const CACHE_NAME = 'detectlab-v552-no-sheet';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1511,7 +1511,7 @@ const PRECACHE_URLS = [
   'js/terrain-options.js?v=9',
   'js/tools.js?v=20261231-layers-elevation',
   'css/tools.css?v=20261231-layers-elevation',
-  'js/terrain-sheet.js?v=10',
+  'js/terrain-sheet.js?v=20261231-no-sheet',
   'js/terrain-sheet.js?v=9',
   'css/terrain-sheet.css?v=8',
   'js/map-app.js?v=20261221-viz-panel',
