@@ -986,6 +986,10 @@
         slot = slot || activeSlot;
         if (!slot || !slot.source || !slot.slider || !slot.output) return;
         if (slot.source.isConnected === false && slot.source._voKey) rebindSlot(slot);
+        /* A layer may change its range while mirrored (LIDAR Scanner method). */
+        ['min', 'max'].forEach(function (k) {
+            if (slot.source[k] && String(slot.slider[k]) !== String(slot.source[k])) slot.slider[k] = slot.source[k];
+        });
         if (String(slot.slider.value) !== String(slot.source.value)) {
             slot.slider.value = slot.source.value;
         }

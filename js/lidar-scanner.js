@@ -512,6 +512,11 @@
     function resultGeometry3d(p) {
         var centre = resultCentre(p);
         if (!centre) return null;
+        if (p.lines) {
+            return { type: 'MultiLineString', coordinates: p.lines.map(function (l) {
+                return l.map(function (q) { return [q[1], q[0]]; });
+            }) };
+        }
         if (hasFootprint(p)) {
             var coords = [footprintRing3d(p.footprint)];
             if (coords[0].length >= 4 && Array.isArray(p.footprintHoles)) {
@@ -574,6 +579,7 @@
                 var ring = normaliseFootprintRing(p.footprint), f0 = ring[0];
                 fp = '|fp' + ring.length + '@' + f0[0].toFixed(6) + ',' + f0[1].toFixed(6);
             }
+            if (p && p.lines) fp = '|ln' + p.lines[0].length + '@' + p.lines[0][0].join(',');
             return (centre ? centre.lat.toFixed(6) : 'invalid') + ',' +
                 (centre ? centre.lng.toFixed(6) : 'invalid') + ',' + ((p && p.category) || '') + ',' +
                 (p && p.radiusM > 0 ? p.radiusM : RESULT_RADIUS_M) + fp;
@@ -584,18 +590,13 @@
                 var centre = resultCentre(p), geometry = resultGeometry3d(p);
                 if (!centre || !geometry) return;
                 var popup = resultPopupHtml(p, centre.lat, centre.lng);
-                /* Cross-validation singles (one model only) paint yellow in
-                   3D too — the per-feature coalesce in the mirror reads
-                   these properties; the green paints below stay the
-                   fallback for consensus results. */
-                var cvSingle = (p.probability === 0 && Array.isArray(p.cvEngines));
-                var stroke3d = cvSingle ? '#ffd60a' : '#8cff66';
-                var fill3d = cvSingle ? '#ffe45e' : '#39ff14';
+                var stroke3d = p.color || '#8cff66';
+                var fill3d = p.color || '#39ff14';
                 features.push(feature3d(
                     geometry,
                     {
                         kind: 'lidar-result', color: stroke3d, fillColor: fill3d,
-                        fillOpacity: cvSingle ? 0.16 : 0.11, opacity: 0.98, weight: 2,
+                        fillOpacity: 0.11, opacity: 0.98, weight: 2,
                         lat: centre.lat, lng: centre.lng, popup: popup
                     }
                 ));
@@ -604,7 +605,7 @@
                     {
                         kind: 'lidar-result-point', color: stroke3d, fillColor: fill3d,
                         fillOpacity: 0.95, opacity: 1, radius: 5,
-                        lat: centre.lat, lng: centre.lng, label: String(p.category || ''), popup: popup
+                        lat: centre.lat, lng: centre.lng, label: p.relief ? '' : String(p.category || ''), popup: popup
                     }
                 ));
             });
@@ -702,18 +703,15 @@
         // A scan returns at most a few dozen rings, so the DOM cost is small;
         // the perf-critical shape is the search circle resized on every frame
         // of the distance drag, and that one keeps the canvas renderer.
-        /* ADAF results carry a segmented footprint traced from the relief
-         * (a mound outline, a bank/ditch band with its hole): draw that
-         * shape itself. Everything else (catalogue points, or a candidate
-         * whose contour could not be traced) keeps the radius circle. */
-        /* Cross-validation singles (one model only) draw yellow: they are
-           candidates, not consensus — labelled '<50% șanse', never a %. */
-        var cvSingle = (p.probability === 0 && Array.isArray(p.cvEngines));
-        var resultStroke = cvSingle ? '#ffd60a' : '#8cff66';
-        var resultFill = cvSingle ? '#ffe45e' : '#39ff14';
-        var resultFillOpacity = cvSingle ? .16 : .11;
+        /* Relief-scan results carry their own outline (a polygon, or lines for
+         * banks and ditches) and colour; catalogue points keep the circle. */
+        var resultStroke = p.color || '#8cff66';
+        var resultFill = p.color || '#39ff14';
+        var resultFillOpacity = .11;
         var shape, centre = resultCentre(p);
-        if (hasFootprint(p) && typeof L.polygon === 'function') {
+        if (p.lines && typeof L.polyline === 'function') {
+            shape = L.polyline(p.lines, assignPane({color:resultStroke,weight:3,opacity:.98,interactive:true}, PANE_CIRCLES));
+        } else if (hasFootprint(p) && typeof L.polygon === 'function') {
             var rings = [normaliseFootprintRing(p.footprint)];
             if (Array.isArray(p.footprintHoles)) {
                 p.footprintHoles.forEach(function (hole) {
@@ -733,7 +731,9 @@
            pixels, and Leaflet also lists group children individually, so
            the ring would be carried twice. */
         shape._dl3dSkip = true;
-        shape.bindTooltip('<span class="lidar-result-tag"><b>Category / Categoria</b><br>'+esc(p.category)+'</span>',assignPane({permanent:true,direction:'top',offset:RESULT_LABEL_OFFSET,className:'lidar-result-tooltip'}, PANE_TAGS));
+        /* Catalogue results keep their label on screen; a Relief-scan returns
+           far too many shapes for that, so its labels appear on hover/tap. */
+        shape.bindTooltip('<span class="lidar-result-tag"><b>Category / Categoria</b><br>'+esc(p.category)+'</span>',assignPane({permanent:!p.relief,direction:'top',offset:RESULT_LABEL_OFFSET,className:'lidar-result-tooltip'}, PANE_TAGS));
         shape.bindPopup(resultPopupHtml(p)); return shape;
     }
     function setStatus(s) { var e=document.getElementById('lidarScannerStatus'); if(e)e.textContent=s; }
@@ -814,429 +814,397 @@
         }
         syncScanner3d();
     }
-    /* ── detector engines + cross-validation ────────────────────────────
+    /* ── Relief-scan method ─────────────────────────────────────────────
      * The row's method select switches the Scan button between the CSV
-     * catalogue points (default, unchanged) and the cross-validated
-     * detector scan: ALL FOUR engines (ADAF, Tumulus, Prospector, Vilbig)
-     * run over the disc, their cross-confirmed candidates are clustered
-     * by place, and each agreed place is reported once — framed by the
-     * intersection of the agreeing models' outlines, with a probability
-     * (2/4 models = 50%, 3 = 75%, 4 = 100%; a single model = '<50% șanse',
-     * yellow). Every engine reads BOTH public DEMs — World hillshade
-     * terrarium and Esri World Elevation LERC — through the shared
-     * DetectLabAdaf.detectDual plumbing, and the same heritage exclusion
-     * and 3D bridge serve the results as catalogue results. */
+     * catalogue points (default) and Relief-scan (js/lidar-scanner-relief.js):
+     * terrain shapes detected inside the same circular radius, rated 1–5
+     * stars. Shapes near buildings or recorded heritage are dropped (the
+     * detector's own exclusions, then the scanner's 200 m heritage guard) and
+     * are never shown. */
     function scannerMode() {
         var sel = document.getElementById('lidarScannerMode');
         var v = sel && sel.value;
-        /* 'cross' is the only detector method now (all four engines at
-           once); a legacy per-engine value from an older cached shell
-           maps onto it instead of silently degrading to the catalogue. */
-        return (v === 'cross' || v === 'adaf' || v === 'tumulus' || v === 'prospector' || v === 'vilbig') ? 'cross' : 'catalog';
+        /* 'cross' is what an older cached shell offered instead of Relief-scan. */
+        return (v === 'relief' || v === 'cross') ? 'relief' : 'catalog';
     }
 
-    var ADAF_KIND_LABELS = {
-        barrow: 'barrow (tumulus) / movilă tumulară',
-        ringfort: 'ringfort / fort circular',
-        enclosure: 'enclosure / incintă'
-    };
-
-    var DETECTOR_ENGINES = {
-        adaf: {
-            apiName: 'DetectLabAdaf', label: 'ADAF', tag: 'ADAF ✓ ',
-            noun: 'ADAF candidate',
-            credit: 'ADAF-style browser detection (Čož et al. 2026) — verify in the field'
-        },
-        tumulus: {
-            apiName: 'DetectLabTumulus', label: 'Tumulus', tag: 'TUMULUS ✓ ',
-            noun: 'tumulus candidate',
-            credit: 'Tumulus morphometric detector (tumulus-lidar-detector, Chiper-Leferman Andrei, MIT/CC-BY; CNN channel omitted at DEM resolution) — verify in the field'
-        },
-        prospector: {
-            apiName: 'DetectLabProspector', label: 'Prospector', tag: 'PROSPECTOR ✓ ',
-            noun: 'Prospector candidate',
-            credit: 'Prospector multi-channel detector (dried-cypress/lidar-prospector, GPL-3.0; browser adaptation) — verify in the field'
-        },
-        vilbig: {
-            apiName: 'DetectLabVilbig', label: 'Vilbig', tag: 'VILBIG ✓ ',
-            noun: 'Vilbig earthwork',
-            credit: 'Vilbig et al. 2026 Cahokia earthwork isolation (EarthworkMorphologyDetection, GPL-3.0; browser adaptation) — verify in the field'
-        }
-    };
-
-    var ENGINE_KIND_LABELS = {
-        adaf: ADAF_KIND_LABELS,
-        tumulus: { tumulus: 'tumulus (kurgan) / movilă tumulară (kurgan)' },
-        prospector: {
-            mound: 'mound / movilă',
-            platform: 'raised platform / platformă înălțată',
-            enclosure: 'enclosure / incintă',
-            hillfort: 'hillfort / fort de deal',
-            linear: 'linear earthwork (bank/ditch/terrace) / terasament liniar (val/șanț/terasă)'
-        },
-        vilbig: {
-            earthwork: 'earthwork (LRM delineation) / terasament (delimitare LRM)',
-            depression: 'depression / depresiune'
-        }
-    };
-
-    /* ── cross-validation across the four detector engines ──────────────
-     * Instead of picking one model, Scan runs ALL FOUR engines over the
-     * same disc and keeps only the consensus: candidates that land on
-     * the same place are clustered (the dual-DEM match tolerance the
-     * engines themselves use: max(60 m, 0.6 · larger diameter)), and the
-     * agreed place is reported ONCE, framed by the INTERSECTION of the
-     * agreeing models' outlines. Probability is the vote share: 2 of 4
-     * models = 50%, 3 = 75%, 4 = 100%. A place seen by a single model is
-     * still shown — yellow, labelled only '<50% șanse', with no invented
-     * percentage. Every engine's own dual-DEM confirmation and the
-     * 200 m heritage guard apply exactly as for single-engine scans. */
-    var CV_ENGINES = ['adaf', 'tumulus', 'prospector', 'vilbig'];
-    var CV_PROBABILITY = { 4: 100, 3: 75, 2: 50, 1: 0 };
-
-    function cvDistM(a, b) {
-        var latRad = (a.lat + b.lat) / 2 * Math.PI / 180;
-        var dx = (b.lng - a.lng) * 111320 * Math.cos(latRad);
-        var dy = (b.lat - a.lat) * 111320;
-        return Math.hypot(dx, dy);
+    /* Search distance limits per method, in km. */
+    var DISTANCE_LIMITS = { catalog: { min: 10, max: 50, start: 10 }, relief: { min: 1, max: 20, start: 3 } };
+    var distanceByMode = {}, distanceMode = 'catalog';
+    function applyDistanceLimits(mode) {
+        var slider = document.getElementById('lidarScannerDistance');
+        if (!slider || mode === distanceMode) return;
+        var lim = DISTANCE_LIMITS[mode];
+        distanceByMode[distanceMode] = +slider.value;
+        distanceMode = mode;
+        var value = Math.min(lim.max, Math.max(lim.min, distanceByMode[mode] || lim.start));
+        slider.min = String(lim.min);
+        slider.max = String(lim.max);
+        slider.value = String(value);
+        if (slider.setAttribute) slider.setAttribute('aria-label', 'Search distance from ' + lim.min + ' to ' + lim.max + ' kilometres');
+        var label = document.getElementById('lidarScannerDistanceValue');
+        if (label) label.textContent = value + ' km';
+        if (selected && selectionCircle) selectionCircle.setRadius(value * 1000);
+        syncScanner3d();
     }
 
-    function cvDiameter(cand) {
-        var d = cand && +cand.diameterM;
-        return isFinite(d) && d > 0 ? d : 40;
+    var relief = null;          /* last Relief-scan: {all, result, centre, radiusM, force, excluded} */
+    var reliefAbort = null;
+    var reliefOpen = null;      /* key of the result whose details are open */
+    var RELIEF_MARKS_KEY = 'dl.relief.marks';
+    var reliefMarks = null;
+
+    function marks() {
+        if (!reliefMarks) {
+            try { reliefMarks = JSON.parse(window.localStorage.getItem(RELIEF_MARKS_KEY)) || {}; } catch (e) { reliefMarks = {}; }
+        }
+        return reliefMarks;
     }
+    function saveMarks() { try { window.localStorage.setItem(RELIEF_MARKS_KEY, JSON.stringify(marks())); } catch (e) {} }
+    function reliefKey(m) { return m.type + m.lat.toFixed(4) + m.lon.toFixed(4); }
+    function starText(n) { return '★★★★★'.slice(0, n) + '☆☆☆☆☆'.slice(0, 5 - n); }
+    var WHERE = { both: 'both sources / ambele surse', file: 'first source only / doar prima sursă', esri: 'Esri only / doar Esri' };
 
-    /* Union-find over the pooled candidates: two candidates are the same
-       place when their centres sit within the dual-DEM tolerance. */
-    function cvClusters(pool) {
-        var parent = pool.map(function (_, i) { return i; });
-        function find(i) {
-            while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; }
-            return i;
-        }
-        for (var i = 0; i < pool.length; i++) {
-            for (var j = i + 1; j < pool.length; j++) {
-                var a = pool[i].cand, b = pool[j].cand;
-                var tol = Math.max(60, 0.6 * Math.max(cvDiameter(a), cvDiameter(b)));
-                if (cvDistM(a, b) <= tol) {
-                    var ra = find(i), rb = find(j);
-                    if (ra !== rb) parent[rb] = ra;
-                }
-            }
-        }
-        var groups = {};
-        pool.forEach(function (entry, idx) {
-            var rootIdx = find(idx);
-            (groups[rootIdx] = groups[rootIdx] || []).push(entry);
-        });
-        return Object.keys(groups).map(function (k) { return groups[k]; });
-    }
-
-    /* ── ring geometry ([lat, lng] rings over small areas) ─────────────── */
-
-    function cvCircleRing(lat, lng, radiusM, segments) {
-        var ring = [], n = segments || 48;
-        var dLat = radiusM / 111320;
-        var dLng = radiusM / Math.max(1, 111320 * Math.cos(lat * Math.PI / 180));
-        for (var i = 0; i < n; i++) {
-            var t = i / n * Math.PI * 2;
-            ring.push([lat + dLat * Math.sin(t), lng + dLng * Math.cos(t)]);
-        }
-        return ring;
-    }
-
-    function cvSignedArea(ring) {
-        var sum = 0;
-        for (var i = 0; i < ring.length; i++) {
-            var p = ring[i], q = ring[(i + 1) % ring.length];
-            sum += p[1] * q[0] - q[1] * p[0];   /* x = lng, y = lat */
-        }
-        return sum / 2;
-    }
-
-    function cvIsConvex(ring) {
-        var pos = false, neg = false;
-        for (var i = 0; i < ring.length; i++) {
-            var a = ring[i], b = ring[(i + 1) % ring.length], c = ring[(i + 2) % ring.length];
-            var cross = (b[1] - a[1]) * (c[0] - b[0]) - (b[0] - a[0]) * (c[1] - b[1]);
-            if (cross > 1e-18) pos = true;
-            else if (cross < -1e-18) neg = true;
-            if (pos && neg) return false;
-        }
-        return true;
-    }
-
-    /* Sutherland–Hodgman: subject clipped by a convex clip ring. */
-    function cvClip(subject, clip) {
-        var orient = cvSignedArea(clip) >= 0 ? 1 : -1;
-        function edgeCross(p, a, b) {
-            return orient * ((b[1] - a[1]) * (p[0] - a[0]) - (b[0] - a[0]) * (p[1] - a[1]));
-        }
-        function intersect(s, e, a, b) {
-            var cs = edgeCross(s, a, b), ce = edgeCross(e, a, b);
-            var t = (cs - ce) !== 0 ? cs / (cs - ce) : 0;
-            return [s[0] + (e[0] - s[0]) * t, s[1] + (e[1] - s[1]) * t];
-        }
-        var out = subject.slice();
-        for (var i = 0; i < clip.length && out.length; i++) {
-            var a = clip[i], b = clip[(i + 1) % clip.length];
-            var input = out;
-            out = [];
-            for (var j = 0; j < input.length; j++) {
-                var cur = input[j], prev = input[(j + input.length - 1) % input.length];
-                var curIn = edgeCross(cur, a, b) >= 0, prevIn = edgeCross(prev, a, b) >= 0;
-                if (curIn && prevIn) out.push(cur);
-                else if (prevIn && !curIn) out.push(intersect(prev, cur, a, b));
-                else if (!prevIn && curIn) { out.push(intersect(prev, cur, a, b)); out.push(cur); }
-            }
-        }
-        return out;
-    }
-
-    function cvRingCentroid(ring) {
-        var area2 = 0, cx = 0, cy = 0;   /* x = lng, y = lat */
-        for (var i = 0; i < ring.length; i++) {
-            var p = ring[i], q = ring[(i + 1) % ring.length];
-            var cross = p[1] * q[0] - q[1] * p[0];
-            area2 += cross;
-            cx += (p[1] + q[1]) * cross;
-            cy += (p[0] + q[0]) * cross;
-        }
-        if (Math.abs(area2) < 1e-18) {
-            var mx = 0, my = 0;
-            ring.forEach(function (pt) { my += pt[0]; mx += pt[1]; });
-            return [my / ring.length, mx / ring.length];
-        }
-        return [cy / (3 * area2), cx / (3 * area2)];
-    }
-
-    function cvAreaM2(ring) {
-        var lat0 = 0;
-        ring.forEach(function (pt) { lat0 += pt[0]; });
-        lat0 /= ring.length;
-        var kx = 111320 * Math.cos(lat0 * Math.PI / 180), ky = 111320;
-        var sum = 0;
-        for (var i = 0; i < ring.length; i++) {
-            var p = ring[i], q = ring[(i + 1) % ring.length];
-            sum += (p[1] * kx) * (q[0] * ky) - (q[1] * kx) * (p[0] * ky);
-        }
-        return Math.abs(sum / 2);
-    }
-
-    function cvMemberShape(member) {
-        var cand = member.cand;
-        if (Array.isArray(cand.footprint) && cand.footprint.length >= 4) {
-            var ring = cand.footprint.filter(function (pt) {
-                return pt && isFinite(pt[0]) && isFinite(pt[1]);
-            });
-            /* Only a convex traced outline may clip the others reliably;
-               a concave one (a bank band, say) lends its circle instead. */
-            if (ring.length >= 4 && cvIsConvex(ring)) return ring;
-        }
-        return cvCircleRing(cand.lat, cand.lng, Math.max(10, cvDiameter(cand) / 2));
-    }
-
-    /* The framed consensus outline: successive intersection of the
-       members' shapes (largest first as the subject). If the models only
-       just touch and the overlap vanishes, the smallest member's circle
-       at the shared centroid still frames the agreed place. */
-    function cvFramedGeometry(members) {
-        var shapes = members.map(cvMemberShape);
-        shapes.sort(function (a, b) { return cvAreaM2(b) - cvAreaM2(a); });
-        var ring = shapes[0];
-        for (var i = 1; i < shapes.length && ring.length; i++) ring = cvClip(ring, shapes[i]);
-        /* Models that agree on the place (within the clustering tolerance)
-           can still leave only a sliver of geometric overlap when their
-           centres sit a diameter apart — framing that sliver would hide
-           the agreed earthwork. Below 2% of the smallest member outline
-           the honest frame is that member's own circle on the shared
-           centre, so the place stays visible at its agreed size. */
-        var degenerate = !ring || ring.length < 3;
-        if (!degenerate && shapes.length > 1) {
-            var smallestArea = cvAreaM2(shapes[shapes.length - 1]);
-            if (smallestArea > 0 && cvAreaM2(ring) < 0.02 * smallestArea) degenerate = true;
-        }
-        if (degenerate) {
-            var cLat = 0, cLng = 0, minR = Infinity;
-            members.forEach(function (m) {
-                cLat += m.cand.lat;
-                cLng += m.cand.lng;
-                minR = Math.min(minR, cvDiameter(m.cand) / 2);
-            });
-            ring = cvCircleRing(cLat / members.length, cLng / members.length, Math.max(10, minR));
-        }
-        var centroid = cvRingCentroid(ring);
-        return {
-            footprint: ring,
-            lat: centroid[0],
-            lng: centroid[1],
-            radiusM: Math.max(5, Math.sqrt(cvAreaM2(ring) / Math.PI))
+    /* A detected shape as a scanner result: popup, map outline and 3D bridge. */
+    function reliefPoint(m) {
+        var api = window.DetectLabReliefScan;
+        var f = m.by.file || m.by.esri;
+        var lines = f.lines.map(function (l) { return l.map(function (q) { return [q[1], q[0]]; }); });
+        var closed = !(f.path || f.line || f.multi);
+        var p = {
+            lat: m.lat, lng: m.lon, lon: m.lon,
+            category: api.name(m) + ' · ' + starText(m.stars),
+            name: api.sizeText(m) + ' · ' + m.relief.toFixed(1) + ' m ' + (m.sign < 0 ? 'deep' : 'high') + ' · ' + WHERE[m.where] + ' · verify in the field',
+            radiusM: Math.max(10, m.size / 2),
+            color: m.sign < 0 ? '#59b7ff' : m.sign > 0 ? '#ff9a4d' : '#8cff66',
+            relief: m, key: reliefKey(m)
         };
+        if (closed) p.footprint = lines[0]; else p.lines = lines;
+        return p;
     }
 
-    /* One scan result per cluster. Probability is the distinct-model vote:
-       4→100%, 3→75%, 2→50%, 1→'<50% șanse' (no invented percentage). */
-    function cvResultPoint(cluster) {
-        var byEngine = {};
-        cluster.forEach(function (entry) {
-            var prev = byEngine[entry.engine];
-            if (!prev || (entry.cand.score || 0) > (prev.cand.score || 0)) byEngine[entry.engine] = entry;
+    function reliefHeld() { return !!relief && relief.result.failed.length > 0 && !relief.force; }
+
+    function reliefVisible() {
+        if (!relief || reliefHeld()) return [];
+        var stars = +((document.getElementById('lidarReliefStars') || {}).value || 3);
+        var type = (document.getElementById('lidarReliefType') || {}).value || '';
+        return relief.all.filter(function (p) {
+            var m = p.relief;
+            if (type === 'check') return (marks()[p.key] || {}).s === 'check';
+            if (m.stars < stars) return false;
+            if (type === 'both') return m.where === 'both';
+            if (type === 'enc') return /ring|rect|outline/.test(m.type);
+            if (type === 'blob') return /mound|hollow/.test(m.type);
+            if (type === 'line') return /bank|ditch|series/.test(m.type);
+            return true;
         });
-        var members = CV_ENGINES.filter(function (id) { return byEngine[id]; })
-            .map(function (id) { return byEngine[id]; });
-        var votes = members.length;
-        if (votes === 1) {
-            var single = members[0], cfg1 = DETECTOR_ENGINES[single.engine];
-            var kindLabels1 = ENGINE_KIND_LABELS[single.engine] || ADAF_KIND_LABELS;
-            var cand1 = single.cand;
-            return {
-                lat: cand1.lat, lng: cand1.lng, lon: cand1.lng,
-                category: '<50% șanse · ' + cfg1.label,
-                name: 'Only ' + cfg1.label + ' sees it here / Doar ' + cfg1.label + ' îl vede aici · ' +
-                    (kindLabels1[cand1.kind] || cand1.kind) +
-                    ' · Ø ~' + Math.round(cvDiameter(cand1)) + ' m · relief ~' + (cand1.reliefM || 0).toFixed(1) + ' m' +
-                    ' · confirmed on World hillshade + Esri LERC' +
-                    (cand1.matchDistM != null ? ' (sources agree within ' + Math.round(cand1.matchDistM) + ' m)' : '') +
-                    (cand1.footprint ? ' · outline segmented from the relief / contur segmentat din relief' : '') +
-                    ' · ' + cfg1.credit,
-                radiusM: Math.max(20, cvDiameter(cand1) / 2),
-                footprint: (Array.isArray(cand1.footprint) && cand1.footprint.length >= 4) ? cand1.footprint : null,
-                footprintHoles: Array.isArray(cand1.footprintHoles) ? cand1.footprintHoles : null,
-                probability: 0,
-                cvEngines: [single.engine]
+    }
+
+    function drawReliefResults() {
+        if (!resultsLayer) resultsLayer = L.layerGroup();
+        resultsLayer.clearLayers();
+        attachResults3d(resultsLayer);
+        var shown = reliefVisible().filter(function (p) { return (marks()[p.key] || {}).s !== 'no'; });
+        resultPoints = shown.slice();
+        shown.forEach(function (p) {
+            var shape = makeResult(p);
+            p.shape = shape;
+            resultsLayer.addLayer(shape);
+        });
+        resultsLayer.addTo(map);
+        syncScanner3d();
+    }
+
+    function hideReliefPanel() {
+        relief = null;
+        reliefOpen = null;
+        var panel = document.getElementById('lidarReliefPanel');
+        if (panel) panel.hidden = true;
+        var list = document.getElementById('lidarReliefList');
+        if (list) list.innerHTML = '';
+        showReliefPill(0);
+    }
+
+    /* The layers panel is usually closed while scanning (the Scan button sits
+       on the map), so the results are announced on the map itself. */
+    var reliefPill = null;
+    function showReliefPill(count) {
+        var host = map && map.getContainer && map.getContainer();
+        if (!count) {
+            if (reliefPill && reliefPill.parentNode) reliefPill.parentNode.removeChild(reliefPill);
+            reliefPill = null;
+            return;
+        }
+        if (!host || !host.appendChild) return;
+        if (!reliefPill) {
+            reliefPill = document.createElement('button');
+            reliefPill.type = 'button';
+            reliefPill.className = 'lidar-relief-pill';
+            L.DomEvent.disableClickPropagation(reliefPill);
+            reliefPill.addEventListener('click', function (e) {
+                e.stopPropagation();
+                openReliefResults();
+            });
+            host.appendChild(reliefPill);
+        }
+        reliefPill.textContent = 'Relief-scan: ' + count + ' results / rezultate';
+    }
+    function openReliefResults() {
+        var panel = document.getElementById('transpPanel');
+        if (panel && !panel.classList.contains('open') && window.toggleTranspPanel) window.toggleTranspPanel();
+        if (window.switchLayerTab) window.switchLayerTab('premium');
+        setTimeout(function () {
+            var el = document.getElementById('lidarReliefPanel');
+            if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+        }, 350);
+    }
+
+    function reliefDetail(p) {
+        var m = p.relief, mark = marks()[p.key] || {};
+        var api = window.DetectLabReliefScan;
+        var sources = ['file', 'esri'].map(function (id) {
+            var st = relief.result.stats[id], f = m.by[id];
+            return '<div><b>' + esc(st ? st.short : id) + '</b><br>' + (!st || !st.ok ? 'Not scanned / Nescanat' : !f ? 'Not found / Negăsit' :
+                starText(f.stars) + '<br>' + esc(api.sizeText(f)) + '<br>' + f.relief.toFixed(1) + ' m') + '</div>';
+        }).join('');
+        var why = [];
+        why.push(relief.result.failed.length
+            ? ['-', 'Not checked against: ' + relief.result.failed.map(function (f) { return f.name; }).join(', ')]
+            : ['+', 'Clear of mapped buildings and recorded heritage']);
+        if (m.where === 'both') why.push(['+', 'Found separately in both sources, though both may use the same survey']);
+        else why.push(['-', 'Only found in ' + (relief.result.stats[m.where] || {}).short]);
+        why = why.concat((m.by.file || m.by.esri).why || []);
+        var centre = m.lat.toFixed(5) + ', ' + m.lon.toFixed(5);
+        var directions = window.DetectLabDirections && window.DetectLabDirections.buttonHtml ? window.DetectLabDirections.buttonHtml(m.lat, m.lon) : '';
+        return '<div class="lidar-relief-detail">' +
+            '<div class="lidar-relief-sources">' + sources + '</div>' +
+            '<div class="lidar-relief-coords">' + centre + '</div>' + directions +
+            ((m.by.file || m.by.esri).profile || '') +
+            '<ul>' + why.map(function (w) { return '<li class="' + (w[0] === '-' ? 'is-con' : 'is-pro') + '">' + esc(w[1]) + '</li>'; }).join('') + '</ul>' +
+            '<div class="lidar-relief-actions">' +
+            '<button type="button" data-mark="check" aria-pressed="' + (mark.s === 'check') + '">Check it / De verificat</button>' +
+            '<button type="button" data-mark="no" aria-pressed="' + (mark.s === 'no') + '">Dismiss / Respinge</button></div>' +
+            '<textarea rows="2" placeholder="Notes / Notițe" aria-label="Notes">' + esc(mark.t || '') + '</textarea></div>';
+    }
+
+    function renderReliefList() {
+        var panel = document.getElementById('lidarReliefPanel');
+        var list = document.getElementById('lidarReliefList');
+        if (!panel || !list || !relief) return;
+        panel.hidden = false;
+        if (reliefHeld()) {
+            list.innerHTML = '<div class="lidar-relief-empty">These results could not be checked against ' +
+                esc(relief.result.failed.map(function (f) { return f.name; }).join(', ')) +
+                ', so they are held back. / Rezultatele nu au putut fi verificate, deci sunt reținute.' +
+                '<div class="lidar-relief-actions"><button type="button" data-held="again">Check again / Verifică iar</button>' +
+                '<button type="button" data-held="force">Show unchecked / Arată neverificate</button></div></div>';
+            return;
+        }
+        var shown = reliefVisible();
+        if (!shown.length) {
+            list.innerHTML = '<div class="lidar-relief-empty">Nothing matches these filters. / Nimic nu corespunde filtrelor.</div>';
+            return;
+        }
+        var api = window.DetectLabReliefScan;
+        list.innerHTML = shown.map(function (p, i) {
+            var m = p.relief, mark = (marks()[p.key] || {}).s, open = reliefOpen === p.key;
+            return '<div class="lidar-relief-entry' + (mark === 'no' ? ' is-dismissed' : '') + '">' +
+                '<button type="button" class="lidar-relief-item" data-i="' + i + '" aria-expanded="' + open + '">' +
+                '<i style="background:' + p.color + '"></i>' +
+                '<span><b>' + esc(api.name(m)) + '</b><small>' + esc(api.sizeText(m)) + ' · ' + esc(WHERE[m.where]) + (mark === 'check' ? ' · to check' : '') + '</small></span>' +
+                '<em aria-label="' + m.stars + ' of 5 stars">' + starText(m.stars) + '</em></button>' +
+                (open ? reliefDetail(p) : '') + '</div>';
+        }).join('');
+    }
+
+    function reliefSummary() {
+        var res = relief.result;
+        var parts = [];
+        if (reliefHeld()) parts.push('Results held back / Rezultate reținute');
+        else parts.push(relief.all.length + ' shape' + (relief.all.length === 1 ? '' : 's') + ' (3★+) / forme');
+        if (relief.excluded) parts.push(relief.excluded + ' excluded near buildings or heritage / eliminate lângă clădiri sau patrimoniu');
+        if (relief.guardUnavailable) parts.push('heritage check unavailable / verificarea de patrimoniu indisponibilă');
+        setStatus(parts.join(' · '));
+        var note = document.getElementById('lidarReliefNote');
+        if (note) note.textContent = res.notes.join(' · ') + ' · These are shapes in the ground, not confirmed archaeology.';
+    }
+
+    /* Drop the excluded shapes, apply the 200 m heritage guard, draw. */
+    function publishRelief(result, centre, radiusM, force, signal) {
+        var excluded = 0;
+        var points = [];
+        result.candidates.forEach(function (m, i) {
+            if (result.near[i] && result.near[i].length) { excluded++; return; }
+            points.push(reliefPoint(m));
+        });
+        var local = points.filter(function (p) { return !isNearHeritage(p); });
+        excluded += points.length - local.length;
+        return applyGlobalHeritageGuard(local, function (done, total) {
+            setStatus('Checking heritage buffers (<200 m) / Se verifică zonele de patrimoniu (<200 m)… ' + done + '/' + total);
+        }).then(function (guardRes) {
+            if ((signal && signal.aborted) || !active) return;
+            relief = {
+                all: guardRes.points, result: result, centre: centre, radiusM: radiusM, force: !!force,
+                excluded: excluded + guardRes.excluded, guardUnavailable: guardRes.unavailable
             };
-        }
-        var prob = CV_PROBABILITY[votes] || 50;
-        var labels = members.map(function (m) { return DETECTOR_ENGINES[m.engine].label; });
-        var credits = members.map(function (m) { return DETECTOR_ENGINES[m.engine].credit; });
-        var kinds = members.map(function (m) {
-            var kl = ENGINE_KIND_LABELS[m.engine] || ADAF_KIND_LABELS;
-            return DETECTOR_ENGINES[m.engine].label + ': ' + (kl[m.cand.kind] || m.cand.kind) +
-                ' Ø ~' + Math.round(cvDiameter(m.cand)) + ' m';
+            drawReliefResults();
+            renderReliefList();
+            reliefSummary();
+            showReliefPill(reliefHeld() ? relief.all.length : reliefVisible().length);
         });
-        var reliefSum = 0;
-        members.forEach(function (m) { reliefSum += m.cand.reliefM || 0; });
-        var framed = cvFramedGeometry(members);
-        return {
-            lat: framed.lat, lng: framed.lng, lon: framed.lng,
-            category: prob + '% · ' + labels.join(' + '),
-            name: votes + '/4 models agree / modele de acord · ' + kinds.join(' · ') +
-                ' · relief ~' + (reliefSum / members.length).toFixed(1) + ' m' +
-                ' · framed outline = common core of the models / conturul încadrat = nucleul comun al modelelor' +
-                ' · ' + credits.join(' · '),
-            radiusM: framed.radiusM,
-            footprint: framed.footprint,
-            footprintHoles: null,
-            probability: prob,
-            cvEngines: members.map(function (m) { return m.engine; })
-        };
     }
 
-    function runCrossValidation() {
+    function setRunLabel(running) {
+        var btn = document.getElementById('lidarScannerRun');
+        if (btn) btn.textContent = running ? 'Stop / Oprește' : 'Scan / Scanează';
+    }
+    function stopRelief() { if (reliefAbort) reliefAbort.abort(); }
+    function reliefFinished() {
         var overlay = document.getElementById('lidarScannerLoading');
-        var radius = +document.getElementById('lidarScannerDistance').value * 1000;
-        var pool = [];
-        var engineCounts = {};
-        var failedNotes = [];
-        var unavailable = [];
-        var coarseM = 0;
+        if (overlay) overlay.classList.remove('visible');
+        reliefAbort = null;
+        scanning = false;
+        setRunLabel(false);
+    }
 
-        function runEngine(id) {
-            var cfg = DETECTOR_ENGINES[id];
-            var engine = window[cfg.apiName];
-            if (!engine || typeof engine.detectForPoint !== 'function') {
-                unavailable.push(cfg.label);
-                return Promise.resolve();
-            }
-            setStatus('Cross-validation · ' + cfg.label + ': reading the World hillshade DEM / Cross-validare · ' + cfg.label + ': se citește DEM-ul World hillshade…');
-            return engine.detectForPoint(selected.lat, selected.lng, radius, {
-                onStatus: function (sid) {
-                    setStatus('Cross-validation · ' + cfg.label + ': reading the ' +
-                        (sid === 'esri' ? 'Esri LERC' : 'World hillshade') + ' DEM / Cross-validare · ' + cfg.label +
-                        ': se citește DEM-ul ' + (sid === 'esri' ? 'Esri LERC' : 'World hillshade') + '…');
-                }
-            }).then(function (result) {
-                var bySource = result.bySource || {};
-                var mp = bySource.mapterhorn || {}, es = bySource.esri || {};
-                if (mp.error) failedNotes.push(cfg.label + '/World hillshade');
-                if (es.error) failedNotes.push(cfg.label + '/Esri LERC');
-                coarseM = Math.max(coarseM, mp.cellM || 0, es.cellM || 0);
-                var confirmed = (result.confirmed || []).filter(function (cand) {
-                    return !isNearHeritage(cand);
-                });
-                engineCounts[id] = confirmed.length;
-                confirmed.forEach(function (cand) { pool.push({ engine: id, cand: cand }); });
-            }).catch(function () {
-                failedNotes.push(cfg.label);
-            });
-        }
-
+    function runRelief() {
+        var api = window.DetectLabReliefScan;
+        if (!api) { setStatus('Relief-scan is not loaded / Relief-scan nu este încărcat'); return; }
+        scanning = true;
+        setRunLabel(true);
+        var controller = reliefAbort = new AbortController();
+        var overlay = document.getElementById('lidarScannerLoading');
         if (overlay) overlay.classList.add('visible');
-        var chain = Promise.resolve();
-        CV_ENGINES.forEach(function (id) {
-            chain = chain.then(function () { return runEngine(id); });
+        var centre = { lat: selected.lat, lng: selected.lng };
+        var radiusM = +document.getElementById('lidarScannerDistance').value * 1000;
+        hideReliefPanel();
+        if (resultsLayer) resultsLayer.clearLayers();
+        resultPoints = [];
+        syncScanner3d();
+        setStatus('Relief-scan: starting / pornire…');
+        if (map.fitBounds && selectionCircle && selectionCircle.getBounds) map.fitBounds(selectionCircle.getBounds(), { maxZoom: 15 });
+        /* Stop must answer at once, even during a step that cannot be interrupted. */
+        var stopped = new Promise(function (resolve) { controller.signal.addEventListener('abort', function () { resolve(null); }, { once: true }); });
+        var say = function (text) { if (!controller.signal.aborted) setStatus(text); };
+        Promise.race([stopped, api.scan({ lat: centre.lat, lng: centre.lng, radiusM: radiusM, signal: controller.signal, say: say })]).then(function (result) {
+            if (controller.signal.aborted) return;
+            return publishRelief(result, centre, radiusM, false, controller.signal);
+        }).then(function () {
+            if (controller.signal.aborted && active) setStatus('Scan stopped / Scanare oprită');
+            reliefFinished();
+        }).catch(function (error) {
+            if (active) setStatus(error && error.cancelled ? 'Scan stopped / Scanare oprită' : 'Relief-scan failed / Relief-scan a eșuat: ' + (error && error.message ? error.message : error));
+            reliefFinished();
         });
-        chain.then(function () {
-            if (unavailable.length === CV_ENGINES.length) {
-                setStatus('No detector model is available / Niciun model detector nu este disponibil');
-                if (overlay) overlay.classList.remove('visible');
-                scanning = false;
+    }
+
+    function recheckRelief() {
+        var current = relief;
+        if (!current || scanning) return;
+        scanning = true;
+        window.DetectLabReliefScan.check(current.result, setStatus).then(function (result) {
+            return publishRelief(result, current.centre, current.radiusM, false);
+        }).catch(function (error) {
+            setStatus('Check failed / Verificarea a eșuat: ' + (error && error.message ? error.message : error));
+        }).then(function () { scanning = false; });
+    }
+
+    function saveFile(fileName, text, type) {
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([text], { type: type }));
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+    }
+
+    function reliefExport(kind) {
+        var api = window.DetectLabReliefScan;
+        var shown = reliefVisible().filter(function (p) { return (marks()[p.key] || {}).s !== 'no'; });
+        if (!shown.length) { setStatus('There is nothing to export with these filters / Nimic de exportat'); return; }
+        var rows = shown.map(function (p) {
+            var m = p.relief, mark = marks()[p.key] || {};
+            return {
+                name: api.name(m), stars: m.stars, score: m.score, size_m: +m.size.toFixed(1), relief_m: +m.relief.toFixed(2),
+                lat: +m.lat.toFixed(6), lon: +m.lon.toFixed(6), found_in: m.where, status: mark.s || '', notes: mark.t || '',
+                not_checked: relief.result.failed.map(function (f) { return f.name; }).join('; ')
+            };
+        });
+        if (kind === 'geojson') {
+            saveFile('relief-scan.geojson', JSON.stringify({ type: 'FeatureCollection', features: shown.map(function (p, i) {
+                var f = p.relief.by.file || p.relief.by.esri;
+                return { type: 'Feature', properties: rows[i], geometry: p.lines ? { type: 'MultiLineString', coordinates: f.lines } : { type: 'Polygon', coordinates: f.lines } };
+            }) }), 'application/geo+json');
+        } else if (kind === 'gpx') {
+            saveFile('relief-scan.gpx', '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="DetectLab" xmlns="http://www.topografix.com/GPX/1/1">\n' +
+                rows.map(function (r) { return '<wpt lat="' + r.lat + '" lon="' + r.lon + '"><name>' + esc(r.name) + ' ' + r.stars + '*</name><desc>' + esc(r.size_m + ' m. ' + r.notes) + '</desc></wpt>'; }).join('\n') +
+                '\n</gpx>', 'application/gpx+xml');
+        } else {
+            var head = Object.keys(rows[0]);
+            var cell = function (v) {
+                if (typeof v === 'number') return v;
+                var s = String(v);
+                if (/^[=+\-@]/.test(s)) s = "'" + s;
+                return '"' + s.replace(/"/g, '""') + '"';
+            };
+            saveFile('relief-scan.csv', '\ufeff' + [head.join(',')].concat(rows.map(function (r) { return head.map(function (h) { return cell(r[h]); }).join(','); })).join('\r\n'), 'text/csv');
+        }
+    }
+
+    function wireReliefPanel() {
+        var panel = document.getElementById('lidarReliefPanel');
+        if (!panel || !panel.addEventListener) return;
+        panel.addEventListener('click', function (e) {
+            var btn = e.target.closest && e.target.closest('button');
+            if (!btn || !relief) return;
+            /* The list is re-rendered below: a click on a detached button must
+               not reach the "outside the panel" closer. */
+            e.stopPropagation();
+            var kind = btn.getAttribute('data-export');
+            if (kind) { reliefExport(kind); return; }
+            var held = btn.getAttribute('data-held');
+            if (held === 'again') { recheckRelief(); return; }
+            if (held === 'force') { relief.force = true; drawReliefResults(); renderReliefList(); reliefSummary(); return; }
+            var mark = btn.getAttribute('data-mark');
+            if (mark) {
+                var entry = marks()[reliefOpen] || (marks()[reliefOpen] = {});
+                entry.s = entry.s === mark ? '' : mark;
+                saveMarks();
+                drawReliefResults();
+                renderReliefList();
                 return;
             }
-            var out = cvClusters(pool).map(cvResultPoint);
-            /* Strongest consensus first: 100% places lead the list. */
-            out.sort(function (a, b) { return (b.probability || 0) - (a.probability || 0); });
-            return applyGlobalHeritageGuard(out, function (done, total) {
-                setStatus('Cross-validation: checking heritage buffers (<200 m) / Cross-validare: se verifică zonele de patrimoniu (<200 m)… ' + done + '/' + total);
-            }).then(function (guardRes) {
-                out = guardRes.points;
-                if (resultsLayer) resultsLayer.clearLayers();
-                else resultsLayer = L.layerGroup();
-                resultPoints = out.slice();
-                attachResults3d(resultsLayer);
-                out.forEach(function (point) { resultsLayer.addLayer(makeResult(point)); });
-                resultsLayer.addTo(map);
-                syncScanner3d();
-                var tiers = { 100: 0, 75: 0, 50: 0, 0: 0 };
-                out.forEach(function (p) { tiers[p.probability || 0] = (tiers[p.probability || 0] || 0) + 1; });
-                var tierParts = [];
-                if (tiers[100]) tierParts.push(tiers[100] + ' @100%');
-                if (tiers[75]) tierParts.push(tiers[75] + ' @75%');
-                if (tiers[50]) tierParts.push(tiers[50] + ' @50%');
-                if (tiers[0]) tierParts.push(tiers[0] + ' <50% șanse (yellow, single model / galben, un singur model)');
-                var summary = out.length
-                    ? 'Cross-validation / Cross-validare: ' + tierParts.join(' · ')
-                    : 'Cross-validation: no place confirmed by any model / Cross-validare: niciun loc confirmat de niciun model';
-                var counts = CV_ENGINES.filter(function (id) { return engineCounts[id] != null; })
-                    .map(function (id) { return DETECTOR_ENGINES[id].label + ' ' + engineCounts[id]; });
-                if (counts.length) summary += ' (' + counts.join(', ') + ')';
-                if (failedNotes.length) summary += ' · failed / eșuat: ' + failedNotes.join(', ');
-                if (unavailable.length) summary += ' · unavailable / indisponibile: ' + unavailable.join(', ');
-                if (coarseM > 12) summary += ' · coarse DEM cells ~' + Math.round(coarseM) + ' m / celule DEM grosiere';
-                summary += heritageStatusSuffix(guardRes.excluded, guardRes.unavailable);
-                setStatus(summary);
-                if (out.length) {
-                    var boundsPts = [];
-                    out.forEach(function (point) {
-                        boundsPts.push([point.lat, point.lon]);
-                        if (point.footprint) point.footprint.forEach(function (pt) { boundsPts.push(pt); });
-                    });
-                    var bounds = L.latLngBounds(boundsPts);
-                    map.fitBounds(bounds.pad(.18), { maxZoom: 14 });
+            if (btn.getAttribute('data-i') !== null) {
+                var p = reliefVisible()[+btn.getAttribute('data-i')];
+                if (!p) return;
+                reliefOpen = reliefOpen === p.key ? null : p.key;
+                renderReliefList();
+                if (reliefOpen && p.shape && map.setView) {
+                    map.setView([p.lat, p.lng], Math.max(16, map.getZoom()));
+                    if (p.shape.openPopup && resultsLayer.hasLayer(p.shape)) p.shape.openPopup();
                 }
-                if (overlay) overlay.classList.remove('visible');
-                scanning = false;
-            });
-        }).catch(function (error) {
-            if (overlay) overlay.classList.remove('visible');
-            scanning = false;
-            setStatus('Cross-validation failed / Cross-validarea a eșuat: ' + (error && error.message ? error.message : error));
+            }
+        });
+        panel.addEventListener('input', function (e) {
+            if (e.target.tagName !== 'TEXTAREA' || !reliefOpen) return;
+            var entry = marks()[reliefOpen] || (marks()[reliefOpen] = {});
+            entry.t = e.target.value;
+            saveMarks();
+        });
+        panel.addEventListener('change', function (e) {
+            if (e.target.tagName !== 'SELECT' || !relief) return;
+            reliefOpen = null;
+            drawReliefResults();
+            renderReliefList();
         });
     }
 
     function run() {
         if (!selected || scanning) return;
-        if (scannerMode() !== 'catalog') { scanning = true; runCrossValidation(); return; }
+        if (scannerMode() === 'relief') { runRelief(); return; }
+        hideReliefPanel();
         scanning = true;
         var overlay = document.getElementById('lidarScannerLoading');
         if (overlay) overlay.classList.add('visible');
@@ -1307,6 +1275,8 @@
             if (selectionCircle) map.removeLayer(selectionCircle);
             if (resultsLayer) resultsLayer.clearLayers();
             resultPoints = [];
+            stopRelief();
+            hideReliefPanel();
             selected = null;
             map.off('click', onMapClick);
             setStatus('Choose a point on the map / Alege un punct pe harta');
@@ -1563,16 +1533,22 @@
             document.getElementById('lidarScannerDistance'),
             document.getElementById('lidarScannerDistanceValue')
         );
-        document.getElementById('lidarScannerRun').addEventListener('click', run);
+        document.getElementById('lidarScannerRun').addEventListener('click', function () {
+            if (reliefAbort) stopRelief(); else run();
+        });
+        wireReliefPanel();
         var modeSelect = document.getElementById('lidarScannerMode');
         if (modeSelect && modeSelect.addEventListener) {
             modeSelect.addEventListener('change', function () {
-                /* Switching method invalidates nothing drawn yet; it only
-                   steers the next Scan. The status just restates the ask. */
+                /* The method sets the distance limits and steers the next
+                   Scan; a running Relief-scan is stopped. */
+                stopRelief();
                 var modeNow = scannerMode();
-                if (modeNow !== 'catalog') setStatus('Cross-validation (4 models): choose a point on the map, then Scan / Cross-validare (4 modele): alege un punct pe hartă, apoi Scanează');
+                applyDistanceLimits(modeNow);
+                if (modeNow === 'relief') setStatus('Relief-scan: choose a point on the map, then Scan / alege un punct pe hartă, apoi Scanează');
                 else setStatus('Choose a point on the map / Alege un punct pe harta');
             });
+            applyDistanceLimits(scannerMode());
         }
         wirePlaceSearch();
         updateRunButtonVisibility(!!selected);
