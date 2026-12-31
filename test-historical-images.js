@@ -101,7 +101,7 @@ const ASSETS = [
     'css/terrain-sheet.css?v=15',
     'js/visualization-modes.js?v=20261227-mobile-viz-area',
     'js/map-app.js?v=20261226-bukowina1856-premium',
-    'js/vertical-opacity-control.js?v=20261231-relief-scan'
+    'js/vertical-opacity-control.js?v=20261231-layer-windows'
 ];
 ASSETS.forEach((asset) => ok(html.includes(asset) && sw.includes("'" + asset + "'"),
     asset + ' is tagged in index.html and precached'));

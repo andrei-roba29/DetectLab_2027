@@ -14,7 +14,7 @@
         '#map3d-focus .m3d-focus-card', '.om-modal-card', '.layer-info-box', '#map3d-animation-window',
         '.ios-modal-card', '.babel-dialog', '.premium-box',
         '.terms-box', '.nearby-dialog',
-        '#weatherPanel', '.site-alert-box', '.pwa-help-card',
+        '#weatherPanel', '.site-alert-box', '.pwa-help-card', '.lsw-window',
         '.fr-modal-box',
         '#eventChatModal > div',
         '#createEventModal > div', '#inquiryModal > div',

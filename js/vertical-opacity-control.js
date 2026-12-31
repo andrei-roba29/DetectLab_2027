@@ -925,6 +925,13 @@
         dispatchToggleChange(toggle);
     }
 
+    function openLayerWindow(source) {
+        var api = window.DetectLabLayerWindows;
+        if (!api) return;
+        try { api.open(source, getLayerName(source, source._voCard || source.parentElement)); }
+        catch (e) { if (window.console) console.warn('[layer window]', e); }
+    }
+
     function configureSlot(slot, source) {
         if (!slot || !source || !source.parentElement) return false;
         var owner = source.parentElement;
@@ -966,6 +973,7 @@
            stratul aferent se oprește automat, înainte ca sursa slotului să
            fie ștearsă. */
         if (slot.source) setLayerActiveForSource(slot.source.id, false, false, slot.source);
+        if (slot.source && window.DetectLabLayerWindows) window.DetectLabLayerWindows.release(slot.source);
         if (slot.owner && slot.owner.classList) {
             slot.owner.classList.remove('opacity-layer-mirrored');
             slot.owner.classList.remove('opacity-layer-selected');
@@ -1029,6 +1037,7 @@
         resetPeriodTip();
 
         var slot = slotForSource(source);
+        var added = !slot;
         if (!slot) {
             /* A third selection replaces the oldest visible mirror. This keeps
                the on-map surface bounded while making the second selection an
@@ -1068,6 +1077,9 @@
 
         setActiveSlot(slot);
         syncFromSource(slot);
+        /* A layer with more settings than its slider also gets a window: when
+           the slider appears, and again when its card is tapped. */
+        if (added || closePanel) openLayerWindow(source);
         if (slot.kind === 'opacity') {
             showValueTip();
             hideValueTip();

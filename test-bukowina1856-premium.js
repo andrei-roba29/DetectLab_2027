@@ -45,7 +45,7 @@ const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 const BASE = 'https://dacboefvooxgsngxkavx.supabase.co/storage/v1/object/public/Harti/bukowina1856/';
 const TAG = '20261226-bukowina1856-premium';
-const CACHE = 'detectlab-v549-relief-scan';
+const CACHE = 'detectlab-v550-layer-windows';
 
 const EXPECTED = [
     {

@@ -118,7 +118,7 @@ console.log('[Test] Austro-Ungaria sec XIX — PMTiles historical map...');
         'js/vertical-opacity-control.js', 'js/subscriptions.js'].forEach(file => {
         const tag = file === 'js/historical-pmtiles.js' ? '20261226-bukowina1856-premium'
             : (file === 'js/layer-registry.js') ? '20261226-bukowina1856-premium'
-                : (file === 'js/vertical-opacity-control.js') ? '20261231-relief-scan'
+                : (file === 'js/vertical-opacity-control.js') ? '20261231-layer-windows'
                 : (file === 'js/map-app.js' || file === 'js/subscriptions.js') ? '20261226-bukowina1856-premium' : TAG;
         assert.ok(flat.includes(file + '?v=' + tag), 'index.html re-tags ' + file);
         assert.ok(sw.includes("'" + file + '?v=' + tag + "'"), 'sw.js precaches the re-tagged ' + file);

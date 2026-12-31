@@ -951,6 +951,12 @@
         reliefPill.textContent = 'Relief-scan: ' + count + ' results / rezultate';
     }
     function openReliefResults() {
+        var layerWindows = window.DetectLabLayerWindows;
+        if (layerWindows && layerWindows.show('lidarScannerDistance')) {
+            var inWindow = document.getElementById('lidarReliefPanel');
+            if (inWindow && inWindow.scrollIntoView) inWindow.scrollIntoView({ block: 'nearest' });
+            return;
+        }
         var panel = document.getElementById('transpPanel');
         if (panel && !panel.classList.contains('open') && window.toggleTranspPanel) window.toggleTranspPanel();
         if (window.switchLayerTab) window.switchLayerTab('premium');

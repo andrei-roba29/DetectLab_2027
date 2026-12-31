@@ -497,7 +497,7 @@ function makeClassList() {
         .forEach(file => {
             const tag = file === 'css/styles.css' ? '20261231-relief-scan'
                 : (file === 'js/layer-registry.js') ? '20261226-bukowina1856-premium'
-                : (file === 'js/vertical-opacity-control.js') ? '20261231-relief-scan'
+                : (file === 'js/vertical-opacity-control.js') ? '20261231-layer-windows'
                 : (file === 'js/map-app.js' || file === 'js/subscriptions.js') ? '20261226-bukowina1856-premium'
                 : (file === 'js/historical-pmtiles.js') ? '20261226-bukowina1856-premium' : NEW_TAG;
             assert.ok(html.includes(file + '?v=' + tag), 'index.html tags ' + file);

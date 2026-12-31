@@ -32,7 +32,8 @@ assert.ok(!/value="cross"/.test(html));
 assert.ok(/catalog: \{ min: 10, max: 50/.test(scanner));
 assert.ok(/relief: \{ min: 1, max: 20/.test(scanner));
 assert.ok(/applyGlobalHeritageGuard\(local/.test(scanner), 'relief results pass the 200 m heritage guard');
-['js/vendor/site-filter.js', 'js/lidar-scanner-relief.js', 'js/lidar-scanner.js'].forEach(f => {
+assert.ok(html.includes('js/lidar-scanner.js?v=20261231-layer-windows'));
+['js/vendor/site-filter.js', 'js/lidar-scanner-relief.js'].forEach(f => {
     assert.ok(html.includes(f + '?v=20261231-relief-scan'), f);
 });
 assert.ok(sw.includes("'js/lidar-scanner-relief-worker.js?v=20261231-relief-scan'"));

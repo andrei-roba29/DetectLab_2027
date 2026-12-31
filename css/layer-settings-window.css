@@ -1,0 +1,20 @@
+/* Settings window of a mirrored layer (js/layer-settings-window.js). */
+.lsw-window { position:absolute; left:64px; top:64px; z-index:1150; display:flex; flex-direction:column; width:310px; max-width:calc(100% - 140px); max-height:calc(100% - 150px); box-sizing:border-box; background:rgba(22,36,62,.97); border:1px solid rgba(200,169,110,.45); border-radius:12px; box-shadow:0 14px 40px rgba(0,0,0,.45); color:#f5f0eb; font-family:'Outfit',sans-serif; overflow:hidden; }
+.lsw-window[hidden] { display:none; }
+.lsw-window.lsw-second { left:386px; }
+.lsw-head { flex:0 0 auto; display:flex; align-items:center; gap:6px; padding:6px 6px 6px 12px; border-bottom:1px solid rgba(255,255,255,.1); cursor:move; touch-action:none; user-select:none; }
+.lsw-title { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.8rem; font-weight:600; }
+.lsw-btn { flex:0 0 36px; width:36px; height:36px; padding:0; border:1px solid rgba(200,169,110,.35); border-radius:8px; background:rgba(0,0,0,.2); color:#f5f0eb; font:600 1.05rem 'Outfit',sans-serif; line-height:1; cursor:pointer; }
+.lsw-btn:hover { background:rgba(200,169,110,.25); }
+.lsw-body { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:10px 12px 18px; font-size:.72rem; }
+.lsw-body > .lsw-force { display:block !important; max-height:none !important; opacity:1 !important; visibility:visible !important; }
+.lsw-body .lidar-relief-list { max-height:none; }
+/* The panel's Free / Premium tabs must not hide rows inside a window. */
+.lsw-body .hoards-sublayer[data-category] { display:flex !important; flex-direction:column; gap:4px; }
+.lsw-placeholder { display:block; width:100%; min-height:36px; margin:6px 0; padding:6px 8px; border:1px dashed rgba(200,169,110,.45); border-radius:8px; background:none; color:rgba(245,240,235,.7); font:.68rem 'Outfit',sans-serif; cursor:pointer; }
+@media (max-width:699px) {
+    .lsw-window, .lsw-window.lsw-second { left:8px; top:56px; width:calc(100% - 84px); max-width:330px; max-height:46%; }
+}
+/* The "Relief-scan results" button on the map is redundant while the window
+   with the results is open (and would sit under it on phones). */
+.map-frame:has(.lsw-window:not([hidden]) #lidarReliefPanel) .lidar-relief-pill { display:none; }
