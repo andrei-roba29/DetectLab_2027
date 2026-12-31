@@ -1,8 +1,10 @@
 /* ══════════════════════════════════════════════════════════════
    DetectLab — Country dock (search-bar country switcher)
    ──────────────────────────────────────────────────────────────
-   The controls that live under the map search bar once a country
-   has been picked from the globe gate:
+   The country controls of the map once a country has been picked
+   from the globe gate. The visible ones are the planet button under
+   “?” (reopens the globe) and “Exit view”; the list of country codes
+   below has no markup on the page any more:
 
      • a slide-down button glued to the search bar that shows the
        selected country's 2-letter code and drops open a list of
@@ -85,6 +87,7 @@
         els.name = document.getElementById('countryDockName');
         els.close = document.getElementById('countryDockClose');
         els.exit = document.getElementById('countryExitViewBtn');
+        els.globe = document.getElementById('mapGlobeBtn');
     }
 
     /* ══════════════════════════════════════════════════════════
@@ -266,6 +269,17 @@
         if (typeof g.open === 'function') g.open();
     }
 
+    /* The planet button: show the globe to pick a country. The current country
+       stays locked until another is picked, so the globe's ✕ goes back. */
+    function openPlanet() {
+        var g = gate();
+        if (!g || typeof g.open !== 'function') return;
+        var terrain = window.DetectLabMap3D;
+        if (terrain && typeof terrain.isOpen === 'function' && terrain.isOpen()) terrain.close();
+        setOpen(false);
+        g.open();
+    }
+
     /* ══════════════════════════════════════════════════════════
        Map wiring
        ══════════════════════════════════════════════════════════ */
@@ -359,6 +373,12 @@
                 if (b) showName(b.getAttribute('data-iso'));
             });
         }
+        if (els.globe) {
+            els.globe.addEventListener('click', function (e) {
+                if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+                openPlanet();
+            });
+        }
         if (els.exit) {
             els.exit.addEventListener('click', function (e) {
                 if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
@@ -406,7 +426,7 @@
        ══════════════════════════════════════════════════════════ */
     function attach(map) {
         cacheEls();
-        if (!els.dock) return;                    // markup not in this page
+        if (!els.globe && !els.exit && !els.dock) return;   // markup not in this page
         state.map = map || state.map;
         if (state.attached) {
             bindMap(activeMap());
@@ -442,6 +462,7 @@
         selectCountry: pick,
         selectCountryForSearch: selectCountryForSearch,
         exitView: exitView,
+        openPlanet: openPlanet,
         refresh: function () { buildGrid(); sync(); evaluateExitButton(); },
         // Internal hooks for the node test-suite (test-country-dock.js).
         _test: {

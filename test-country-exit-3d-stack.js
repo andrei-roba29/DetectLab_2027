@@ -176,7 +176,7 @@ console.log('[Test] “Exit view” and the 2D/3D switch share the bottom-centre
     assert(!/body:not\(\.is-pwa\)[^{]*--country-exit-lift/.test(dockFlat),
         'no non-PWA rule arms the lift');
 
-    const TAG = '20261224-search-country-switch';
+    const TAG = '20261231-globe-button';
     for (const asset of ['js/country-dock.js']) {
         const url = asset + '?v=' + TAG;
         assert(html.indexOf(url) !== -1, 'index.html loads ' + url);

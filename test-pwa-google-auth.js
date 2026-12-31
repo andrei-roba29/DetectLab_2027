@@ -274,8 +274,8 @@ async function run() {
   assert.match(auth, /DetectLabOAuthOrigins/, 'the allow-list can be extended per deployment');
   assert.match(html, /js\/pwa-google-auth\.js\?v=20261102-ios-popup-return/);
   assert.match(sw, /js\/pwa-google-auth\.js\?v=20261102-ios-popup-return/);
-  assert.match(html, /js\/auth\.js\?v=20261101-safari-direct-oauth/);
-  assert.match(sw, /js\/auth\.js\?v=20261101-safari-direct-oauth/);
+  assert.match(html, /js\/auth\.js\?v=20261231-globe-button/);
+  assert.match(sw, /js\/auth\.js\?v=20261231-globe-button/);
   assert.match(sw, /pathname === '\/google-auth-callback\.html'\) return/);
   assert.match(callback, /history\.replaceState\(null, '', location\.pathname\)/);
   assert.match(callback, /event\.origin !== location\.origin/);

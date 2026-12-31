@@ -17,25 +17,23 @@ console.log('[Test] Country dock + locked country view...');
    1. index.html: markup, assets, load order
    ══════════════════════════════════════════════════════════════ */
 const indexHtml = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
-['countryDock', 'countryDockBtn', 'countryDockCode', 'countryDockPanel', 'countryDockGrid',
- 'countryDockName', 'countryDockClose',
- 'countryExitViewBtn', 'mapSearchResults'].forEach(function (id) {
+['mapGlobeBtn', 'countryExitViewBtn', 'mapSearchResults'].forEach(function (id) {
     assert(indexHtml.includes('id="' + id + '"'), 'index.html contains #' + id);
 });
 assert(indexHtml.includes('css/country-dock.css?v=20261218-terrain-viewer-only'), 'index.html loads the dock css');
-assert(indexHtml.includes('js/country-dock.js?v=20261224-search-country-switch'), 'index.html loads the dock script');
+assert(indexHtml.includes('js/country-dock.js?v=20261231-globe-button'), 'index.html loads the dock script');
 // The dock talks to the gate, so the gate must be parsed first. (The gate is
 // re-tagged whenever it changes, so read the live URL instead of pinning one.)
 const gateUrl = (indexHtml.match(/src="(js\/globe-country-picker\.js\?v=[^"]+)"/) || [])[1];
 assert(gateUrl, 'index.html loads the globe gate');
 assert(indexHtml.indexOf(gateUrl) <
-    indexHtml.indexOf('js/country-dock.js?v=20261224-search-country-switch'), 'globe gate loads before the dock');
-assert(indexHtml.indexOf('js/country-dock.js?v=20261224-search-country-switch') <
+    indexHtml.indexOf('js/country-dock.js?v=20261231-globe-button'), 'globe gate loads before the dock');
+assert(indexHtml.indexOf('js/country-dock.js?v=20261231-globe-button') <
     indexHtml.indexOf('js/map-app.js?v='), 'dock loads before map-app.js');
-// The dock lives *inside* the search wrap so it stays glued to the search bar.
-const wrapIdx = indexHtml.indexOf('id="mapSearchWrap"');
-const dockIdx = indexHtml.indexOf('id="countryDock"');
-assert(wrapIdx !== -1 && dockIdx > wrapIdx, 'the dock is nested in #mapSearchWrap');
+// The list button under the search bar is replaced by the planet button under "?".
+assert(!indexHtml.includes('id="countryDockBtn"'), 'no country list button under the search bar');
+assert(indexHtml.indexOf('id="mapHelpBtn"') < indexHtml.indexOf('id="mapGlobeBtn"'), 'planet button follows "?"');
+assert(fs.readFileSync(path.join(__dirname, 'js/country-dock.js'), 'utf8').includes('g.open();'), 'it reopens the globe');
 assert(!indexHtml.includes('id="countryDockHillshade"'), 'hillshade checkbox is absent from the search dock');
 assert(!indexHtml.includes('id="countryDockHsInfo"'), 'hillshade info button is absent from the search dock');
 assert(indexHtml.includes('data-key="country_exit_view"'), 'exit view label is translatable');
@@ -55,7 +53,7 @@ const dockJs = fs.readFileSync(path.join(__dirname, 'js/country-dock.js'), 'utf8
     assert(!dockJs.includes(needle), 'the dock no longer mentions ' + needle);
 });
 assert(swJs.includes("'css/country-dock.css?v=20261218-terrain-viewer-only'"), 'sw.js precaches the dock css');
-assert(swJs.includes("'js/country-dock.js?v=20261224-search-country-switch'"), 'sw.js precaches the re-versioned dock script');
+assert(swJs.includes("'js/country-dock.js?v=20261231-globe-button'"), 'sw.js precaches the re-versioned dock script');
 const shellVersion = Number((swJs.match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1]);
 assert(shellVersion >= 173, 'sw.js cache is v173 or newer (got v' + shellVersion + ')');
 console.log('  ✓ sw.js shell v' + shellVersion + ' precaches the dock');
