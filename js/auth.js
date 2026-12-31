@@ -877,7 +877,8 @@ function _setMapControlsHidden(hidden) {
         'transpTab',
         'transpPanel',
         'verticalOpacityControl',
-        'mapHelpBtn'
+        'mapHelpBtn',
+        'mapGlobeBtn'
     ];
     elements.forEach(function(elId) {
         var el = document.getElementById(elId);

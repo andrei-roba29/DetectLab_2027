@@ -39,7 +39,7 @@
     <link rel="stylesheet" href="css/globe-country-picker.css?v=20261021-gate-safe-area">
     <link rel="stylesheet" href="css/country-dock.css?v=20261218-terrain-viewer-only">
     <link rel="stylesheet" href="css/library-of-babel.css?v=20260917-babel-epochs">
-    <link rel="stylesheet" href="css/tutorial.css?v=20261102-video-speed">
+    <link rel="stylesheet" href="css/tutorial.css?v=20261231-globe-button">
     <link rel="stylesheet" href="css/offline-maps.css?v=20261025-layer-glass">
     <link rel="stylesheet" href="css/next-gen-apm.css?v=20261227-apm-widen">
     <style>
@@ -1317,36 +1317,6 @@
                             <button class="map-search-clear" id="searchClearBtn" onclick="clearSearch()" title="Clear">✕</button>
                         </div>
                         <ul class="map-search-results" id="mapSearchResults"></ul>
-
-                        <!-- Country dock — glued under the search bar once a
-                             country has been picked on the globe: the
-                             slide-down button shows the current 2-letter code
-                             and drops open the full initials list (hover = full
-                             name). Selecting a country transitions from
-                             the temporary 3D gate to the flat 2D map.
-                             js/country-dock.js. -->
-                        <div class="country-dock" id="countryDock">
-                            <div class="country-dock-row">
-                                <button type="button" class="country-dock-btn" id="countryDockBtn"
-                                        aria-expanded="false" aria-controls="countryDockPanel"
-                                        title="Change country — the map view stays locked to the country you pick">
-                                    <span class="country-dock-globe" aria-hidden="true">🌍</span>
-                                    <span class="country-dock-code" id="countryDockCode">—</span>
-                                    <span class="country-dock-caret" aria-hidden="true">▾</span>
-                                </button>
-                            </div>
-                            <div class="country-dock-panel" id="countryDockPanel" hidden>
-                                <div class="country-dock-panel-head">
-                                    <span class="t" data-key="country_dock_title">Change country</span>
-                                    <button type="button" class="country-dock-x" id="countryDockClose"
-                                            aria-label="Close">✕</button>
-                                </div>
-                                <div class="country-dock-grid" id="countryDockGrid" role="listbox"
-                                     aria-label="Countries"></div>
-                                <div class="country-dock-name" id="countryDockName" aria-live="polite"></div>
-                                <p class="country-dock-hint t" data-key="country_dock_hint">Hover a code for the country name. Picking one moves and locks the flat 2D map view to it.</p>
-                            </div>
-                        </div>
                     </div>
 
                     <!-- “Exit view” — appears in the middle of the lower edge
@@ -1587,6 +1557,17 @@
                         <circle cx="12" cy="12" r="10" />
                         <path d="M9.2 9.2a2.9 2.9 0 0 1 5.6 1c0 1.9-2.8 2.4-2.8 4" />
                         <circle cx="12" cy="17.4" r="1.05" fill="currentColor" stroke="none" />
+                    </svg>
+                </button>
+
+                <!-- Planet button, under "?": opens the globe to pick another
+                     country (js/country-dock.js). -->
+                <button class="map-help-btn map-globe-btn" id="mapGlobeBtn" type="button"
+                        title="Change country / Schimbă țara" aria-label="Change country / Schimbă țara">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10" />
+                        <path d="M2 12h20" />
+                        <path d="M12 2c2.8 2.7 4.2 6.1 4.2 10s-1.4 7.3-4.2 10c-2.8-2.7-4.2-6.1-4.2-10S9.2 4.7 12 2z" />
                     </svg>
                 </button>
 
@@ -5556,12 +5537,12 @@
     <script src="js/patrimoniu-clustering.js?v=20260914-patrimoniu-cluster"></script>
     <!-- Lightweight local adapter only; the ArcGIS CDN SDK/theme are loaded after the gate opens. -->
     <script src="js/globe-arcgis-gate.js?v=20261013-handoff-zoom"></script>
-    <script src="js/globe-country-picker.js?v=20261219-default-basemaps"></script>
+    <script src="js/globe-country-picker.js?v=20261231-globe-button"></script>
     <!-- Country dock: the slide-down country switcher glued under the search
          bar and the bottom-centre “Exit view” button. Loaded after the globe
          gate (it only talks to it through window.DetectLabGlobeGate) and
          before map-app.js, which attaches it to the Leaflet map. -->
-    <script src="js/country-dock.js?v=20261224-search-country-switch"></script>
+    <script src="js/country-dock.js?v=20261231-globe-button"></script>
     <!-- Single shared layer registry (js/layer-registry.js): every raster
          layer — historical WMS sheets, R2/Supabase tile pyramids, LiDAR
          relief, CORONA, VEG-FP, base imagery — is defined ONCE here. The 2D
@@ -6212,7 +6193,7 @@
     </div>
 
     <script src="js/pwa-google-auth.js?v=20261102-ios-popup-return"></script>
-    <script src="js/auth.js?v=20261101-safari-direct-oauth"></script>
+    <script src="js/auth.js?v=20261231-globe-button"></script>
     <script src="js/newsletter.js?v=20260916-newsletter"></script>
 
 

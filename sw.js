@@ -1303,7 +1303,7 @@
 //   catalogue. See HISTORICAL_FINDER.md.
 // v548-finder-terrain: „Alte hărți” also lists the terrain dataset library
 //   (drawn as relief) wherever it has data.
-const CACHE_NAME = 'detectlab-v550-layer-windows';
+const CACHE_NAME = 'detectlab-v551-globe-button';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1531,7 +1531,7 @@ const PRECACHE_URLS = [
   'js/visualization-modes.js?v=12',
   'js/terrain-sources-ui.js?v=3',
   'css/terrain-sheet.css?v=7',
-  'js/globe-country-picker.js?v=20261219-default-basemaps',
+  'js/globe-country-picker.js?v=20261231-globe-button',
   // v475: continuous 2D zoom (see the CACHE_NAME note).
   'js/zoom-fluid.js',
   'js/zoom-fluid.js?v=20261225-animation-window',
@@ -1539,7 +1539,7 @@ const PRECACHE_URLS = [
   'js/map-app.js?v=20261225-animation-window',
   'js/leaflet-hash.js?v=20261225-animation-window',
   // v474: only the terrain-viewer base layers and hillshade (see the CACHE_NAME note).
-  'js/country-dock.js?v=20261224-search-country-switch',
+  'js/country-dock.js?v=20261231-globe-button',
   'css/country-dock.css?v=20261218-terrain-viewer-only',
   'js/layer-registry.js?v=20261218-terrain-viewer-only',
   'js/map-app.js?v=20261218-terrain-viewer-only',
@@ -1772,7 +1772,7 @@ const PRECACHE_URLS = [
   // tiles, mean-ed out under a violet wash. The row chrome lives in the new
   // js/layer-panel-rows.js; the skin tag moves to ?v=20261025-layer-glass.
   'css/styles.css?v=20261025-layer-glass',
-  'css/tutorial.css?v=20261102-video-speed',
+  'css/tutorial.css?v=20261231-globe-button',
   'css/offline-maps.css?v=20261025-layer-glass',
   'css/map3d-terrain.css?v=20261025-layer-glass',
   'js/map-rotate.js?v=20261025-earth-compass',
@@ -2686,7 +2686,7 @@ const PRECACHE_URLS = [
   'js/auth.js?v=20261101-google-origin',
   'js/pwa-google-auth.js?v=20261101-safari-direct-oauth',
   'js/pwa-google-auth.js?v=20261102-ios-popup-return',
-  'js/auth.js?v=20261101-safari-direct-oauth',
+  'js/auth.js?v=20261231-globe-button',
   // v286: the shell is sized from a measured pixel height (--pwa-viewport-h)
   // instead of any CSS viewport unit, and the temporary on-device band probe
   // is gone. Only index.html + this file changed; the entry below is the live

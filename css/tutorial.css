@@ -91,6 +91,19 @@
     }
 }
 
+/* ── Planet button — same pane as "?", one slot below it ── */
+.map-help-btn.map-globe-btn,
+.map-frame.is-fullscreen .map-help-btn.map-globe-btn {
+    top: 60px;
+    top: calc(60px + env(safe-area-inset-top, 0px));
+}
+@media (min-width: 601px) {
+    .map-frame.is-fullscreen .map-help-btn.map-globe-btn {
+        top: 62px;
+        top: calc(62px + env(safe-area-inset-top, 0px));
+    }
+}
+
 /* ── Overlay root ── */
 .dl-tut {
     position: fixed;
