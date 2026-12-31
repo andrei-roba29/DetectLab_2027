@@ -261,5 +261,7 @@
     }).observe(document.body, {attributes: true, attributeFilter: ['class']});
     try { action('settings').classList.toggle('ts-new', !localStorage.getItem('dl.sheet.seen')); } catch { /* optional hint */ }
     translate();
-    sheet.hidden = false;
+    // The white bottom sheet is not shown. The module still runs: it builds the
+    // visualization modes, sources and tools other parts of the page use, and
+    // leaving #terrainSheet hidden also keeps --sheet-bar at 0 (terrain-sheet.css).
 })();
