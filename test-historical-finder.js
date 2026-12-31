@@ -50,4 +50,17 @@ const engine = sandbox.DLFinderEngine({ data: maps, run: () => 1, opacity: () =>
 assert.ok(engine.SOURCES.some((s) => s.id === 'allmaps') && engine.SOURCES.length > 20);
 assert.strictEqual(engine.distance(engine.boxGeom([23, 46, 24, 47]), { lat: 46.5, lng: 23.5 }), 0);
 assert.ok(engine.distance(engine.boxGeom([23, 46, 24, 47]), { lat: 46.5, lng: 25 }) > 70);
+// Terrain library: coverage by bounds, worldwide sets everywhere, empty tiles dropped.
+const lib = require('./js/terrain-sources-library.js').terrain;
+const at = (w, s2, e, n) => finder.terrainsFor(lib, [w, s2, e, n]).map((x) => x.id);
+assert.ok(at(-3.8, 40.3, -3.6, 40.5).includes('custom-1762932753467'));
+assert.ok(!at(23.5, 46.7, 23.7, 46.8).includes('custom-1762932753467'));
+assert.ok(at(23.5, 46.7, 23.7, 46.8).includes('custom-reearth-terrarium'));
+assert.strictEqual(finder.validFavorite({ kind: 'terrain', title: 'x', bbox: [1, 2, 3, 4], spec: { url: 'https://a.test/{z}', terrainId: 'a' } }), true);
+assert.strictEqual(finder.hasRelief([0, 0, 0], { name: 'x' }), false);
+assert.strictEqual(finder.hasRelief([10, 300], { name: 'x' }), true);
+assert.strictEqual(finder.hasRelief([10, 300], { name: 'Open Waters Seascape Bathymetry' }), false);
+assert.deepStrictEqual({ ...finder.areaTile({ lat: 0, lng: 0 }, 5, 18) }, { z: 12, x: 2048, y: 2048 });
+// The satellite base map's pane is at 398: the finder's maps must sit above it.
+assert.ok(Number(read('js/historical-finder.js').match(/zIndex = (\d+)/)[1]) > 398);
 console.log('historical finder tests passed');
