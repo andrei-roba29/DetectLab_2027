@@ -22,7 +22,7 @@
         ro: {
             title: 'Alte hărți', pick: 'Atinge harta ca să alegi zona.', picked: 'Zonă aleasă. Atinge din nou ca s-o muți.',
             radius: 'Rază', search: 'Caută hărți', cancel: 'Renunță', close: 'Închide', area: 'Altă zonă', open: 'Lista de hărți',
-            choose: 'Alege zona', maps: 'Hărți istorice', services: 'Servicii web', favs: 'Favorite', filter: 'Filtrează după titlu sau an',
+            choose: 'Alege zona', maps: 'Hărți', terrainGroup: 'Seturi de teren', terrainMissed: '{n} nu au răspuns', services: 'Servicii web', favs: 'Favorite', filter: 'Filtrează după titlu sau an',
             show: 'Arată pe hartă', hide: 'Ascunde', loading: 'Se încarcă…', star: 'Adaugă la favorite', unstar: 'Scoate din favorite',
             info: 'Detalii', whole: 'Toată harta', wholeBusy: 'Caut foile…', wholeDone: '{n} foi', allShow: 'Arată toate (regionale)',
             none: 'Ascunde tot', save: 'Salvează lista', searching: 'Caut… {a} din {b} surse, {n} hărți până acum', found: '{n} hărți găsite în zonă',
@@ -36,7 +36,7 @@
         en: {
             title: 'Other maps', pick: 'Tap the map to choose the area.', picked: 'Area chosen. Tap again to move it.',
             radius: 'Radius', search: 'Find maps', cancel: 'Cancel', close: 'Close', area: 'New area', open: 'Map list',
-            choose: 'Choose area', maps: 'Historical maps', services: 'Web services', favs: 'Favourites', filter: 'Filter by title or year',
+            choose: 'Choose area', maps: 'Maps', terrainGroup: 'Terrain datasets', terrainMissed: '{n} did not answer', services: 'Web services', favs: 'Favourites', filter: 'Filter by title or year',
             show: 'Show on map', hide: 'Hide', loading: 'Loading…', star: 'Add to favourites', unstar: 'Remove from favourites',
             info: 'Details', whole: 'Whole map', wholeBusy: 'Finding sheets…', wholeDone: '{n} sheets', allShow: 'Show all (regional)',
             none: 'Hide all', save: 'Save list', searching: 'Searching… {a} of {b} sources, {n} maps so far', found: '{n} maps found in this area',
@@ -85,6 +85,7 @@
     }
     function validFavorite(f) {
         if (!f || typeof f.title !== 'string' || !Array.isArray(f.bbox) || f.bbox.length !== 4 || !f.bbox.every(Number.isFinite)) return false;
+        if (f.kind === 'terrain') return !!(f.spec && typeof f.spec.terrainId === 'string' && safeUrl(f.spec.url));
         return f.kind === 'allmaps' ? !!safeUrl(f.url) : f.kind === 'tiles' && !!(f.spec && safeUrl(f.spec.url));
     }
     function saveFavorites() {
@@ -161,7 +162,121 @@
     function ensurePane(map) {
         if (map.getPane(PANE)) return;
         map.createPane(PANE);
-        map.getPane(PANE).style.zIndex = 260; // above the base map, below vectors and markers
+        // Above every base map (the satellite pane sits at 398), below markers and sites.
+        map.getPane(PANE).style.zIndex = 599;
+    }
+
+    // ── terrain datasets (the „Biblioteca de seturi de teren”) ──
+    /* Elevation tiles are numbers, not pictures: each tile is drawn here as
+     * relief (height tint + hillshade) so it can be shown like any other map. */
+    var WORLD = [-180, -85, 180, 85];
+    var RAMP = [[-6000, 18, 40, 92], [-200, 62, 122, 180], [-1, 150, 196, 222], [0, 112, 150, 104], [250, 158, 178, 112],
+        [800, 206, 187, 128], [1800, 165, 122, 86], [3200, 148, 142, 140], [5000, 245, 245, 245]];
+
+    function terrainLibrary() {
+        var lib = root.DETECTLAB_SOURCE_LIBRARY;
+        return (lib && lib.terrain) || [];
+    }
+    function terrainSource(entry) {
+        return {
+            tiles: [entry.url], encoding: entry.type === 'terrainrgb' ? 'mapbox' : 'terrarium', tileSize: entry.tileSize || 256,
+            minzoom: entry.minzoom || 0, maxzoom: entry.maxzoom || 15, sparse: false
+        };
+    }
+    function elevationGrid(entry, coords) {
+        if (!root.DLTerrainTiles) return Promise.reject(new Error('no elevation reader'));
+        return root.DLTerrainTiles.elevation(terrainSource(entry), coords);
+    }
+    /** Datasets whose declared bounds meet the area; no bounds means worldwide. */
+    function terrainsFor(entries, box) {
+        return entries.filter(function (e) {
+            var b = e.bounds;
+            return !b || (b[0] <= box[2] && b[2] >= box[0] && b[1] <= box[3] && b[3] >= box[1]);
+        });
+    }
+    function tint(h) {
+        var i = 1;
+        while (i < RAMP.length - 1 && h > RAMP[i][0]) i++;
+        var a = RAMP[i - 1], b = RAMP[i], f = Math.max(0, Math.min(1, (h - a[0]) / (b[0] - a[0])));
+        return [a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, a[3] + (b[3] - a[3]) * f];
+    }
+    function drawRelief(canvas, grid, coords) {
+        var n = 256, ctx = canvas.getContext('2d'), image = ctx.createImageData(n, n);
+        var lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (coords.y + 0.5) / Math.pow(2, coords.z))));
+        var cell = 40075016 * Math.cos(lat) / (n * Math.pow(2, coords.z));
+        for (var y = 0; y < n; y++) {
+            for (var x = 0; x < n; x++) {
+                var i = y * n + x, h = grid[i];
+                if (h !== h) continue; // no data: stays transparent
+                var l = x ? i - 1 : i, r = x < n - 1 ? i + 1 : i, u = y ? i - n : i, d = y < n - 1 ? i + n : i;
+                var dx = ((grid[r] - grid[l]) || 0) / (cell * ((r - l) || 1)) * 2;
+                var dy = ((grid[d] - grid[u]) || 0) / (cell * (((d - u) / n) || 1)) * 2;
+                // Light from the north-west, 45° up; 2x vertical exaggeration.
+                var shade = Math.max(0, (dx * 0.5 + dy * 0.5 + 0.707) / Math.sqrt(1 + dx * dx + dy * dy));
+                var c = tint(h), k = 0.35 + 0.92 * shade, p = i * 4;
+                image.data[p] = c[0] * k;
+                image.data[p + 1] = c[1] * k;
+                image.data[p + 2] = c[2] * k;
+                image.data[p + 3] = 255;
+            }
+        }
+        ctx.putImageData(image, 0, 0);
+    }
+    function terrainLayer(entry) {
+        var layer = root.L.gridLayer({
+            pane: PANE, opacity: S.opacity, maxZoom: 22, maxNativeZoom: entry.maxzoom || 15, attribution: entry.attribution || '',
+            bounds: entry.bounds ? [[entry.bounds[1], entry.bounds[0]], [entry.bounds[3], entry.bounds[2]]] : undefined
+        });
+        layer.createTile = function (coords, done) {
+            var canvas = document.createElement('canvas');
+            canvas.width = canvas.height = 256;
+            elevationGrid(entry, coords).then(function (grid) {
+                drawRelief(canvas, grid, coords);
+                done(null, canvas);
+            }).catch(function (err) { done(err, canvas); });
+            return canvas;
+        };
+        return layer;
+    }
+    /** The tile about as large as the chosen area, around its centre. */
+    function areaTile(c, km, maxzoom) {
+        var z = Math.round(Math.log2(40075 * Math.cos(c.lat * Math.PI / 180) / (2 * km)));
+        z = Math.max(0, Math.min(z, 12, maxzoom));
+        var n = Math.pow(2, z), rad = c.lat * Math.PI / 180;
+        return {
+            z: z, x: Math.floor((c.lng + 180) / 360 * n),
+            y: Math.floor((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2 * n)
+        };
+    }
+    /** Real heights here? Empty tiles are flat; bathymetry needs ground below sea level. */
+    function hasRelief(grid, entry) {
+        var min = Infinity, max = -Infinity;
+        for (var i = 0; i < grid.length; i++) {
+            var h = grid[i];
+            if (h === h) { if (h < min) min = h; if (h > max) max = h; }
+        }
+        return max - min > 0.5 && (!/bathymetr/i.test(entry.name) || min < -1);
+    }
+    /* A dataset is listed only when it has data around the chosen point. */
+    async function searchTerrains(c, km, id, add) {
+        var missed = 0;
+        await Promise.all(terrainsFor(terrainLibrary(), areaBox(c, km)).map(async function (entry) {
+            var coords = areaTile(c, km, entry.maxzoom || 15), grid;
+            try { grid = await elevationGrid(entry, coords); } catch (e) { missed++; return; }
+            if (id !== S.run || !hasRelief(grid, entry)) return;
+            var full = document.createElement('canvas'), small = document.createElement('canvas');
+            full.width = full.height = 256; small.width = small.height = 96;
+            drawRelief(full, grid, coords);
+            small.getContext('2d').drawImage(full, 0, 0, 96, 96);
+            var bbox = entry.bounds || WORLD;
+            add({
+                kind: 'terrain', spec: { url: entry.url, terrainId: entry.id }, title: entry.name, thumb: small.toDataURL('image/jpeg', 0.8),
+                sort: entry.resolutionM || 1000, // finest grid first
+                year: ['relief', entry.resolutionM ? entry.resolutionM + ' m' : ''].filter(Boolean).join(' · '),
+                bbox: bbox, geom: S.engine.boxGeom(bbox), infoUrl: entry.infoUrl
+            });
+        }));
+        return missed ? t('terrainMissed', { n: missed }) : '';
     }
 
     // ── overlays ──
@@ -226,6 +341,12 @@
                 var entry = { key: k };
                 S.overlays.set(k, entry);
                 if (m.kind === 'tiles') tileOverlay(entry, m.spec, false);
+                else if (m.kind === 'terrain') {
+                    // Only the library's own address is read, never a stored one.
+                    var dataset = terrainLibrary().find(function (e) { return e.id === m.spec.terrainId; });
+                    if (!dataset) throw new Error('terrain dataset is gone');
+                    entry.layer = terrainLayer(dataset).addTo(map);
+                }
                 else {
                     var annotation = m.annotation || await getJson(m.url);
                     if (S.overlays.get(k) !== entry) return true; // switched off meanwhile
@@ -350,6 +471,9 @@
         var c = S.point, km = S.km, cbox = E.areaBox(c, km);
         var sources = E.SOURCES.filter(function (s) { return !s.bbox || E.boxesMeet(s.bbox, cbox); });
         S.done = 0; S.total = sources.length; S.notes = {};
+        // The terrain library goes first: its group heads the list.
+        sources.unshift({ id: 'terrain', name: t('terrainGroup'), run: searchTerrains });
+        S.total = sources.length;
         S.sources = sources;
         renderMaps();
         var probes = 0, queue = [];
@@ -407,7 +531,7 @@
         node.dataset.key = keyOf(m);
         var img = el('img');
         img.loading = 'lazy'; img.alt = ''; img.referrerPolicy = 'no-referrer';
-        if (safeUrl(m.thumb)) { img.src = m.thumb; img.onerror = function () { img.classList.add('hf-none'); }; }
+        if (safeUrl(m.thumb) || /^data:image\//.test(m.thumb || '')) { img.src = m.thumb; img.onerror = function () { img.classList.add('hf-none'); }; }
         else img.className = 'hf-none';
         img.onclick = function () { zoomTo(m); };
         var info = el('div', 'hf-info');
@@ -416,7 +540,8 @@
         var actions = el('div', 'hf-actions');
         var toggle = button('', async function () {
             var on = !isShown(m);
-            if (on) zoomTo(m);
+            // Relief covers whole countries: keep the view the user is looking at.
+            if (on && m.kind !== 'terrain') zoomTo(m);
             toggle.disabled = true; toggle.textContent = t('loading');
             await setShown(m, on);
             toggle.disabled = false;
@@ -756,7 +881,7 @@
     }
     root.toggleOtherMaps = toggle;
     root.setOtherMapsOpacity = setOpacity;
-    root.DLHistoricalFinder = { state: S, favoritesInView: favoritesInView, validFavorite: validFavorite, keyOf: keyOf, toggle: toggle };
+    root.DLHistoricalFinder = { state: S, favoritesInView: favoritesInView, terrainsFor: terrainsFor, areaTile: areaTile, hasRelief: hasRelief, validFavorite: validFavorite, keyOf: keyOf, toggle: toggle };
 
     if (document) {
         S.favorites = loadFavorites();

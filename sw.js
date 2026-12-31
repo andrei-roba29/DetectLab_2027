@@ -1301,7 +1301,9 @@
 //   area and radius, list the maps there, star favourites). Adds
 //   css/historical-finder.css, js/historical-finder*.js and the finder
 //   catalogue. See HISTORICAL_FINDER.md.
-const CACHE_NAME = 'detectlab-v547-historical-finder';
+// v548-finder-terrain: „Alte hărți” also lists the terrain dataset library
+//   (drawn as relief) wherever it has data.
+const CACHE_NAME = 'detectlab-v548-finder-terrain';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1468,7 +1470,7 @@ const PRECACHE_URLS = [
   'js/visualization-modes.js?v=20261221-layers-off',
   'js/terrain-sources-ui.js?v=20261221-layers-off',
   'css/historical-finder.css?v=20261230-hist-finder',
-  'js/historical-finder.js?v=20261230-hist-finder',
+  'js/historical-finder.js?v=20261231-finder-terrain',
   'js/historical-finder-sources.js?v=20261230-hist-finder',
   'data/historical-finder-maps.json?v=20261230-hist-finder',
   'js/offline-maps.js?v=20261221-layers-off',
